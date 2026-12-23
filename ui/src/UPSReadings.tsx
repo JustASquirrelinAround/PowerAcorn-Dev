@@ -89,6 +89,8 @@ function Rows({ rows }: { rows: Row[] }) {
   return <dl className="reading-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 }
 
+const maxBarDevices = 3
+
 type Tick = { name: string; position: number }
 
 function ticksFor(markers: ShutdownMarker[], trigger: 'charge' | 'runtime'): Tick[] {
@@ -214,7 +216,9 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
         </div>
       </dl>
       {shutdown === null ? <p className="shutdown-key">Shutdown settings unavailable.</p> : <ShutdownKey
-        markers={markers} hasCharge={device.charge != null} hasRuntime={seconds != null} />}
+        markers={markers}
+        chargeOnBar={Number.isFinite(device.charge) && chargeTicks.length <= maxBarDevices}
+        runtimeOnBar={Number.isFinite(seconds) && runtimeTicks.length <= maxBarDevices} />}
       <div className="reading-groups">
         <section>
           <h3>Input power</h3>
@@ -279,8 +283,21 @@ function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBa
         width: `calc(${(end - start) / max * 100}% + 3px)`,
       }} />)}
     </dd>
-    {groups.length > 0 && <ThresholdLabels groups={groups} id={notes} minutes={valueText != null} />}
+    {ticks.length > maxBarDevices
+      ? <dd className="gauge-notes gauge-summary" id={notes}>
+          <span className="visually-hidden">Automatic shutdown on battery.</span>
+          <span>{ticks.length} devices · <strong>{thresholdRange(ticks, valueText != null)}</strong></span>
+        </dd>
+      : groups.length > 0 && <ThresholdLabels groups={groups} id={notes} minutes={valueText != null} />}
   </>
+}
+
+// Use exact limits, even when the bar merges nearby marks into a band.
+function thresholdRange(ticks: Tick[], minutes: boolean) {
+  const low = ticks[ticks.length - 1].position
+  const high = ticks[0].position
+  const from = low === high ? '' : (minutes ? number.format(low / 60) : low + '%') + ' to '
+  return from + (minutes ? number.format(high / 60) + ' min' : high + '%')
 }
 
 // The highest threshold takes the shortest path. Each lower mark continues
@@ -288,7 +305,7 @@ function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBa
 function ThresholdLabels({ groups, id, minutes }: {
   groups: ReturnType<typeof groupTicks>; id: string; minutes: boolean
 }) {
-  const single = groups.length === 1
+  const single = groups.length === 1 && groups[0].ticks.length === 1
   const high = groups[0].center
   // Leave room for names when marks span the bar. Only the leaders bend,
   // never the actual marks. Preserve their order so the lines cannot cross.

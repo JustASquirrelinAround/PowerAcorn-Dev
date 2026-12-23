@@ -598,11 +598,8 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 /* Reserve the outage label's space on utility power too. Only the runtime
    bar needs that space when the metrics stack. */
 .metrics .runtime-gauge { margin-top: 1.8rem }
-@container (width > 24rem) {
+@container (width > 38rem) {
   .metrics:has(.runtime-gauge) .gauge { margin-top: 1.8rem }
-}
-@container (24rem < width < 38rem) {
-  .metrics:has(.runtime-gauge) .gauge { margin-top: 2.75rem }
 }
 .gauge-scale {
   position: absolute;
@@ -643,12 +640,13 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   border-bottom-left-radius: .32rem;
 }
 .gauge-caption { display: grid; grid-template-columns: minmax(0, 1fr); margin-left: .95rem }
-.gauge-label strong { color: var(--trigger); font-weight: 650 }
+.gauge-summary { padding-top: .65rem; text-align: center; text-wrap: balance }
+.gauge-label strong, .gauge-summary strong { color: var(--trigger); font-weight: 650 }
 .single-mark .gauge-label { padding-top: .65rem }
 .single-mark .gauge-caption { grid-column: 2; margin-left: 0 }
 .single-mark .gauge-elbow { height: .55rem; border-radius: 0 }
-@container (max-width: 24rem) {
-  .metrics .gauge-notes { margin-top: -.3rem }
+@container (max-width: 38rem) {
+  .metrics .gauge-notes { margin-top: -.3rem; max-width: none }
 }
 .shutdown-key {
   padding: .9rem var(--inset);
@@ -656,9 +654,13 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   font-size: .9rem;
   color: var(--muted);
 }
-.shutdown-key h3 { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-size: .94rem; margin: 0 }
+.shutdown-key h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; color: var(--ink); font-size: .94rem; margin: 0 }
 .shutdown-key h3::before { content: '' }
 .shutdown-key h3 span { color: var(--muted); font-weight: 500 }
+@container (max-width: 21rem) {
+  .shutdown-key h3 { font-size: .875rem; column-gap: .3rem }
+  .shutdown-key h3 span { font-size: .82rem }
+}
 .shutdown-key ul { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; padding: 0; margin: .4rem 0 0; list-style: none }
 .shutdown-key li { overflow-wrap: anywhere }
 .shutdown-key bdi { color: var(--ink); font-weight: 600 }

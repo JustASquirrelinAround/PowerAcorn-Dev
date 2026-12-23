@@ -304,7 +304,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   ])
   await expect(runtime).toHaveAttribute('aria-valuemax', '1620')
   await expect(runtime).toHaveAttribute('aria-valuetext', '18 min')
-  await expect(key.getByRole('heading')).toHaveText('Automatic shutdown · 5 devices')
+  await expect(key.getByRole('heading')).toHaveText('Automatic shutdown · 5 devices total')
   await expect(runtime).toHaveAccessibleDescription('27 min before outage Automatic shutdown on battery. NAS 5 min Gateway 4 min')
   await expect(page.getByRole('progressbar', { name: 'Battery charge' })).toHaveAccessibleDescription('Automatic shutdown on battery. Storage 35%')
   const captions = selected.locator('.gauge-label')
@@ -323,6 +323,9 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
     const caption = captions.last().locator('.gauge-caption')
     const entries = caption.locator('bdi')
     await expect(entries).toHaveCount(2)
+    const connector = captions.last().locator('.gauge-elbow')
+    await expect(connector).toHaveCount(1)
+    expect(await connector.evaluate(node => parseFloat(getComputedStyle(node).borderLeftWidth))).toBeGreaterThanOrEqual(1.5)
     expect(await caption.evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true)
     for (const entry of await entries.all()) {
       const onOneLine = await entry.evaluate(name => {
@@ -424,11 +427,12 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
   const runtime = readings.getByRole('progressbar', { name: 'Estimated runtime' })
   const labels = readings.locator('.gauge-label')
   const marks = readings.locator('.gauge i')
-  for (const width of [1440, 1280, 768, 360]) {
+  for (const width of [1440, 1280, 768, 440, 360, 320]) {
     await setupViewport(page, width)
     await expect(runtime).toHaveAttribute('aria-valuemax', '3060')
     await expect(labels).toHaveText(['UniFi NAS 8 min', 'Dream Machine 5 min'])
     await expect(marks).toHaveCount(2)
+    await expect(readings.getByRole('region', { name: 'Automatic shutdown' })).toHaveCount(0)
     await expect(runtime).toHaveAccessibleDescription('Automatic shutdown on battery. UniFi NAS 8 min Dream Machine 5 min')
     const bar = (await runtime.boundingBox())!
     for (const [row, minutes] of [8, 5].entries()) {
@@ -466,6 +470,65 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
     expect(Math.abs(stem.y + stem.height - last.y)).toBeLessThan(1)
     await readings.screenshot({ path: info.outputPath('dense-' + width + '.png') })
   }
+  expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+})
+
+test('shutdown markers summarize crowded bars and list their exact settings', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const at = (trigger: 'charge' | 'runtime', limit: number) => ({ enabled: true, ups: 'rack', threshold: { trigger, limit } })
+  const settings: Record<string, ReturnType<typeof at>> = {
+    Storage: at('runtime', 8), Server: at('runtime', 6), Gateway: at('runtime', 3),
+    Office: at('charge', 50), Desk: at('charge', 30),
+  }
+  await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: settings }))
+  await signIn(page)
+  const sample = (runtimeSeconds?: number) => snapshot(page, {
+    source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+    devices: [{ id: 'rack', state: 'on battery', flags: 'OB', runtimeSeconds, runtimeReferenceSeconds: 1800, charge: 80, loadPercent: 18 }],
+  })
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await sample(900)
+  const readings = page.getByRole('region', { name: 'Selected UPS readings' })
+  const runtime = readings.getByRole('progressbar', { name: 'Estimated runtime' })
+  const charge = readings.getByRole('progressbar', { name: 'Battery charge' })
+  const section = readings.getByRole('region', { name: 'Automatic shutdown' })
+  const details = section.getByRole('listitem')
+  const summaries = readings.locator('.gauge-summary')
+  await expect(readings.locator('.gauge-caption bdi')).toHaveCount(5)
+  await expect(section).toHaveCount(0)
+  settings.Backup = at('runtime', 8)
+  await refresh()
+  const list = ['Backup · 8 min left', 'Storage · 8 min left', 'Server · 6 min left', 'Gateway · 3 min left']
+  await expect(details).toHaveText(list)
+  await expect(section.getByRole('heading')).toHaveText('Automatic shutdown · 6 devices total')
+  await expect(runtime).toHaveAccessibleDescription('30 min before outage Automatic shutdown on battery. 4 devices · 3 to 8 min')
+  await expect(readings.locator('.gauge-caption bdi')).toHaveText(['Office', 'Desk'])
+  await expect(summaries).toHaveCount(1)
+  for (const width of [1440, 768, 440, 360, 320]) {
+    await setupViewport(page, width)
+    await expect(summaries).toContainText('4 devices · 3 to 8 min')
+    const heading = section.getByRole('heading')
+    expect(await heading.evaluate(node => node.clientHeight < 2 * parseFloat(getComputedStyle(node).lineHeight))).toBe(true)
+    expect(await summaries.evaluate(node => node.clientHeight < 2 * parseFloat(getComputedStyle(node).lineHeight))).toBe(true)
+    expect(await runtime.evaluate(node => node.clientWidth)).toBeGreaterThan(170)
+    await readings.screenshot({ path: info.outputPath('summary-' + width + '.png') })
+  }
+  settings.Lab = at('charge', 20)
+  settings.Camera = at('charge', 40)
+  await refresh()
+  await expect(charge).toHaveAccessibleDescription('Automatic shutdown on battery. 4 devices · 20% to 50%')
+  await expect(details).toHaveText([...list, 'Office · 50% charge', 'Camera · 40% charge', 'Desk · 30% charge', 'Lab · 20% charge'])
+  await expect(readings.locator('.gauge-elbow')).toHaveCount(0)
+  for (const device of Object.values(settings)) {
+    if (device.threshold.trigger === 'runtime') device.threshold.limit = 5
+  }
+  await refresh()
+  await expect(summaries.last()).toContainText('4 devices · 5 min')
+  await expect(details).toHaveCount(8)
+  await sample()
+  await expect(runtime).toHaveCount(0)
+  await expect(summaries).toHaveCount(1)
+  await expect(details).toHaveCount(8)
   expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })
 

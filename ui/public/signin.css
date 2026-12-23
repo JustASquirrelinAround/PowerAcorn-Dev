@@ -132,12 +132,12 @@ a { color: var(--accent) }
   .metrics dt { min-block-size: 2lh; font-size: .8rem }
   .device-head { gap: .75rem }
 }
-@container (max-width: 24rem) {
+@container (max-width: 38rem) {
   .metrics { grid-template-columns: 1fr; padding: .35rem var(--inset) }
   .metrics > div { display: grid; grid-template-columns: 1fr auto; gap: .3rem; align-items: center; padding: .5rem 0 }
   .metrics > div + div { border: 0; border-top: 1px solid var(--line) }
   .metrics dt { min-block-size: 0; font-size: .88rem }
-  .gauge { grid-column: 1 / -1; margin: 0 }
+  .gauge { grid-column: 1 / -1; margin: 0; max-width: none }
 }
 @media (max-width: 26rem) {
   .choices { grid-template-columns: minmax(0, 1fr) }

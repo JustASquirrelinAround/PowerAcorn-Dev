@@ -61,16 +61,18 @@ function label({ trigger, limit }: Threshold) {
   }
 }
 
-export function ShutdownKey({ markers, hasCharge, hasRuntime }: {
-  markers: ShutdownMarker[]; hasCharge: boolean; hasRuntime: boolean
+export function ShutdownKey({ markers, chargeOnBar, runtimeOnBar }: {
+  markers: ShutdownMarker[]; chargeOnBar: boolean; runtimeOnBar: boolean
 }) {
-  if (!markers.length) return null
   const other = markers.filter(({ trigger }) =>
-    !(hasCharge && trigger === 'charge') && !(hasRuntime && trigger === 'runtime'))
+    !(chargeOnBar && trigger === 'charge') && !(runtimeOnBar && trigger === 'runtime'))
+  if (!other.length) return null
   return <section className="shutdown-key" aria-label="Automatic shutdown">
-    <h3>Automatic shutdown <span>· {markers.length} {markers.length === 1 ? 'device' : 'devices'}</span></h3>
-    {other.length > 0 && <ul>{other.map(marker => <li key={marker.name}>
+    <h3>Automatic shutdown <span>
+      · {markers.length} {markers.length === 1 ? 'device' : 'devices'}{other.length < markers.length && ' total'}
+    </span></h3>
+    <ul>{other.map(marker => <li key={marker.name}>
       <bdi>{marker.name}</bdi> · {label(marker)}
-    </li>)}</ul>}
+    </li>)}</ul>
   </section>
 }
