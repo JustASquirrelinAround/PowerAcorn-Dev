@@ -318,7 +318,21 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
     await expect(captions).toHaveText(['Storage 35%', 'Gateway 4 min · NAS 5 min'])
     await expect(captions.last().locator('.visually-hidden')).toHaveCount(0)
     await expect(scale).toContainText('27 min')
-    expect(await captions.last().evaluate(label => label.clientHeight / parseFloat(getComputedStyle(label).lineHeight))).toBeLessThan(1.1)
+    // System fonts vary across Linux hosts. The group can wrap between
+    // devices, but each short device name and its limit should stay together.
+    const caption = captions.last()
+    const entries = caption.locator('bdi')
+    await expect(entries).toHaveCount(2)
+    expect(await caption.evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true)
+    for (const entry of await entries.all()) {
+      const onOneLine = await entry.evaluate(name => {
+        const range = document.createRange()
+        range.selectNodeContents(name.parentElement!)
+        range.setStartBefore(name) // Exclude the separator before the name.
+        return range.getBoundingClientRect().height <= Math.ceil(parseFloat(getComputedStyle(name).lineHeight))
+      })
+      expect(onOneLine).toBe(true)
+    }
     const line = (await scale.locator('.scale-line').boundingBox())!
     expect(line.width).toBeGreaterThanOrEqual(2)
     const bar = (await runtime.boundingBox())!
