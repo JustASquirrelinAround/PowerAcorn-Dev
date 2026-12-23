@@ -657,7 +657,8 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .shutdown-key h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; color: var(--ink); font-size: .94rem; margin: 0 }
 .shutdown-key h3::before { content: '' }
 .shutdown-key h3 span { color: var(--muted); font-weight: 500 }
-@container (max-width: 21rem) {
+@container (max-width: 24rem) {
+  .shutdown-key .device-unit { display: none }
   .shutdown-key h3 { font-size: .875rem; column-gap: .3rem }
   .shutdown-key h3 span { font-size: .82rem }
 }

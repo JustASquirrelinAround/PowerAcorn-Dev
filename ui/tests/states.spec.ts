@@ -438,7 +438,12 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
     for (const [row, minutes] of [8, 5].entries()) {
       const mark = (await marks.nth(row).boundingBox())!
       const elbow = (await labels.nth(row).locator('.gauge-elbow').boundingBox())!
-      const name = (await labels.nth(row).locator('bdi').boundingBox())!
+      // The connector points at the first line of a name, even if the
+      // host's system font wraps it onto a second line.
+      const name = await labels.nth(row).locator('bdi').evaluate(node => {
+        const { x, y, height } = node.getClientRects()[0]
+        return { x, y, height }
+      })
       const center = mark.x + mark.width / 2
       expect(Math.abs(center - (bar.x + bar.width * minutes / 51))).toBeLessThan(1)
       expect(Math.abs(elbow.x + 1 - center)).toBeLessThan(1)

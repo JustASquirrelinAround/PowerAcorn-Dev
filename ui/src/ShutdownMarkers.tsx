@@ -69,7 +69,9 @@ export function ShutdownKey({ markers, chargeOnBar, runtimeOnBar }: {
   if (!other.length) return null
   return <section className="shutdown-key" aria-label="Automatic shutdown">
     <h3>Automatic shutdown <span>
-      · {markers.length} {markers.length === 1 ? 'device' : 'devices'}{other.length < markers.length && ' total'}
+      · {markers.length} {other.length < markers.length
+        ? <><span className="device-unit">devices </span>total</>
+        : markers.length === 1 ? 'device' : 'devices'}
     </span></h3>
     <ul>{other.map(marker => <li key={marker.name}>
       <bdi>{marker.name}</bdi> · {label(marker)}
