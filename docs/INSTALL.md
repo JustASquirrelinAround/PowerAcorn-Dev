@@ -24,6 +24,14 @@ The [Debian fixtures](TESTING.md) exercise native protection with a dummy UPS. F
 
 ## Install
 
+Run the same command for a new installation or an update on the server.
+
+```sh
+curl -qfsS https://raw.githubusercontent.com/JustASquirrelinAround/PowerAcorn/main/install.sh | bash
+```
+
+The public installer needs no GitHub credentials. It uses the latest published beta until a stable release is available. Append `-s -- --verify-only` after `bash` to verify the download without installing. See [Upgrade PowerAcorn](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#upgrade-poweracorn) before updating.
+
 For a manual installation, download the installer and matching signed archive from the [same release](https://github.com/JustASquirrelinAround/PowerAcorn/releases). Follow the [verification instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#verify-and-install) before running the installer. The copy of `install-bundle.sh` at the root of this source tree is a packaging template.
 
 ### First startup

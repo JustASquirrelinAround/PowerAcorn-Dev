@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exercise the private release helper with disposable keys and no live services.
+# Exercise the public and private release helpers with disposable keys and no live services.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 scratch=$(mktemp -d)
@@ -18,7 +18,11 @@ cat >"$scratch/bin/curl" <<'EOF'
 #!/bin/bash
 set -eu
 [[ "$*" != *test_only* && ! -v PAT && "$1" == -q ]]
-[[ $(cat) == 'Authorization: Bearer test_only' ]]
+if [[ ${PUBLIC_TEST:-} == yes ]]; then
+    [[ "$*" != *Authorization* && "$*" != *'@-'* && "$*" == *'--proto =https --proto-redir =https'* ]]
+else
+    [[ $(cat) == 'Authorization: Bearer test_only' ]]
+fi
 while [[ $1 != --output ]]; do shift; done
 base='https://api.github.com/repos/JustASquirrelinAround/PowerAcorn/releases'
 case "$3" in
@@ -38,7 +42,10 @@ cat >"$HOME/install-bundle.sh" <<'EOF'
 #!/bin/bash
 set -eu
 [[ ! -v PAT && -s "$(dirname "$0")/poweracorn-linux-$TEST_ARCH.tar.gz" ]]
-if [[ "$1" == --password-stdin ]]; then
+if [[ $# == 0 ]]; then
+    [[ ${PUBLIC_TEST:-} == yes ]]
+    echo 'Default install or update'
+elif [[ "$1" == --password-stdin ]]; then
     [[ $(cat) == stdin_fixture ]]
 else
     [[ "$1" == --verify-only ]]
@@ -53,9 +60,9 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/key"
 openssl pkey -in "$scratch/key" -pubout -out "$scratch/public.pem"
 sed -e "/^-----BEGIN PUBLIC KEY-----$/r $scratch/public.pem" \
     -e '/^-----BEGIN PUBLIC KEY-----$/,/^-----END PUBLIC KEY-----$/d' install-preview.sh >"$scratch/helper"
-(
+sign_fixture() (
     cd "$HOME"
-    echo "6 fixture" >release
+    echo "$1 fixture" >release
     for arch in amd64 arm64; do
         echo "$arch" >architecture
         tar -cf payload.tar release architecture
@@ -63,6 +70,10 @@ sed -e "/^-----BEGIN PUBLIC KEY-----$/r $scratch/public.pem" \
     done
     sha256sum install-bundle.sh poweracorn-linux-*.tar.gz >SHA256SUMS
     openssl dgst -sha256 -sign "$scratch/key" -out SHA256SUMS.sig SHA256SUMS
+)
+sign_fixture 6
+(
+    cd "$HOME"
     python3 -IS - <<'PY'
 import json
 from pathlib import Path
@@ -77,7 +88,15 @@ draft = dict(id=25, tag_name='v4', draft=True, prerelease=True,
 old = dict(draft, id=20, tag_name='v3', draft=False, prerelease=False,
            published_at='2026-01-01T00:00:00Z', assets=[])
 stable = dict(old, id=26, tag_name='v5', published_at='2026-04-01T00:00:00Z', assets=assets)
+beta = dict(stable, tag_name='v0.1.0-preview.26', prerelease=True)
+later = dict(beta, tag_name='v0.1.0-preview.27', published_at='2026-05-01T00:00:00Z')
+public = dict(old, tag_name='v1.0.0', assets=assets)
+hidden = dict(draft, tag_name='v2.0.0', created_at='2026-06-01T00:00:00Z')
 for name, rows in {
+    'beta': [hidden, beta, dict(old,tag_name='v0.1.0-preview.25',prerelease=True)],
+    'public': [later, public, hidden],
+    'only-draft': [hidden], 'mismatch': [later],
+    'incomplete': [beta, dict(later,assets=[])],
     'first': [old, draft], 'stable': [stable, dict(draft,assets=[])],
     'pages': [dict(old,id=i) for i in range(1,101)], 'next': [dict(stable,prerelease=True)],
     'same-time': [dict(stable, id=24, published_at=draft['created_at'], assets=[]), draft],
@@ -159,6 +178,43 @@ echo '# changed' >>"$HOME/install-bundle.sh"
 expect_failure 'Verification failed for install-bundle'
 echo changed >>"$HOME/SHA256SUMS"
 expect_failure 'Untrusted PowerAcorn release signature'
+
+# The piped public installer must ignore local credentials and never use a
+# draft, an incomplete newer release, or an archive from another preview.
+(
+    export PUBLIC_TEST=yes
+    packaging/public-installer.sh >"$scratch/public"
+    bash -n "$scratch/public"
+    if grep -Eq 'PAT|github-token|Authorization' "$scratch/public"; then exit 1; fi
+    sed -n '/^-----BEGIN PUBLIC KEY-----$/,/^-----END PUBLIC KEY-----$/p' "$scratch/public" |
+        cmp - packaging/preview/public.pem
+    helper="$scratch/public-test"
+    sed -e "/^-----BEGIN PUBLIC KEY-----$/r $scratch/public.pem" \
+        -e '/^-----BEGIN PUBLIC KEY-----$/,/^-----END PUBLIC KEY-----$/d' "$scratch/public" >"$helper"
+    cp "$HOME/beta" "$HOME/list"
+    sign_fixture 25
+    expect_failure 'release is too old'
+    sign_fixture 26
+    expect_success amd64 'v0.1.0-preview.26 (prerelease)'
+    expect_success arm64 'v0.1.0-preview.26 (prerelease)'
+    PATH="$scratch/bin" TEST_ARCH=amd64 bash <"$helper" >"$scratch/result"
+    grep -q 'Default install or update' "$scratch/result"
+    cp "$HOME/public" "$HOME/list"
+    expect_success amd64 'v1.0.0 (release)'
+    cp "$HOME/only-draft" "$HOME/list"
+    expect_failure 'No public PowerAcorn release'
+    cp "$HOME/incomplete" "$HOME/list"
+    expect_failure 'exactly one completed'
+    cp "$HOME/mismatch" "$HOME/list"
+    expect_failure 'does not match the selected release'
+    cp "$HOME/beta" "$HOME/list"
+    echo corrupt >>"$HOME/poweracorn-linux-amd64.tar.gz"
+    expect_failure 'Verification failed for poweracorn-linux-amd64'
+    echo corrupt >>"$HOME/install-bundle.sh"
+    expect_failure 'Verification failed for install-bundle'
+    echo corrupt >>"$HOME/SHA256SUMS"
+    expect_failure 'Untrusted PowerAcorn release signature'
+)
 
 # Repeat the real handoff, replacing only the network and the trust anchor.
 if [[ $# == 2 ]]; then

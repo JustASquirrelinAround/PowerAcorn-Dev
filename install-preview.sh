@@ -51,6 +51,7 @@ download() {
         fail "Could not fetch $2. Check your GitHub token and access to the PowerAcorn release."
 }
 
+# BEGIN shared discovery
 # The GitHub latest endpoint excludes drafts. Parse each page structurally so
 # nested author IDs, escaped quotes and release notes cannot supply asset IDs.
 bundle="poweracorn-linux-$arch.tar.gz"
@@ -177,8 +178,11 @@ for ((page=1; ; page++)); do
     cat "$stage/rows" >>"$stage/releases"
     (( $(wc -l <"$stage/rows") == 100 )) || break
 done
+# END shared discovery
 [[ -s "$stage/releases" ]] || fail 'No PowerAcorn releases are visible. Check whether your account can access drafts.'
 LC_ALL=C sort -k1,1r -k2,2nr "$stage/releases" >"$stage/sorted"
+minimum_build=6
+# BEGIN shared verification
 read -r _ _ tag kind sums signature installer archive <"$stage/sorted"
 for id in "$sums" "$signature" "$installer" "$archive"; do
     [[ "$id" != missing ]] || fail "$tag needs exactly one completed upload of each required file. Try again later."
@@ -216,13 +220,14 @@ verified_download() {
 }
 verified_download "$installer" install-bundle.sh
 verified_download "$archive" "$bundle"
-unset PAT
 # Enforce the floor before executing even a correctly signed older installer.
 tar -xOzf "$stage/$bundle" --occurrence=1 -- payload.tar >"$stage/checked.tar"
 tar -xOf "$stage/checked.tar" --occurrence=1 -- release >"$stage/release"
 rm -f "$stage/checked.tar"
 read -r generation _ <"$stage/release"
-if [[ ! $generation =~ ^[1-9][0-9]{0,8}$ ]] || (( generation < 6 )); then
+if [[ ! $generation =~ ^[1-9][0-9]{0,8}$ ]] || (( generation < minimum_build )); then
     fail 'This release is too old. Nothing was installed.'
 fi
+# END shared verification
+unset PAT
 bash "$stage/install-bundle.sh" "$@"
