@@ -113,14 +113,20 @@ function groupTicks(ticks: Tick[], width: number, max: number) {
   return groups.map(group => ({ ...group, center: (group.start + group.end) / 2 / max * 100 }))
 }
 
-// NUT reports time left, not a fixed maximum. Keep the scale stable as
-// readings fall. The parent keys this component by the selected UPS.
-function useRuntimeScale(required: number) {
-  const [scale, setScale] = useState(15 * 60)
-  let next = scale
-  while (next < required) next *= 2
-  if (next !== scale) setScale(next)
-  return next
+// During an outage a falling load can raise the estimate. Grow the bar
+// without moving the starting estimate to a new value or clipping a trigger.
+function useRuntimeScale(device: Device, highestLimit: number) {
+  const [peak, setPeak] = useState(0)
+  const reference = device.runtimeReferenceSeconds
+  const needed = Math.max(device.runtimeSeconds ?? 0, highestLimit)
+  const next = device.state === 'on battery' ? Math.max(peak, needed) : 0
+  if (next !== peak) setPeak(next)
+  if (reference != null) return Math.max(reference, needed, next)
+
+  // A monitor that started on battery has no pre-outage reading.
+  let scale = 15 * 60
+  while (scale < Math.max(needed, next)) scale *= 2
+  return scale
 }
 
 export default function UPSReadings({ device, name, guest, shutdown }: {
@@ -130,7 +136,7 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
   const chargeTicks = ticksFor(markers, 'charge')
   const runtimeTicks = ticksFor(markers, 'runtime')
   const seconds = device.runtimeSeconds
-  const scale = useRuntimeScale(Math.max(seconds ?? 0, runtimeTicks.at(-1)?.position ?? 0))
+  const scale = useRuntimeScale(device, runtimeTicks.at(-1)?.position ?? 0)
   // 5:59 is still above a 5-minute trigger, even though the monitor shows whole minutes.
   const aboveLimit = seconds != null && seconds % 60 !== 0 && runtimeTicks.some(tick => tick.position === seconds - seconds % 60)
   const remaining = (aboveLimit ? '>' : '') + metricValue(seconds, 'runtime')
@@ -189,13 +195,18 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
             <Popover.Trigger className="metric-help" aria-label="About estimated runtime"><InfoCircledIcon aria-hidden="true" /></Popover.Trigger>
             <Popover.Portal>
               <Popover.Content className="metric-tip" aria-label="Estimated runtime" sideOffset={6} collisionPadding={12}>
-                The UPS estimates how long it can power the current load. Connecting more equipment can shorten that time.
-                {device.runtimeSeconds != null && <> The bar runs from zero to {runtime(scale)}. The scale expands for longer runtimes.</>}
+                The UPS estimates how long it can power the current load.
+                {seconds != null && (device.runtimeReferenceSeconds == null
+                  ? <> No recent online estimate is available. The number above the bar shows the end of the scale.</>
+                  : onBattery
+                    ? <> The mark above the bar shows the estimated runtime just before the power went out. If the load drops, the estimate can rise past that mark.</>
+                    : <> The mark above the bar tracks recent estimates on utility power. It stays at that value during an outage.</>)}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root></dt>
           <dd className={device.runtimeSeconds == null ? 'unreported' : undefined}>{remaining}</dd>
-          <Gauge label="Estimated runtime" value={device.runtimeSeconds} max={scale} ticks={runtimeTicks} valueText={remaining} />
+          <Gauge label="Estimated runtime" value={device.runtimeSeconds} max={scale} ticks={runtimeTicks} valueText={remaining}
+            reference={device.runtimeReferenceSeconds} onBattery={onBattery} />
         </div>
         <div>
           <dt>Output load</dt>
@@ -231,8 +242,8 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
   )
 }
 
-function Gauge({ label, value, max = 100, ticks = [], valueText }: {
-  label: string; value?: number; max?: number; ticks?: Tick[]; valueText?: string
+function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBattery }: {
+  label: string; value?: number; max?: number; ticks?: Tick[]; valueText?: string; reference?: number; onBattery?: boolean
 }) {
   const bar = useRef<HTMLElement>(null)
   const notes = useId()
@@ -250,30 +261,34 @@ function Gauge({ label, value, max = 100, ticks = [], valueText }: {
   if (value == null || !Number.isFinite(value)) return null
   const shown = Math.min(max, Math.max(0, value))
   const groups = groupTicks(ticks, width, max)
-  const hasNotes = groups.length > 0 || valueText != null
+  const position = (reference ?? max) / max * 100
+  const description = reference == null ? 'Scale ends at ' : onBattery ? 'Before the outage ' : 'Online estimate '
+  const describedBy = [valueText && notes + '-scale', groups.length > 0 && notes].filter(Boolean).join(' ')
   return <>
     <dd className="gauge" ref={bar}>
-      <Progress.Root aria-label={label} aria-describedby={hasNotes ? notes : undefined} value={shown} max={max}
+      <Progress.Root aria-label={label} aria-describedby={describedBy || undefined} value={shown} max={max}
         getValueLabel={() => valueText ?? value + '%'}>
         <Progress.Indicator style={{ width: shown / max * 100 + '%' }} />
       </Progress.Root>
+      {valueText && <span className="gauge-scale" id={notes + '-scale'}
+        style={{ gridTemplateColumns: `${position}fr auto ${100 - position}fr` }}>
+        <span><span className="visually-hidden">{description}</span>{runtime(reference ?? max)}</span>
+        <span className="scale-line" aria-hidden="true" style={{ left: position + '%' }} />
+      </span>}
       {groups.map(({ start, end, center }) => <i key={start} aria-hidden="true" style={{
         left: center + '%',
         width: `calc(${(end - start) / max * 100}% + 3px)`,
       }} />)}
     </dd>
-    {hasNotes && <dd className="gauge-notes" id={notes}>
-      {valueText && <span className="gauge-scale"><span className="visually-hidden">Scale ends at </span>{runtime(max)}</span>}
-      {groups.length > 0 && <span className="gauge-labels">
-        <span className="visually-hidden">Automatic shutdown on battery.</span>
-        {groups.map(({ start, center, ticks }) => <span className="gauge-label" key={start}
-          style={{ gridTemplateColumns: `${center}fr auto ${100 - center}fr` }}>
-          <span>{ticks.map(({ name, position }, index) => <span key={name}>
-            {index > 0 && ' · '}<bdi>{name}</bdi>{'\u00a0'}
-            {valueText ? number.format(position / 60) + '\u00a0min' : position + '%'}
-          </span>)}</span>
-        </span>)}
-      </span>}
+    {groups.length > 0 && <dd className="gauge-notes" id={notes}>
+      <span className="visually-hidden">Automatic shutdown on battery.</span>
+      {groups.map(({ start, center, ticks }) => <span className="gauge-label" key={start}
+        style={{ gridTemplateColumns: `${center}fr auto ${100 - center}fr` }}>
+        <span>{ticks.map(({ name, position }, index) => <span key={name}>
+          {index > 0 && ' · '}<bdi>{name}</bdi>{'\u00a0'}
+          {valueText ? number.format(position / 60) + '\u00a0min' : position + '%'}
+        </span>)}</span>
+      </span>)}
     </dd>}
   </>
 }

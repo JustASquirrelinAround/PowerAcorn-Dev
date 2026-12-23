@@ -91,16 +91,18 @@ func TestSocketContract(t *testing.T) {
 
 func TestSnapshotCarriesExtendedFleetReadings(t *testing.T) {
 	sample := monitor.Snapshot{Source: "nut", Quality: "fresh"}
+	reference := 1620
 	for i := range 65 {
 		sample.Devices = append(sample.Devices, monitor.Device{
-			ID: fmt.Sprintf("ups-%02d", i), Remote: i == 64, State: "online", Flags: "OL",
+			ID: fmt.Sprintf("ups-%02d", i), Remote: i == 64, RuntimeReference: &reference, State: "online", Flags: "OL",
 			Readings: map[string]float64{"output.voltage": 230.9, "input.frequency": 50, "ups.realpower": 295, "battery.voltage": 26.8},
 			Details:  map[string]string{"ups.model": strings.Repeat("&", 48), "ups.mfr": strings.Repeat("<", 48)},
 		})
 	}
 	uid := uint32(os.Getuid())
 	snapshot, err := Fetch(t.Context(), start(t, uid, sample, nil, nil, nil), uid)
-	if err != nil || len(snapshot.Devices) != 65 || !snapshot.Devices[64].Remote || snapshot.Devices[64].Readings["ups.realpower"] != 295 {
+	if err != nil || len(snapshot.Devices) != 65 || !snapshot.Devices[64].Remote ||
+		snapshot.Devices[64].RuntimeReference == nil || *snapshot.Devices[64].RuntimeReference != reference || snapshot.Devices[64].Readings["ups.realpower"] != 295 {
 		t.Fatalf("fleet readings unavailable: %d devices, %v", len(snapshot.Devices), err)
 	}
 }

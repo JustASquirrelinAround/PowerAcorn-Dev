@@ -13,6 +13,7 @@ export type Device = {
   flags?: string
   charge?: number
   runtimeSeconds?: number
+  runtimeReferenceSeconds?: number
   loadPercent?: number
   inputVolts?: number
   stableUtilitySeconds?: number
@@ -146,6 +147,7 @@ function parseSnapshot(data: string): Snapshot {
         device.flags.split(' ').every(flag => /^[A-Z][A-Z0-9_-]{0,15}$/.test(flag)) ? device.flags : undefined,
       charge: measurement(device.charge, 100),
       runtimeSeconds: measurement(device.runtimeSeconds),
+      runtimeReferenceSeconds: measurement(device.runtimeReferenceSeconds, 2 ** 31 - 1) || undefined,
       loadPercent: measurement(device.loadPercent),
       inputVolts: measurement(device.inputVolts),
       stableUtilitySeconds: measurement(device.stableUtilitySeconds),

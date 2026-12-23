@@ -14,9 +14,9 @@ import (
 )
 
 func TestGuestMonitor(t *testing.T) {
-	charge, runtime, load, voltage := 82, 985, 24.5, 122.2
+	charge, runtime, reference, load, voltage := 82, 985, 1620, 24.5, 122.2
 	snap := monitor.Snapshot{Source: "nut", Quality: "fresh", Sampled: time.Now().UTC(), Devices: []monitor.Device{
-		{ID: "private-rack", State: "on battery", Flags: "OB LB", Charge: &charge, Runtime: &runtime, Load: &load, Voltage: &voltage,
+		{ID: "private-rack", State: "on battery", Flags: "OB LB", Charge: &charge, Runtime: &runtime, RuntimeReference: &reference, Load: &load, Voltage: &voltage,
 			Details: map[string]string{"ups.model": "private-model"}, StableUtility: &runtime, OnBatteryTime: &runtime,
 			Readings: map[string]float64{"ups.temperature": 33.1, "output.current": 2.2, "battery.current": -1.4, "private-value": 10}},
 	}}
@@ -78,7 +78,8 @@ func assertGuestReadings(t *testing.T, data string) {
 	}
 	device := got.Devices[0]
 	if device.ID != "UPS 1" || device.State != "on battery" || device.Flags != "OB LB" || device.Charge == nil || *device.Charge != 82 ||
-		device.Runtime == nil || device.Load == nil || device.Voltage == nil || device.Details != nil || device.StableUtility != nil || device.OnBatteryTime != nil ||
+		device.Runtime == nil || *device.Runtime != 985 || device.RuntimeReference == nil || *device.RuntimeReference != 1620 ||
+		device.Load == nil || device.Voltage == nil || device.Details != nil || device.StableUtility != nil || device.OnBatteryTime != nil ||
 		len(device.Readings) != 3 || device.Readings["ups.temperature"] != 33.1 || device.Readings["output.current"] != 2.2 ||
 		device.Readings["battery.current"] != -1.4 {
 		t.Fatalf("unexpected guest device %+v", device)

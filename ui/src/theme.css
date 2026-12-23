@@ -585,9 +585,6 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .gauge i { position: absolute; top: 50%; transform: translate(-50%, -50%) }
 .metrics .gauge-notes {
   grid-column: 1 / -1;
-  display: flex;
-  flex-flow: row-reverse wrap;
-  column-gap: .5rem;
   max-width: 19rem;
   margin-top: .55rem;
   font-size: .82rem;
@@ -596,8 +593,25 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   letter-spacing: 0;
   color: var(--muted);
 }
-.gauge-scale { white-space: nowrap }
-.gauge-labels { flex: auto; min-width: 0 }
+/* Leave the same space above all three bars when they share a row. */
+.metrics:has(.gauge-scale) .gauge { margin-top: 1.8rem }
+@container (max-width: 24rem) {
+  .metrics:has(.gauge-scale) .gauge:not(:has(.gauge-scale)) { margin-top: 0 }
+}
+.gauge-scale {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  display: grid;
+  padding-bottom: .48rem;
+  color: var(--muted);
+  font-size: .82rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.gauge-scale > span:first-child { grid-column: 2 }
+.scale-line { position: absolute; bottom: 0; width: 1px; height: .42rem; background: currentColor; transform: translateX(-50%) }
 /* Split spare space in the same proportion as the mark on the bar. */
 .gauge-label { display: grid; color: var(--trigger); font-weight: 600 }
 .gauge-label > span { grid-column: 2 }

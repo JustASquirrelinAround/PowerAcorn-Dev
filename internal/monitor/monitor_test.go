@@ -477,3 +477,57 @@ func TestAdjacentBatteryPoll(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeReferenceFollowsUtilityAcrossAnOutage(t *testing.T) {
+	for _, source := range []string{"nut", "simulation"} {
+		t.Run(source, func(t *testing.T) {
+			now := time.Unix(100000, 0)
+			var input []Device
+			m := newMonitor(testReader(func(context.Context) ([]Device, error) {
+				return input, nil
+			}), func() time.Time { return now }, source)
+			poll := func(flags string, seconds, want int) {
+				t.Helper()
+				now = now.Add(2 * time.Second)
+				rack := Device{ID: "rack", Flags: flags, State: state(flags)}
+				if seconds >= 0 {
+					rack.Runtime = &seconds
+				}
+				desk := 900
+				input = []Device{rack, {ID: "desk", Flags: "OL", State: "online", Runtime: &desk}}
+				if err := m.Poll(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				devices := m.Snapshot().Devices
+				if devices[0].Runtime != rack.Runtime || devices[1].RuntimeReference == nil || *devices[1].RuntimeReference != desk {
+					t.Fatalf("live runtime or other UPS changed: %+v", devices)
+				}
+				ref := devices[0].RuntimeReference
+				if ref == nil {
+					if want != 0 {
+						t.Fatalf("%s %d: missing reference, want %d", flags, seconds, want)
+					}
+				} else if *ref != want || want == 0 {
+					t.Fatalf("%s %d: reference %d, want %d (0 means absent)", flags, seconds, *ref, want)
+				}
+			}
+			poll("OB", 700, 0)
+			poll("OL", 1600, 1600)
+			poll("OL", 1620, 1620)
+			poll("OL", 3600, 1620)
+			poll("OB DISCHRG", 1080, 1620)
+			poll("OB", -1, 1620)
+			poll("OB", 2100, 1620)
+			poll("OB LB", 120, 1620)
+			poll("OL CHRG", 200, 200)
+			poll("OB", 170, 200)
+			now = now.Add(freshWindow)
+			poll("OB", 150, 0)
+			poll("OL", 500, 500)
+			poll("OL OB", 600, 0)
+			poll("OB", 100, 0)
+			poll("OL", 0, 0)
+			poll("OL", -1, 0)
+		})
+	}
+}

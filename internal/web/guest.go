@@ -79,7 +79,7 @@ func projectGuest(snapshot monitor.Snapshot, names map[string]string) monitor.Sn
 		// Keep this projection explicit so new private fields cannot reach guest responses.
 		guest.Devices = append(guest.Devices, monitor.Device{
 			ID: id, State: device.State, Flags: device.Flags,
-			Charge: device.Charge, Runtime: device.Runtime, Load: device.Load, Voltage: device.Voltage,
+			Charge: device.Charge, Runtime: device.Runtime, RuntimeReference: device.RuntimeReference, Load: device.Load, Voltage: device.Voltage,
 			Readings: monitor.ElectricalReadings(device.Readings),
 		})
 	}

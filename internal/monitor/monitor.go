@@ -20,6 +20,7 @@ type Device struct {
 	Flags              string             `json:"flags,omitempty"`
 	Charge             *int               `json:"charge,omitempty"`
 	Runtime            *int               `json:"runtimeSeconds,omitempty"`
+	RuntimeReference   *int               `json:"runtimeReferenceSeconds,omitempty"`
 	Readings           map[string]float64 `json:"readings,omitempty"`
 	Details            map[string]string  `json:"details,omitempty"`
 	StableUtility      *int               `json:"stableUtilitySeconds,omitempty"`
@@ -28,6 +29,8 @@ type Device struct {
 	ObservedUtility    int `json:"-"`
 	powerStarted       time.Time
 	pollNumber         uint64
+
+	previousOnlineRuntime *int
 }
 
 type DeviceQuality string
@@ -142,6 +145,33 @@ func newMonitor(r Reader, now func() time.Time, source string) *Monitor {
 	return &Monitor{reader: r, now: now, latest: Snapshot{Source: source, Quality: "waiting", Devices: []Device{}}}
 }
 
+// RuntimeReference is a display marker only. Keep the raw runtime for all
+// shutdown decisions. A single spike should not set the bar for an outage.
+func (d *Device) updateRuntimeReference(old Device) {
+	d.RuntimeReference, d.previousOnlineRuntime = nil, nil
+	if d.Remote != old.Remote {
+		old = Device{}
+	}
+	switch d.ObservationPower() {
+	case "on battery":
+		d.RuntimeReference = old.RuntimeReference
+	case "online":
+		if d.Runtime == nil || *d.Runtime <= 0 {
+			return
+		}
+		d.RuntimeReference = d.Runtime
+		if old.ObservationPower() != "online" || old.Runtime == nil || *old.Runtime <= 0 {
+			return
+		}
+		d.previousOnlineRuntime = old.Runtime
+		if old.previousOnlineRuntime != nil {
+			samples := [3]int{*old.previousOnlineRuntime, *old.Runtime, *d.Runtime}
+			slices.Sort(samples[:])
+			d.RuntimeReference = &samples[1]
+		}
+	}
+}
+
 func (m *Monitor) Poll(ctx context.Context) error {
 	devices, err := m.reader.Read(ctx)
 	m.mu.Lock()
@@ -153,46 +183,48 @@ func (m *Monitor) Poll(ctx context.Context) error {
 	}
 	now := m.now()
 	gap := now.Sub(m.observed)
-	if m.latest.Source == "nut" {
-		devices = slices.Clone(devices)
-		previous := map[string]Device{}
-		if m.latest.Quality == "fresh" && gap > 0 && gap <= freshWindow {
-			for _, device := range m.latest.Devices {
-				previous[device.ID] = device
-			}
+	devices = slices.Clone(devices)
+	previous := map[string]Device{}
+	if m.latest.Quality == "fresh" && gap > 0 && gap <= freshWindow {
+		for _, device := range m.latest.Devices {
+			previous[device.ID] = device
 		}
-		for i := range devices {
-			device := &devices[i]
-			if !device.HasReadings() {
-				*device = Device{ID: device.ID, Remote: device.Remote, Quality: device.Quality, State: "unknown"}
-				continue
-			}
-			device.powerStarted, device.StableUtility, device.OnBatteryTime = time.Time{}, nil, nil
-			old := previous[device.ID]
-			device.pollNumber = old.pollNumber + 1
-			device.observationStarted, device.ObservedUtility = time.Time{}, 0
-			if device.ObservationPower() == "online" {
-				device.observationStarted = old.observationStarted
-				if device.observationStarted.IsZero() {
-					device.observationStarted = now
-				}
-				device.ObservedUtility = int(now.Sub(device.observationStarted) / time.Second)
-			}
-			duration := &device.StableUtility
-			switch device.VerifiedPower() {
-			case "online":
-			case "on battery":
-				duration = &device.OnBatteryTime
-			default:
-				continue
-			}
-			start := now
-			if old.State == device.State && !old.powerStarted.IsZero() {
-				start = old.powerStarted
-			}
-			seconds := int(now.Sub(start) / time.Second)
-			device.powerStarted, *duration = start, &seconds
+	}
+	for i := range devices {
+		device := &devices[i]
+		old := previous[device.ID]
+		device.updateRuntimeReference(old)
+		if m.latest.Source != "nut" {
+			continue
 		}
+		if !device.HasReadings() {
+			*device = Device{ID: device.ID, Remote: device.Remote, Quality: device.Quality, State: "unknown"}
+			continue
+		}
+		device.powerStarted, device.StableUtility, device.OnBatteryTime = time.Time{}, nil, nil
+		device.pollNumber = old.pollNumber + 1
+		device.observationStarted, device.ObservedUtility = time.Time{}, 0
+		if device.ObservationPower() == "online" {
+			device.observationStarted = old.observationStarted
+			if device.observationStarted.IsZero() {
+				device.observationStarted = now
+			}
+			device.ObservedUtility = int(now.Sub(device.observationStarted) / time.Second)
+		}
+		duration := &device.StableUtility
+		switch device.VerifiedPower() {
+		case "online":
+		case "on battery":
+			duration = &device.OnBatteryTime
+		default:
+			continue
+		}
+		start := now
+		if old.State == device.State && !old.powerStarted.IsZero() {
+			start = old.powerStarted
+		}
+		seconds := int(now.Sub(start) / time.Second)
+		device.powerStarted, *duration = start, &seconds
 	}
 	m.observed = now
 	m.latest = Snapshot{Source: m.latest.Source, Sampled: m.observed, Quality: "fresh", Devices: devices}

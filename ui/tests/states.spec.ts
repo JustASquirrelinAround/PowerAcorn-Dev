@@ -225,6 +225,37 @@ test('guest monitor uses the read-only stream and offers sign-in', async ({ page
   await expect(page.locator('.last-power')).toHaveCount(0)
 })
 
+test('runtime reference survives reloading during an outage and resets on utility power', async ({ page, signIn }) => {
+  await dashboardMode(page, 'guest')
+  await signIn(page)
+  const feed = async (flags: 'OL' | 'OB', runtimeSeconds: number, runtimeReferenceSeconds?: number) => {
+    await expect(page.locator('body')).toHaveAttribute('data-fixture-stream', '/api/v1/monitor/events')
+    await snapshot(page, {
+      source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+      devices: [{ id: 'UPS 1', state: flags === 'OL' ? 'online' : 'on battery', flags, runtimeSeconds, runtimeReferenceSeconds }],
+    })
+  }
+  const bar = page.getByRole('progressbar', { name: 'Estimated runtime' })
+  await feed('OL', 1680, 1620)
+  await expect(bar).toHaveAccessibleDescription('Online estimate 27 min')
+  await feed('OB', 1080, 1620)
+  await expect(bar).toHaveAttribute('aria-valuemax', '1620')
+  await page.reload()
+  await feed('OB', 1020, 1620)
+  await expect(bar).toHaveAccessibleDescription('Before the outage 27 min')
+  await expect(bar).toHaveAttribute('aria-valuetext', '17 min')
+  await page.getByRole('button', { name: 'About estimated runtime' }).click()
+  await expect(page.getByRole('dialog', { name: 'Estimated runtime' })).toContainText('just before the power went out')
+  await page.keyboard.press('Escape')
+  await feed('OB', 2220, 1620)
+  await expect(bar).toHaveAttribute('aria-valuemax', '2220')
+  await feed('OL', 420, 420)
+  await expect(bar).toHaveAccessibleDescription('Online estimate 7 min')
+  await expect(bar).toHaveAttribute('aria-valuemax', '420')
+  await feed('OB', 720)
+  await expect(bar).toHaveAccessibleDescription('Scale ends at 15 min')
+})
+
 test('shutdown markers follow active devices on the selected UPS', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Server rack UPS', desk: 'Office UPS' })
   const plan = (trigger: string, limit: number, ups = 'rack') => ({ enabled: true, ups, threshold: { trigger, limit } })
@@ -241,7 +272,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await signIn(page)
   const sample = (runtimeSeconds?: number, charge?: number) => snapshot(page, {
     source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
-      { id: 'rack', state: 'on battery', flags: 'OB', runtimeSeconds, charge, loadPercent: 34, inputVolts: 0 },
+      { id: 'rack', state: 'on battery', flags: 'OB', runtimeReferenceSeconds: 1620, runtimeSeconds, charge, loadPercent: 34, inputVolts: 0 },
       { id: 'desk', state: 'online', flags: 'OL', runtimeSeconds: 3600, charge: 100 },
     ],
   })
@@ -252,10 +283,10 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await expect(key.getByRole('listitem')).toHaveText([
     'Workstation · after 3 min on battery', 'Switch · when the UPS reports low battery',
   ])
-  await expect(runtime).toHaveAttribute('aria-valuemax', '1800')
+  await expect(runtime).toHaveAttribute('aria-valuemax', '1620')
   await expect(runtime).toHaveAttribute('aria-valuetext', '18 min')
   await expect(key.getByRole('heading')).toHaveText('Automatic shutdown · 5 devices')
-  await expect(runtime).toHaveAccessibleDescription('Scale ends at 30 min Automatic shutdown on battery. Gateway 4 min · NAS 5 min')
+  await expect(runtime).toHaveAccessibleDescription('Before the outage 27 min Automatic shutdown on battery. Gateway 4 min · NAS 5 min')
   await expect(page.getByRole('progressbar', { name: 'Battery charge' })).toHaveAccessibleDescription('Automatic shutdown on battery. Storage 35%')
   const captions = selected.locator('.gauge-label')
   const scale = selected.locator('.gauge-scale')
@@ -268,9 +299,13 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
     await expect(ticks('Estimated runtime')).toHaveCount(1)
     await expect(captions).toHaveText(['Storage 35%', 'Gateway 4 min · NAS 5 min'])
     await expect(captions.last().locator('.visually-hidden')).toHaveCount(0)
-    await expect(scale).toContainText('30 min')
+    await expect(scale).toContainText('27 min')
     expect(await captions.last().evaluate(label => label.clientHeight / parseFloat(getComputedStyle(label).lineHeight))).toBeLessThan(1.1)
-    expect(Math.abs(right((await scale.boundingBox())!) - right((await runtime.boundingBox())!))).toBeLessThan(1)
+    const line = (await scale.locator('.scale-line').boundingBox())!
+    const bar = (await runtime.boundingBox())!
+    expect(Math.abs(line.x + line.width / 2 - right(bar))).toBeLessThan(1)
+    expect(Math.abs(line.y + line.height - bar.y)).toBeLessThan(1)
+    expect((await captions.last().boundingBox())!.y).toBeGreaterThan(bar.y + bar.height)
     await page.screenshot({ path: info.outputPath('markers-' + width + '.png'), fullPage: true })
   }
   expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
@@ -298,9 +333,18 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await expect(runtime).toHaveAttribute('aria-valuetext', '5 min')
   await sample(240, 20)
   await expect(runtime).toHaveAttribute('aria-valuenow', '240')
-  await expect(runtime).toHaveAttribute('aria-valuemax', '1800')
+  await expect(runtime).toHaveAttribute('aria-valuemax', '1620')
   const marker = ticks('Estimated runtime').first()
-  expect(await marker.evaluate(tick => parseFloat(tick.style.left))).toBeCloseTo(100 * 4.5 / 30)
+  expect(await marker.evaluate(tick => parseFloat(tick.style.left))).toBeCloseTo(100 * 4.5 / 27)
+  await sample(2160, 20)
+  await expect(runtime).toHaveAttribute('aria-valuemax', '2160')
+  await expect(runtime).toHaveAttribute('aria-valuetext', '36 min')
+  await expect(scale).toContainText('27 min')
+  await expect(scale.locator('.scale-line')).toHaveAttribute('style', /left: 75%/)
+  await selected.screenshot({ path: info.outputPath('runtime-expanded.png') })
+  await sample(1500, 19)
+  await expect(runtime).toHaveAttribute('aria-valuemax', '2160')
+  await expect(scale).toContainText('27 min')
   await sample()
   await expect(selected.getByRole('progressbar')).toHaveCount(1)
   await expect(selected.locator('.gauge i')).toHaveCount(0)
@@ -318,6 +362,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await page.getByRole('button', { name: /Server rack UPS/ }).click()
   await sample(60, 10)
+  await expect(scale).toContainText('27 min')
   await expect(ticks('Estimated runtime')).toHaveCount(1)
   await expect(captions).toHaveText(['Storage 35%', 'Gateway 5 min · NAS 5 min'])
   states.Gateway.threshold.limit = 10
