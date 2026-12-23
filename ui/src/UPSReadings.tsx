@@ -110,7 +110,7 @@ function groupTicks(ticks: Tick[], width: number, max: number) {
       groups.push({ start: tick.position, end: tick.position, ticks: [tick] })
     }
   }
-  return groups
+  return groups.map(group => ({ ...group, center: (group.start + group.end) / 2 / max * 100 }))
 }
 
 // NUT reports time left, not a fixed maximum. Keep the scale stable as
@@ -257,20 +257,23 @@ function Gauge({ label, value, max = 100, ticks = [], valueText }: {
         getValueLabel={() => valueText ?? value + '%'}>
         <Progress.Indicator style={{ width: shown / max * 100 + '%' }} />
       </Progress.Root>
-      {groups.map(({ start, end }) => <i key={start} aria-hidden="true" style={{
-        left: (start + end) / 2 / max * 100 + '%',
+      {groups.map(({ start, end, center }) => <i key={start} aria-hidden="true" style={{
+        left: center + '%',
         width: `calc(${(end - start) / max * 100}% + 3px)`,
       }} />)}
     </dd>
     {hasNotes && <dd className="gauge-notes" id={notes}>
       {valueText && <span className="gauge-scale"><span className="visually-hidden">Scale ends at </span>{runtime(max)}</span>}
-      {groups.length > 0 && <span className="visually-hidden">Automatic shutdown on battery.</span>}
-      {groups.map(group => <span className="gauge-label" key={group.start}>
-        {group.ticks.map(({ name, position }, index) => <span key={name}>
-          {index > 0 && ' · '}<bdi>{name}</bdi>{'\u00a0'}
-          {valueText ? <>{number.format(position / 60)}<span className={group.ticks.length > 1 ? 'visually-hidden' : undefined}> min</span></> : position + '%'}
+      {groups.length > 0 && <span className="gauge-labels">
+        <span className="visually-hidden">Automatic shutdown on battery.</span>
+        {groups.map(({ start, center, ticks }) => <span className="gauge-label" key={start}
+          style={{ gridTemplateColumns: `${center}fr auto ${100 - center}fr` }}>
+          <span>{ticks.map(({ name, position }, index) => <span key={name}>
+            {index > 0 && ' · '}<bdi>{name}</bdi>{'\u00a0'}
+            {valueText ? number.format(position / 60) + '\u00a0min' : position + '%'}
+          </span>)}</span>
         </span>)}
-      </span>)}
+      </span>}
     </dd>}
   </>
 }

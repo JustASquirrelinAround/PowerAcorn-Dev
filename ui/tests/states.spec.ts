@@ -267,12 +267,31 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
     await setupViewport(page, width)
     await expect(ticks('Estimated runtime')).toHaveCount(1)
     await expect(captions).toHaveText(['Storage 35%', 'Gateway 4 min · NAS 5 min'])
+    await expect(captions.last().locator('.visually-hidden')).toHaveCount(0)
     await expect(scale).toContainText('30 min')
     expect(await captions.last().evaluate(label => label.clientHeight / parseFloat(getComputedStyle(label).lineHeight))).toBeLessThan(1.1)
     expect(Math.abs(right((await scale.boundingBox())!) - right((await runtime.boundingBox())!))).toBeLessThan(1)
     await page.screenshot({ path: info.outputPath('markers-' + width + '.png'), fullPage: true })
   }
   expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  states.Storage.threshold.limit = 80
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(captions.first()).toHaveText('Storage 80%')
+  const storage = captions.first().getByText('Storage 80%', { exact: true })
+  const chargeTick = ticks('Battery charge')
+  const chargeBar = selected.getByRole('progressbar', { name: 'Battery charge' })
+  for (const width of [1280, 768, 360]) {
+    await setupViewport(page, width)
+    const label = (await storage.boundingBox())!
+    const tick = (await chargeTick.boundingBox())!
+    expect(label.x).toBeLessThan(tick.x)
+    expect(right(label)).toBeGreaterThan(tick.x)
+    expect(right(label)).toBeLessThanOrEqual(right((await chargeBar.boundingBox())!))
+    await selected.screenshot({ path: info.outputPath('charge-80-' + width + '.png') })
+  }
+  states.Storage.threshold.limit = 35
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(captions.first()).toHaveText('Storage 35%')
   await sample(301, 25)
   await expect(runtime).toHaveAttribute('aria-valuetext', '>5 min')
   await sample(300, 25)
