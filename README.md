@@ -45,6 +45,10 @@ Remote shutdown requires fresh on-battery readings that meet the device’s thre
 | HTTP handlers and service communication | [internal/web](internal/web) and [internal/ipc](internal/ipc) |
 | Dashboard and browser tests | [ui/src](ui/src) and [ui/tests](ui/tests) |
 
+## Updates
+
+Installed builds check GitHub daily. Administrators can turn this off in **Settings → About**. The web service only reports available versions. On signed installations from Build 28 onward, use `sudo poweracorn -up` on the server. The CLI and dashboard share version selection in [internal/updates](internal/updates). See [updates and recovery](docs/INSTALL.md#updates-and-removal).
+
 ## Change the dashboard
 
 The repository includes the compiled dashboard. You can build the Go executable without Node.js. To edit the UI or run browser tests, install Node.js 24 and npm. The UI uses Radix for controls, Sonner for notifications and Vite for the build.

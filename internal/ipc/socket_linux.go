@@ -20,6 +20,7 @@ import (
 )
 
 const query = "snapshot.v1"
+const updateQuery = "update-power.v1"
 const sampleQuery = "samples.v2 "
 const historyQuery = "history.v1"
 const mailQuery = "mail-status.v1"
@@ -82,11 +83,16 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 			go func() {
 				defer func() { <-slots }()
 				defer c.Close()
-				if c.SetDeadline(time.Now().Add(time.Second)) != nil || !authorized(c, webUID) {
+				web := authorized(c, webUID)
+				if c.SetDeadline(time.Now().Add(time.Second)) != nil || (!web && !authorized(c, 0)) {
 					return
 				}
 				var buf [maxDeviceQuery + 1]byte
 				n, err := c.Read(buf[:])
+				// The root updater may only read power for its preflight.
+				if err != nil || (!web && string(buf[:n]) != updateQuery) {
+					return
+				}
 				limit := maxQuery
 				switch {
 				case bytes.HasPrefix(buf[:n], []byte(sshKeyQuery)):
@@ -96,7 +102,7 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 				case bytes.HasPrefix(buf[:n], []byte(protectionQuery)):
 					limit = maxDeviceQuery
 				}
-				if err != nil || n > limit {
+				if n > limit {
 					return
 				}
 				var reply any
@@ -122,7 +128,7 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 					if err != nil {
 						return
 					}
-				case operation == query:
+				case operation == query || operation == updateQuery:
 					reply = current()
 				case operation == healthQuery && health != nil:
 					reply = health()
@@ -245,6 +251,12 @@ func decodeBytes(message []byte, target any) bool {
 	input := json.NewDecoder(bytes.NewReader(message))
 	input.DisallowUnknownFields()
 	return bytes.HasPrefix(bytes.TrimSpace(message), []byte("{")) && input.Decode(target) == nil && input.Decode(new(any)) == io.EOF
+}
+
+func UpdatePower(ctx context.Context, path string, automationUID uint32) (monitor.Snapshot, error) {
+	var s monitor.Snapshot
+	err := fetch(ctx, path, automationUID, updateQuery, time.Second, &s)
+	return s, err
 }
 
 func Fetch(ctx context.Context, path string, automationUID uint32) (monitor.Snapshot, error) {

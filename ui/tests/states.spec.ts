@@ -148,6 +148,7 @@ async function installedProfile(page: Page, names: Record<string, string>) {
   await page.route('**/api/v1/access/sessions', route => route.fulfill({ json: [] }))
   await page.route('**/api/v1/system/http-monitor', route => route.fulfill({ json: { address: '', state: 'off', revision: 0 } }))
   await page.route('**/api/v1/system/monitor-access', route => route.fulfill({ json: { requireSignIn: false, revision: 0 } }))
+  await page.route('**/api/v1/system/update-status', route => route.fulfill({ json: { automatic: true } }))
   await page.route('**/api/v1/system/build', route => route.fulfill({ json: {
     version: '0.1.0-preview.24+0123456789ab', architecture: 'linux/amd64', toolchain: 'go1.27.4', sha256: 'ac'.repeat(32),
   } }))
@@ -3593,6 +3594,47 @@ test('failed immediate access changes keep the confirmed switch position', async
   await expect(page.getByLabel('Show UPS names without sign-in')).toHaveCount(0)
 })
 
+test('daily update badge, server command and preference work on desktop and phone', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Rack UPS' })
+  let automatic = true
+  const release = { tag: 'v0.1.0-preview.29', newer: true,
+    notes: '## Battery health\n\nThe monitor shows the date of your last battery check.' }
+  await page.route('**/api/v1/system/update-status', route => {
+    if (route.request().method() === 'POST') automatic = route.request().postDataJSON().automatic
+    return route.fulfill({ json: { automatic, ...release } })
+  })
+  await page.route('**/api/v1/system/updates', route => route.fulfill({ json: { automatic, ...release } }))
+  await page.context().grantPermissions(['clipboard-read','clipboard-write'])
+  await signIn(page)
+  const dialog = page.getByRole('dialog', { name: 'Update available' })
+  for (const width of [1280, 360]) {
+    await setupViewport(page, width)
+    const badge = page.getByRole('button', { name: 'Update available' })
+    await expect(badge).toBeVisible()
+    if (width === 1280) await page.screenshot({ path: info.outputPath('update-badge.png'), fullPage: true })
+    await badge.click()
+    await expect(dialog).toContainText('v0.1.0-preview.29')
+    await expect(dialog).toContainText('last battery check')
+    await page.screenshot({ path: info.outputPath('update-dialog-' + width + '.png') })
+    await dialog.getByRole('button', { name: 'Copy command' }).click()
+    await expect(dialog.getByRole('status')).toHaveText('Copied')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('sudo poweracorn -up')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+  await setupViewport(page, 1280)
+  await openSettings(page, 'About')
+  const daily = page.getByRole('switch', { name: 'Check GitHub for updates every 24 hours' })
+  await expect(daily).toBeChecked()
+  await daily.click()
+  await expect(daily).not.toBeChecked()
+  await expect(page.getByText('Daily checks turned off.')).toBeVisible()
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(daily).not.toBeChecked()
+})
+
 test('Release tools and shutdown history keep admin data in the installed workspace', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Server rack UPS' })
   await page.route('**/api/v1/history', route => route.fulfill({ json: [
@@ -3615,7 +3657,8 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await page.getByRole('button', { name: 'Check for updates' }).click()
   await page.getByLabel('GitHub token').fill('fixture')
   await page.getByRole('button', { name: 'Check private releases' }).click()
-  await expect(page.getByText(/Update available/)).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Update available' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByLabel('GitHub token')).toHaveCount(0)
   await captureSetup(page, info, 'update-check')
   await primaryPage(page, 'Troubleshooting')

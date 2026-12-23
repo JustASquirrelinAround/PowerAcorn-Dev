@@ -1,4 +1,5 @@
-import { Button, Spinner, TextField } from '@radix-ui/themes'
+import { UpdateSettings, type Updates } from './Updates'
+import { Button, Spinner } from '@radix-ui/themes'
 import { Toggle } from './Fields'
 import Help from './Help'
 import Confirmation from './Confirmation'
@@ -78,7 +79,7 @@ export function MonitorAccessSettings({ onChanged }: { onChanged: (required: boo
   </section>
 }
 
-export function InstalledBuild() {
+export function InstalledBuild({ updates }: { updates: Updates }) {
   const [build, setBuild] = useState<BuildInfo>()
   const [failed, setFailed] = useState(false)
 
@@ -97,7 +98,11 @@ export function InstalledBuild() {
         <dt>Version</dt><dd><code translate="no">{build.version}</code></dd>
         <dt>Platform</dt><dd><code translate="no">{build.architecture}</code></dd>
       </dl>
-      <UpdateCheck />
+      <UpdateSettings updates={updates} />
+      <Help title="Upgrade or uninstall">
+        <p>When utility power is stable, run <code>sudo poweracorn -up</code> on the server. If you’re signed in as root, run <code>poweracorn -up</code>.</p>
+        <p>To remove PowerAcorn, switch off device shutdowns first. Run <code>sudo poweracorn uninstall --confirm</code> on the server. This stops SSH shutdowns and alerts. NUT, its server protection and saved PowerAcorn data stay in place.</p>
+      </Help>
       <Help title="Technical build details">
         <p>Use the SHA-256 value to check the exact program running on this server.</p>
         <dl className="wizard-summary">
@@ -107,52 +112,4 @@ export function InstalledBuild() {
       </Help>
     </> : failed ? <p role="alert" className="feedback-error">Could not load the installed build.</p> : <p role="status"><Spinner aria-hidden="true" />Loading installed build…</p>}
   </section>
-}
-
-type Release = { private: true } | { private?: false; newer: boolean; tag: string }
-
-function UpdateCheck() {
-  const [release, setRelease] = useState<Release>()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function check(token = '') {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    setRelease(undefined)
-    const failure = 'Could not check for updates. Try again later.'
-    try {
-      setRelease(await jsonRequest<Release>('/api/v1/system/updates', failure, jsonBody({ token })))
-    } catch (reason) { setError(requestMessage(reason, failure)) }
-    finally { setBusy(false) }
-  }
-  return <>
-    <div className="action-row">
-      <Button className="secondary-action" disabled={busy} onClick={() => void check()}>
-        {busy ? 'Checking GitHub…' : 'Check for updates'}
-      </Button>
-    </div>
-    {error && <p role="alert" className="feedback-error">{error}</p>}
-    {release?.private ? <form className="name-editor" onSubmit={event => {
-      event.preventDefault()
-      const form = event.currentTarget
-      const token = String(new FormData(form).get('token') ?? '')
-      form.reset()
-      void check(token)
-    }}>
-      <p>GitHub requires access to this private release. Use a read-only PowerAcorn token for this check, or open the releases page while signed in to GitHub.</p>
-      <label>GitHub token<TextField.Root name="token" type="password" autoComplete="off" required maxLength={255} /></label>
-      <small>PowerAcorn sends the token to GitHub once and does not save it.</small>
-      <div className="action-row">
-        <Button type="submit" className="action">Check private releases</Button>
-        <a href="https://github.com/JustASquirrelinAround/PowerAcorn/releases" target="_blank" rel="noreferrer">View releases</a>
-      </div>
-    </form> : release && <p role="status">{release.newer ? 'Update available' : 'No newer release found'} · <a
-      href={'https://github.com/JustASquirrelinAround/PowerAcorn/releases/tag/' + release.tag}
-      target="_blank" rel="noreferrer">{release.tag} release notes</a></p>}
-    <Help title="Upgrade or uninstall">
-      <p>Back up your settings and wait for stable utility power. On the server, run your private installer with <code>./poweracorn.sh --verify-only</code>. Check the build number, then run <code>./poweracorn.sh</code> to upgrade.</p>
-      <p>To remove PowerAcorn, switch off device shutdowns first. Run <code>sudo poweracorn uninstall --confirm</code> on the server. This stops SSH shutdowns and alerts. NUT, its server protection and saved PowerAcorn data stay in place.</p>
-    </Help>
-  </>
 }

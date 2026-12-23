@@ -103,9 +103,19 @@ Look below **Troubleshooting** in the sidebar for the installed version and sour
 
 ## Updates and removal
 
-In **Settings → About**, select **Check for updates**. PowerAcorn asks GitHub for published releases in the PowerAcorn repository. Preview builds include prereleases. Stable builds skip them. Opening the monitor does not check for updates.
+PowerAcorn checks GitHub once a day. When a newer version is available, sign in and select **Update available** below the version number to read the release notes and copy the command. On a phone, scroll to the bottom of the page. Under **Settings → About** you can turn daily checks off or select **Check for updates** at any time. Preview builds include prereleases. Stable builds skip them. Nothing installs automatically.
 
-Back up your settings and wait for stable utility power. Follow the [upgrade instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#upgrade-poweracorn). Confirm the version and check UPS readings, server protection and device switches after the upgrade.
+If you already have Build 28 or later, run this on the PowerAcorn server while utility power is stable.
+
+```sh
+sudo poweracorn -up
+```
+
+If you're signed in as root, run `poweracorn -up`. The updater pauses if any UPS is on battery or it can't confirm fresh online readings for every UPS. Check the monitor and try again when power and readings are back.
+
+Before replacing the program, the updater saves a root-only copy of PowerAcorn configuration and credentials to `/var/backups/poweracorn-config.tar`. Each update replaces that copy. Keep it private. It excludes NUT configuration and the live databases, so keep separate backups. PowerAcorn services restart briefly. Native NUT protection stays running.
+
+For Build 27 and earlier, use the public installer once. Follow the [upgrade instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#upgrade-poweracorn). Confirm the version and check UPS readings, server protection and device switches after the upgrade.
 
 To remove the installed app, turn off automatic shutdown for each remote device and finish any outstanding setup or recovery first. Run `sudo /usr/bin/poweracorn uninstall --confirm` on the server. Omit `sudo` when signed in as root. This stops the PowerAcorn services, removes their units and the program and ends remote shutdowns and alerts. It leaves NUT and native server protection running independently. Local accounts, credentials, settings, history and installation state remain. Reinstallation can resume switches left on. This is not a data wipe.
 

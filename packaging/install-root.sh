@@ -40,6 +40,14 @@ floor=/etc/poweracorn-generation
 if [[ -e release ]]; then
     check_generation release "$floor" || fail 'Older or conflicting signed build. Check the installed PowerAcorn generation.'
 fi
+if [[ ${POWERACORN_UPDATE:-} == 1 ]]; then
+    [[ -f "$floor" && -f release && -d /etc/poweracorn ]] || fail 'This update requires an existing signed installation.'
+    if cmp -s release "$floor"; then
+        printf 'PowerAcorn is already up to date.\n'
+        exit 0
+    fi
+    /usr/bin/poweracorn check-update-power
+fi
 if [[ -d /var/lib/poweracorn-setup ]]; then
     exec 8</var/lib/poweracorn-setup
     flock -n -x 8 || fail 'UPS setup is busy. Finish setup before upgrading.'
@@ -61,6 +69,10 @@ install_packages() {
 
 missing=()
 plan_packages
+if [[ ${POWERACORN_UPDATE:-} == 1 ]]; then
+    (( ${#missing[@]} == 0 )) || fail 'Required system packages are missing. Use the public installer to repair this installation.'
+    backup_configuration
+fi
 
 if ! command -v ss >/dev/null; then
     printf '\nInstalling iproute2 to check the HTTPS port…\n'
@@ -160,6 +172,9 @@ provision_master smtp
 touch /etc/poweracorn-credentials/.smtp-provisioned
 network_addresses=$("$1" configure-web-certificate)
 readarray -t dashboard_addresses <<< "$network_addresses"
+if [[ ${POWERACORN_UPDATE:-} == 1 ]]; then
+    /usr/bin/poweracorn check-update-power
+fi
 deploy_poweracorn "" "$1" "${dashboard_addresses[0]}"
 if [[ -e release ]]; then
     next_generation=$(mktemp /etc/.poweracorn-generation.XXXXXXXX)

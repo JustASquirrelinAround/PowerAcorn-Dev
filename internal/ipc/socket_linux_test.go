@@ -342,3 +342,22 @@ func TestShutdownSocket(t *testing.T) {
 		t.Fatal("accepted unknown fields")
 	}
 }
+
+func TestUpdatePowerPeer(t *testing.T) {
+	uid := uint32(os.Getuid())
+	sample := monitor.Snapshot{Source: "nut", Quality: "fresh"}
+	path := start(t, uid, sample, nil, nil, nil)
+	if s, err := UpdatePower(t.Context(), path, uid); err != nil || s.Source != "nut" {
+		t.Fatal(s, err)
+	}
+	if _, err := UpdatePower(t.Context(), path, uid+1); err == nil {
+		t.Fatal("ignored automation uid")
+	}
+	other := start(t, uid+1, sample, nil, nil, nil)
+	if _, err := UpdatePower(t.Context(), other, uid); (err == nil) != (uid == 0) {
+		t.Fatal("expected only root preflight for non-web peer", err)
+	}
+	if _, err := Fetch(t.Context(), other, uid); err == nil {
+		t.Fatal("non-web client granted regular API access")
+	}
+}

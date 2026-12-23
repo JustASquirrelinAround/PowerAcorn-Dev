@@ -290,3 +290,7 @@ Keep the shutdown decision separate from its history. Only the pre-submit check 
 Use the existing automation journal and mail queue for device results and battery reminders. Share only dates and UPS identifiers from the web settings store. Mark a due date once, so restarts and event expiry cannot repeatedly alert the household.
 
 Keep host changes local. The browser can check releases and match backup records to replacement UPS identifiers. It cannot run a downloaded program, import master keys or enable shutdown from a backup. Removal targets only the installed PowerAcorn units and binary so that native NUT and local data survive.
+
+## Build 28 · Dashboard notices and local upgrades
+
+Let the installed web service check for releases once a day, with an opt-out for offline networks. Leave the installation decision and root privileges on the server. This keeps a compromised dashboard session from installing software. The server command reuses the signed installer and stops if it cannot confirm utility power, so it does not deliberately restart monitoring during an outage.

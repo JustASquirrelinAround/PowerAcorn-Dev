@@ -38,6 +38,7 @@ func token() string {
 }
 
 type Server struct {
+	updates                      updateChecks
 	releaseTransport             http.RoundTripper
 	DeviceControl                protection.Service
 	Samples                      history.SampleReader
@@ -284,6 +285,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case monitorAccessPath:
 		s.monitorAccessSettings(w, r)
+		return
+	case updateStatusPath:
+		s.updateSettings(w, r)
 		return
 	case updatesPath:
 		s.checkUpdates(w, r)

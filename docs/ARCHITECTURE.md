@@ -127,3 +127,9 @@ The installed web service sends the current map of UPS identifiers and review da
 Version 2 settings exports add inventory and names. The browser remaps identifiers throughout the document before submission. The server validates all records, merges local metadata under the store locks and saves operations with remote shutdown off. File replacement is atomic per file. An incomplete metadata write returns a recovery message.
 
 The setup helper accepts one reviewed polling interval per edit. It verifies the prior value and reconstructs the new configuration from the saved driver identity and an allowed interval. The existing USB change journal covers interruptions. Native monitoring and client checks also apply to these edits.
+
+## Release checks and installation
+
+The installed web service stores the daily check preference, last attempt and last successful public result in its private `update-check.json`. Browser tabs read this cache and never start background GitHub requests. A failed check leaves monitoring and the previous result available. The demo does not check GitHub.
+
+The CLI shares release selection with the web service but fetches fresh metadata independently. The automation socket admits a root peer only for the read-only `update-power.v1` query. The CLI verifies the automation UID and requires fresh online NUT readings before and after staging. The signed installer checks again under its install lock and before deployment. See [upgrade recovery](INSTALL.md#upgrade-recovery) for rollback limits.

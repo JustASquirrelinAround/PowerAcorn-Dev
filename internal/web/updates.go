@@ -1,65 +1,153 @@
 package web
 
 import (
-	"encoding/json"
-	"io"
+	"context"
+	"errors"
+	"log"
 	"net/http"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"poweracorn/internal/buildinfo"
+	"poweracorn/internal/updates"
 )
 
 const updatesPath = "/api/v1/system/updates"
-const releasesURL = "https://api.github.com/repos/JustASquirrelinAround/PowerAcorn/releases?per_page=50"
+const updateStatusPath = "/api/v1/system/update-status"
+const updateFile = "update-check.json"
 
-var releaseVersion = regexp.MustCompile(`^v([0-9]{1,5})\.([0-9]{1,5})\.([0-9]{1,5})(?:-preview\.([1-9][0-9]{0,8}))?$`)
 var githubToken = regexp.MustCompile(`^[a-zA-Z0-9_]{1,255}$`)
 
-type releaseEntry struct {
-	Tag     string `json:"tag_name"`
-	Draft   bool   `json:"draft"`
-	Preview bool   `json:"prerelease"`
+type updateResult struct {
+	Tag   string `json:"tag,omitempty"`
+	Notes string `json:"notes,omitempty"`
+	Newer bool   `json:"newer"`
 }
 
-func versionParts(tag string) []int {
-	m := releaseVersion.FindStringSubmatch(tag)
-	if m == nil {
-		return nil
-	}
-	nums := make([]int, 4)
-	for i, part := range m[1:] {
-		if part == "" {
-			nums[i] = 1000000000
-			continue
-		}
-		nums[i], _ = strconv.Atoi(part)
-	}
-	return nums
+type updateStatus struct {
+	Automatic bool      `json:"automatic"`
+	Checked   time.Time `json:"checkedAt,omitzero"`
+	Failed    bool      `json:"failed,omitempty"`
+	updateResult
 }
 
-func latestRelease(current string, releases []releaseEntry) (string, bool) {
-	current, _, _ = strings.Cut(current, "+")
-	stable := releaseVersion.MatchString("v"+current) && !strings.Contains(current, "-")
-	var best string
-	var rank []int
-	for _, r := range releases {
-		if r.Draft || (stable && (r.Preview || strings.Contains(r.Tag, "-"))) {
-			continue
-		}
-		if v := versionParts(r.Tag); slices.Compare(v, rank) > 0 {
-			rank = v
-			best = r.Tag
-		}
-	}
-	return best, slices.Compare(rank, versionParts("v"+current)) > 0
+type updateChecks struct {
+	mu     sync.Mutex
+	status updateStatus
 }
 
-// Manual, metadata-only check. Never send browser cookies or a private
-// repository token to a redirect, and never execute release content.
+func resultFor(release updates.Release) updateResult {
+	// Show the summary, without duplicating the release's installation guide.
+	summary, _, _ := strings.Cut(release.Body, "\n### Install")
+	if len(summary) > 12000 {
+		summary = summary[:12000] + "…"
+	}
+	return updateResult{Tag: release.Tag, Notes: strings.TrimSpace(summary), Newer: updates.Newer(buildinfo.Version(), release.Tag)}
+}
+
+func (s *Server) loadUpdates() {
+	status := updateStatus{Automatic: true}
+	if err := readState(s.passwordDir, updateFile, &status); err != nil {
+		log.Print("Cannot read update preferences. Automatic checks are disabled.")
+		status = updateStatus{}
+	}
+	status.Newer = updates.Newer(buildinfo.Version(), status.Tag)
+	s.updates.status = status
+}
+
+// Poll the local clock, not GitHub. Persist attempts, including failures,
+// so restarts and multiple open tabs do not generate extra daily checks.
+func (s *Server) RunUpdateChecks(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		s.checkIfDue(ctx, time.Now().UTC())
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *Server) checkIfDue(ctx context.Context, now time.Time) {
+	u := &s.updates
+	u.mu.Lock()
+	last := u.status.Checked
+	due := u.status.Automatic && (last.IsZero() || now.Before(last) || now.Sub(last) >= 24*time.Hour)
+	u.mu.Unlock()
+	if !due {
+		return
+	}
+	release, err := updates.Check(ctx, s.releaseTransport, buildinfo.Version(), "")
+	if ctx.Err() != nil {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !u.status.Automatic || u.status.Checked != last {
+		return
+	}
+	s.recordCheck(now, release, err)
+}
+
+// Caller holds updates.mu. Keep the last successful result when offline.
+func (s *Server) recordCheck(now time.Time, release updates.Release, err error) {
+	status := &s.updates.status
+	status.Checked, status.Failed = now, err != nil
+	if err == nil {
+		status.updateResult = resultFor(release)
+	}
+	if writeState(s.passwordDir, updateFile, status) != nil {
+		log.Print("Could not save update check result.")
+	}
+}
+
+func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
+	if !s.installedAdmin(w, r) {
+		return
+	}
+	u := &s.updates
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if !checkOrigin(w, r) {
+			return
+		}
+		var change struct {
+			Automatic *bool `json:"automatic"`
+		}
+		if !requestJSON(w, r, 512, &change) {
+			return
+		}
+		if change.Automatic == nil {
+			problem(w, "Choose whether to check for updates.", 400)
+			return
+		}
+		u.mu.Lock()
+		next := u.status
+		next.Automatic = *change.Automatic
+		if writeState(s.passwordDir, updateFile, next) != nil {
+			u.mu.Unlock()
+			problem(w, "Could not save the update preference.", 503)
+			return
+		}
+		u.status = next
+		u.mu.Unlock()
+	default:
+		problem(w, "Method denied", 405)
+		return
+	}
+	u.mu.Lock()
+	status := u.status
+	u.mu.Unlock()
+	writeJSON(w, status)
+}
+
+// Manual checks are available even when daily checks are disabled.
+// A one-time private check never enters the shared cache.
 func (s *Server) checkUpdates(w http.ResponseWriter, r *http.Request) {
 	if !s.installedAdmin(w, r) {
 		return
@@ -78,38 +166,22 @@ func (s *Server) checkUpdates(w http.ResponseWriter, r *http.Request) {
 		problem(w, "Check the GitHub token for spaces or extra characters.", 400)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, releasesURL, nil)
-	if err != nil {
-		problem(w, "Could not start the update check.", 500)
-		return
-	}
-	if input.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+input.Token)
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	client := http.Client{Timeout: 7 * time.Second, Transport: s.releaseTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
-	if err != nil {
-		problem(w, "Could not reach GitHub. Check your connection or try later.", 502)
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == 401 || resp.StatusCode == 404 {
+	release, err := updates.Check(r.Context(), s.releaseTransport, buildinfo.Version(), input.Token)
+	if errors.Is(err, updates.ErrPrivate) {
 		writeJSON(w, map[string]bool{"private": true})
 		return
 	}
-	var releases []releaseEntry
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&releases) != nil {
-		problem(w, "GitHub could not provide the release list. Check access or try later.", 502)
+	if err != nil {
+		problem(w, "Could not check GitHub for updates. Try again later.", 502)
 		return
 	}
-	tag, newer := latestRelease(buildinfo.Version(), releases)
-	if tag == "" {
-		problem(w, "No compatible PowerAcorn releases were found.", 502)
+	if input.Token == "" {
+		s.updates.mu.Lock()
+		s.recordCheck(time.Now().UTC(), release, nil)
+		status := s.updates.status
+		s.updates.mu.Unlock()
+		writeJSON(w, status)
 		return
 	}
-	writeJSON(w, struct {
-		Tag   string `json:"tag"`
-		Newer bool   `json:"newer"`
-	}{tag, newer})
+	writeJSON(w, resultFor(release))
 }

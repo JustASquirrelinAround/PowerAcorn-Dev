@@ -46,5 +46,5 @@ For a NAS running a NUT monitor, select **Its own NUT client** under **Shutdown 
 | Limit guest access | Settings → Sharing and access | Changes under **Monitor access** apply immediately to HTTPS and HTTP. |
 | Save a backup | Settings → Backup and restore | Download your settings. On a new server, match the saved UPS identifiers during restore. Restored devices start with shutdown off. |
 | Change theme, date, time or checklist visibility | Settings → Preferences | Changes save automatically in this browser. |
-| Check for an update | Settings → About | Select **Check for updates** to look up releases on GitHub. |
+| Check for an update | Settings → About | Manage daily checks or select **Check for updates**. [Update from the server](INSTALL.md#updates-and-removal). |
 | Check the installed version | Below the sidebar menu or at the bottom of the monitor | Look for the version and short source ref. In **Settings → About**, expand **Technical build details** to see the binary checksum. |

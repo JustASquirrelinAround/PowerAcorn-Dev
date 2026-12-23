@@ -188,3 +188,7 @@ Run `go test -race ./internal/live ./internal/protection ./internal/web ./intern
 - Run `go test ./internal/history ./internal/relay ./internal/web` for review deduplication, changing self-test values, two devices on one UPS, mail rendering, backup migration and the restricted release lookup. The mail sender and release transport are fixtures.
 - Exercise managed polling, rejected settings and rollback in `internal/setup`. Test removal using a temporary filesystem and fake service manager in `cmd/poweracorn`. Never run the removal command on the development host.
 - Playwright covers the shutdown tab, CSV, private update prompt, filtered diagnostics, polling dialog and replacement UPS matching. Before production, verify upgrades, rollback, removal and reinstallation in disposable Linux guests. Check that independent NUT protection and retained data survive.
+
+## Build 28 update tests
+
+Run `go test ./internal/updates ./internal/ipc ./internal/web ./cmd/poweracorn` for release ordering, signatures, damaged downloads, daily checks across restarts, access controls and power changes during download. The installer handoff uses a harmless shell fixture. Run `tests/packaging/bundles.sh` for configuration backup, staged installation and rollback with simulated service failures. The Playwright update test uses a fictional newer version. Verify published artifacts separately with the public installer’s `--verify-only` option.

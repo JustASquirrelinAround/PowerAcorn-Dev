@@ -147,6 +147,7 @@ func Installed(dir, stateDir string, read func(context.Context) (monitor.Snapsho
 	server.inventory = inventoryStore{dir: stateDir}
 	server.settings = settingsStore{dir: stateDir}
 	server.monitorAccess.load(stateDir)
+	server.loadUpdates()
 	return server, cert, fmt.Sprintf("%X", sha256.Sum256(cert.Certificate[0])), nil
 }
 

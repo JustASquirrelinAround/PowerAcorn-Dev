@@ -85,6 +85,21 @@ firewall_advice() {
     fi
 }
 
+# Keep the last pre-update configuration in a root-only archive. Live SQLite
+# history and device state stay in place and are never copied mid-transaction.
+backup_configuration() (
+    set -euo pipefail
+    local root=${1:-} directory temporary
+    directory="$root/var/backups"
+    mkdir -p -- "$directory"
+    temporary=$(mktemp "$directory/.poweracorn-config.XXXXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    printf 'Backing up PowerAcorn configuration…\n'
+    tar -C "${root:-/}" -cf "$temporary" etc/poweracorn etc/poweracorn-credentials var/lib/poweracorn-web
+    mv -Tf -- "$temporary" "$directory/poweracorn-config.tar"
+    printf 'Configuration saved to %s/poweracorn-config.tar\n' "$directory"
+)
+
 # Sourced by the signed installer. Only the binary and the packaged systemd
 # units participate in this rollback. Never stop, enable or disable NUT here.
 deploy_poweracorn() (
@@ -193,7 +208,9 @@ deploy_poweracorn() (
     done
     started=true
     systemctl daemon-reload
+    printf 'Restarting PowerAcorn services…\n'
     systemctl restart "${services[@]}"
+    printf 'Checking PowerAcorn service health…\n'
     for unit in "${services[@]}"; do systemctl is-active --quiet "$unit"; done
     # Some curl versions print each failed attempt even with --silent.
     # Keep the last diagnostic only if the entire verified request fails.

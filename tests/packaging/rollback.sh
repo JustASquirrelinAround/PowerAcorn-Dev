@@ -81,3 +81,17 @@ PYTHON
     fi
     if grep -F 'nut-' "$TEST_ROOT/calls" >/dev/null; then exit 1; fi
 done
+
+# Use the fixture tree only, even if this test runs as root.
+mkdir -p "$scratch"/{etc/poweracorn,etc/poweracorn-credentials,var/lib/poweracorn-web}
+echo fixture > "$scratch/etc/poweracorn-credentials/fixture"
+echo old > "$scratch/var/lib/poweracorn-web/settings"
+touch "$scratch/var/lib/history.db"
+bash -euc 'source ./deploy.sh; backup_configuration "$1"' _ "$scratch"
+echo new > "$scratch/var/lib/poweracorn-web/settings"
+bash -euc 'source ./deploy.sh; backup_configuration "$1"' _ "$scratch"
+archive="$scratch/var/backups/poweracorn-config.tar"
+[[ $(stat -c %a "$archive") == 600 ]]
+[[ $(tar -xOf "$archive" etc/poweracorn-credentials/fixture) == fixture ]]
+[[ $(tar -xOf "$archive" var/lib/poweracorn-web/settings) == new ]]
+[[ $(tar -tf "$archive") != *history.db* ]]

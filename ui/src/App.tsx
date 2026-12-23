@@ -16,6 +16,7 @@ import NUTImport, { type InventoryDevice } from './NUTImport'
 import History from './History'
 import Operations from './Operations'
 import { Preferences, Sharing } from './Settings'
+import { UpdateBadge, UpdateDialog, useUpdates, type Updates } from './Updates'
 import { InstalledBuild } from './SystemDetails'
 import WorkspaceTabs from './WorkspaceTabs'
 import { installedHash, installedSection, monitor, parentPage, primary, settingsPages, shutdownTabs } from './navigation'
@@ -24,7 +25,7 @@ import Diagnostics from './Diagnostics'
 import { Access, UPSDevices } from './InstalledWorkspace'
 import { useTelemetry, type UPSNames } from './telemetry'
 
-function BuildCredit() {
+function BuildCredit({ updates }: { updates: Updates }) {
   const [version, ref] = (document.body.dataset.version ?? '').split('+')
   return <div className="build-credit" translate="no">
     <span className="copyright">© 2026{' '}
@@ -34,6 +35,7 @@ function BuildCredit() {
       </a>
     </span>
     {version && <span>v{version}</span>}
+    <UpdateBadge updates={updates} />
     {ref && <span>Ref <code>{ref}</code></span>}
   </div>
 }
@@ -145,6 +147,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
   const main = useRef<HTMLElement>(null)
   const restricted = telemetry.connection === 'expired' || telemetry.connection === 'denied'
   const live = mode === 'installed' && !restricted
+  const updates = useUpdates(live)
   const simulation = mode === 'simulation' && telemetry.snapshot?.source === 'simulation' && !restricted
   const menu = live ? settingsPages : demoSettings
   const settingsActive = menu.includes(section)
@@ -241,7 +244,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
         case 'Password and sign-ins': return <Access />
         case 'Sharing and access': return <>{heading}<Sharing /></>
         case 'Preferences': return <>{heading}<Preferences /></>
-        case 'About': return <>{heading}<InstalledBuild /></>
+        case 'About': return <>{heading}<InstalledBuild updates={updates} /></>
         case 'Alerts': return operations
         case 'Backup and restore': return <>{heading}{operations}</>
       }
@@ -255,6 +258,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
 
   return (
     <>
+      {live && updates.dialog && <UpdateDialog release={updates.dialog} close={() => updates.setDialog(undefined)} />}
       <a className="skip-link" href="#workspace" onClick={event => {
         event.preventDefault()
         main.current?.focus()
@@ -309,7 +313,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
                     onClick={() => openSection(name)}>{Icon && <Icon aria-hidden="true" />}{name}</Button>
                 })}
               </div>
-              <BuildCredit />
+              <BuildCredit updates={updates} />
             </div>
           </nav>
         )}
@@ -317,7 +321,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
         <main id="workspace" className="workspace-main" tabIndex={-1} ref={main}>
           {content()}
         </main>
-        <footer><BuildCredit /></footer>
+        <footer><BuildCredit updates={updates} /></footer>
       </div>
     </>
   )

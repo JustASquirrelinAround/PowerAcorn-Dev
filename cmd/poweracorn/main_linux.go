@@ -116,6 +116,9 @@ func dashboard(ctx context.Context, installed bool, read func(context.Context) (
 		return err
 	}
 	defer listener.Close()
+	if installed {
+		go handler.RunUpdateChecks(ctx)
+	}
 	srv := web.DashboardServer(handler)
 	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
 	if installed {
@@ -262,9 +265,18 @@ func installerPassword(input io.Reader) (string, error) {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: poweracorn version|demo|automation|web|reset-password|rotate-key|uninstall")
+		return errors.New("usage: poweracorn -up|version|demo|automation|web|reset-password|rotate-key|uninstall")
 	}
 
+	if args[0] == "-up" || args[0] == "update" {
+		if len(args) != 1 {
+			return errors.New("usage: poweracorn -up")
+		}
+		return updateInstalled(ctx)
+	}
+	if args[0] == "check-update-power" && len(args) == 1 {
+		return checkUpdatePower(ctx)
+	}
 	if args[0] == "uninstall" {
 		return uninstall(ctx, args)
 	}

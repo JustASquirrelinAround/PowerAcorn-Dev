@@ -30,6 +30,8 @@ See [installation and storage notes](IMPLEMENTATION-NOTES.md) for existing imple
 
 ## Maintenance and support
 
-Only signed-in administrators can request an update check. The web service sends a single GET to the fixed GitHub releases endpoint over HTTPS, rejects redirects and discards any supplied read token after the request. Never include the token in a URL or diagnostics. Update results are informational. Installation still requires the signed installer on the server.
+The installed web service checks the fixed GitHub releases endpoint over HTTPS once a day by default. GitHub sees the server's IP address. No installed version, UPS readings, settings or credentials accompany automatic checks. Only administrators can see the results, disable checks or request a manual lookup. Reject redirects and discard one-time manual tokens and private results after the request. Render release notes as plain text.
+
+Only a local administrator can install updates. The root CLI verifies the signed checksum list against the embedded release key before executing the installer. Both the installer and the architecture-specific archive must match. Only HTTPS redirects to GitHub's release asset host are accepted. The installer independently checks the payload signature and build number. Treat the root-only configuration archive as sensitive because it includes master keys.
 
 Keep backup files and shutdown CSVs private. They can reveal network addresses, usernames or command text. Store passwords only through the password field. The diagnostics download includes UPS identifiers and selected readings and strips command text, target names and raw event details. Removal retains credentials and application state for reinstallation. Protect the server and its data accordingly.
