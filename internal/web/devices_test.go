@@ -13,6 +13,29 @@ import (
 	"poweracorn/internal/sshcheck"
 )
 
+func TestShutdownStatusOnlyShowsAdminTheActiveTrigger(t *testing.T) {
+	s, cookie := installedFixture(t, &monitor.Snapshot{})
+	calls := 0
+	s.DeviceControl = func(_ context.Context, q protection.Request) (protection.Status, error) {
+		calls++
+		if q.Action != protection.Devices {
+			t.Fatal(q.Action)
+		}
+		return protection.Status{Devices: map[string]protection.DeviceState{
+			"NAS": {Enabled: true, UPS: "rack", Threshold: protection.Threshold{Trigger: "runtime", Limit: 5}},
+		}}, nil
+	}
+	guest := operationsRequest(t, s, nil, "GET", devicePath, "", nil)
+	if guest.Code != http.StatusUnauthorized || calls != 0 || strings.Contains(guest.Body.String(), "NAS") {
+		t.Fatal("guest could read the shutdown plan", guest.Code, calls)
+	}
+	admin := operationsRequest(t, s, cookie, "GET", devicePath, "", nil)
+	want := `{"NAS":{"enabled":true,"ups":"rack","threshold":{"trigger":"runtime","limit":5}}}`
+	if admin.Code != http.StatusOK || strings.TrimSpace(admin.Body.String()) != want || calls != 1 {
+		t.Fatal(admin.Code, admin.Body.String(), calls)
+	}
+}
+
 func TestLiveWebSwitchUsesSavedRevision(t *testing.T) {
 	s, cookie := installedFixture(t, &monitor.Snapshot{})
 	configureTestPassword(s, sessionFixturePassword)

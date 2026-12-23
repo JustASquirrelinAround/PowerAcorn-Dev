@@ -6,6 +6,8 @@ import type { UPSNames } from './telemetry'
 export type BatteryRecord = { installed: string; review: string }
 export type SSHSettings = { guide?: string; ip: string; port: number; user: string; fingerprint: string; shutdown: string }
 export type Threshold = { trigger: 'runtime' | 'charge' | 'time-on-battery' | 'low-battery'; limit: number }
+export const shutdownEndpoint = '/api/v1/protected-devices/shutdown'
+export type ShutdownStates = Record<string, { enabled: boolean; result?: string; ups: string; threshold: Threshold }>
 export type ProtectedDevice = { router?: boolean; threshold?: Threshold; address: string; ups: string; adapter: 'native-nut' | 'ssh'; ssh?: SSHSettings }
 export type ShutdownDraft = { secondSupply?: string; target: string; additional?: string[]; work?: number; reserve?: number; urgent?: boolean } & (
   { trigger?: 'runtime'; runtime: number } | { trigger: 'charge'; charge: number } | { trigger: 'low-battery' } | { trigger: 'time-on-battery'; elapsed: number }

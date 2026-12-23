@@ -4,13 +4,11 @@ import { toast } from 'sonner'
 import { jsonBody, jsonRequest, requestMessage } from './api'
 import EditDialog from './EditDialog'
 import { Choice, Option, Toggle } from './Fields'
-import { input, type Operations, type Threshold } from './operations'
+import { input, shutdownEndpoint as path, type ShutdownStates as States, type Operations, type Threshold } from './operations'
 import { displayName, powerLabel, type useTelemetry, type UPSNames } from './telemetry'
 import SSHLoginReport, { loginOutcome, type LoginReport } from './SSHLoginReport'
 
-const path = '/api/v1/protected-devices/shutdown'
 const unavailable = 'Could not confirm shutdown settings. Refresh the device list.'
-type States = Record<string, { enabled: boolean; result?: string }>
 const triggers = {
   charge: 'Battery charge',
   runtime: 'Remaining runtime',

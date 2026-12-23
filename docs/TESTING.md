@@ -6,6 +6,8 @@ Cover combined status flags, malformed or stale readings, shutdown decisions, pe
 
 Run `go test ./internal/web -run "IPv6Privacy|QuotaKey"` to check limits with 1,000 IPv6 addresses in one subnet, another administrator on a different prefix, IPv4-mapped peers and full session addresses. The native guest workflow tracks module files, the application, internal packages, the VM harness, installer, packaging and CI workflows.
 
+Run `cd ui && npm run test:e2e -- -g "shutdown markers|guest monitor uses"` after building the demo. The installed monitor fixture covers multiple UPS devices, disabled switches, overlapping limits, missing measurements, an unavailable status endpoint and all four triggers. The guest fixture checks that the browser never requests the private device list.
+
 After `make build`, run `cd ui && npm run test:e2e -- -g "date and time|installed page layout|battery review estimate"`. Fixtures exercise both setup routes, clock and date choices, local midnight, leap days west of UTC, storage failures, tab synchronization and the Preferences layout down to 320 px.
 
 ## Required safety scenarios

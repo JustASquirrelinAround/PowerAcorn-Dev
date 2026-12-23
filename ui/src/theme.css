@@ -569,3 +569,28 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 @media (max-width: 40rem) {
   .diagnostic-summary .action-row > * { width: 100%; justify-content: center }
 }
+
+/* Keep the ticks on the reading scale and the names in flowing text, even
+   when two devices use the same limit. */
+.detail { --trigger: light-dark(#a05a00, #ffd599) }
+.metrics .gauge { position: relative; overflow: visible }
+.gauge [role=progressbar] { overflow: hidden; border-radius: inherit }
+.gauge i, .shutdown-key h3::before {
+  width: 3px;
+  height: 1rem;
+  background: var(--trigger);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.gauge i { position: absolute; top: 50%; transform: translate(-50%, -50%) }
+.shutdown-key {
+  padding: .9rem var(--inset);
+  border-top: 1px solid var(--line);
+  font-size: .9rem;
+  color: var(--muted);
+}
+.shutdown-key h3 { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-size: .94rem; margin: 0 0 .4rem }
+.shutdown-key h3::before { content: '' }
+.shutdown-key ul { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; padding: 0; margin: 0; list-style: none }
+.shutdown-key li { overflow-wrap: anywhere }
+.shutdown-key bdi { color: var(--ink); font-weight: 600 }

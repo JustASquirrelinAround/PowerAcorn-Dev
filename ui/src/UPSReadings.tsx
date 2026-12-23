@@ -1,7 +1,10 @@
 import { Popover, Progress } from 'radix-ui'
 import { InfoCircledIcon } from '@radix-ui/react-icons'
 import { Badge } from '@radix-ui/themes'
+import { useState } from 'react'
 import Help from './Help'
+import { markersFor, ShutdownKey, type ShutdownMarker } from './ShutdownMarkers'
+import type { ShutdownStates } from './operations'
 import { priorityStatus, priorityStatusLabels, type Device } from './telemetry'
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
@@ -86,7 +89,40 @@ function Rows({ rows }: { rows: Row[] }) {
   return <dl className="reading-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 }
 
-export default function UPSReadings({ device, name, guest }: { device: Device; name: string; guest: boolean }) {
+function ticksFor(markers: ShutdownMarker[], trigger: 'charge' | 'runtime') {
+  const ticks = new Map<number, string[]>()
+  for (const marker of markers) {
+    if (marker.trigger !== trigger) continue
+    const position = trigger === 'runtime' ? marker.limit * 60 : marker.limit
+    const names = ticks.get(position) ?? []
+    names.push(marker.name)
+    ticks.set(position, names)
+  }
+  return ticks
+}
+
+// NUT reports time left, not a fixed maximum. Keep the scale stable as
+// readings fall. The parent keys this component by the selected UPS.
+function useRuntimeScale(required: number) {
+  const [scale, setScale] = useState(15 * 60)
+  let next = scale
+  while (next < required) next *= 2
+  if (next !== scale) setScale(next)
+  return next
+}
+
+export default function UPSReadings({ device, name, guest, shutdown }: {
+  device: Device; name: string; guest: boolean; shutdown?: ShutdownStates | null
+}) {
+  const markers = shutdown ? markersFor(shutdown, device.id) : []
+  const chargeTicks = ticksFor(markers, 'charge')
+  const runtimeTicks = ticksFor(markers, 'runtime')
+  const seconds = device.runtimeSeconds
+  const scale = useRuntimeScale(Math.max(seconds ?? 0, ...runtimeTicks.keys()))
+  // 5:59 is still above a 5-minute trigger, even though the monitor shows whole minutes.
+  const aboveLimit = seconds != null && seconds % 60 !== 0 && runtimeTicks.has(seconds - seconds % 60)
+  const remaining = (aboveLimit ? '>' : '') + metricValue(seconds, 'runtime')
+
   const { readings, details } = device
   const flags = [...new Set(device.flags?.split(' ') ?? [])]
   const priority = priorityStatus(flags)
@@ -134,7 +170,7 @@ export default function UPSReadings({ device, name, guest }: { device: Device; n
       <dl className="metrics">
         <div>
           <dt>Battery charge</dt><dd className={device.charge == null ? 'unreported' : undefined}>{metricValue(device.charge, '%')}</dd>
-          <Gauge label="Battery charge" value={device.charge} />
+          <Gauge label="Battery charge" value={device.charge} ticks={chargeTicks} />
         </div>
         <div>
           <dt>Estimated runtime <Popover.Root>
@@ -142,10 +178,12 @@ export default function UPSReadings({ device, name, guest }: { device: Device; n
             <Popover.Portal>
               <Popover.Content className="metric-tip" aria-label="Estimated runtime" sideOffset={6} collisionPadding={12}>
                 The UPS estimates how long it can power the current load. Connecting more equipment can shorten that time.
+                {device.runtimeSeconds != null && <> The bar runs from zero to {runtime(scale)}. The scale expands for longer runtimes.</>}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root></dt>
-          <dd className={device.runtimeSeconds == null ? 'unreported' : undefined}>{metricValue(device.runtimeSeconds, 'runtime')}</dd>
+          <dd className={device.runtimeSeconds == null ? 'unreported' : undefined}>{remaining}</dd>
+          <Gauge label="Estimated runtime" value={device.runtimeSeconds} max={scale} ticks={runtimeTicks} valueText={remaining} />
         </div>
         <div>
           <dt>Output load</dt>
@@ -153,6 +191,7 @@ export default function UPSReadings({ device, name, guest }: { device: Device; n
           <Gauge label="Output load" value={device.loadPercent} />
         </div>
       </dl>
+      {shutdown === null ? <p className="shutdown-key">Shutdown settings unavailable.</p> : <ShutdownKey markers={markers} />}
       <div className="reading-groups">
         <section>
           <h3>Input power</h3>
@@ -179,12 +218,18 @@ export default function UPSReadings({ device, name, guest }: { device: Device; n
   )
 }
 
-function Gauge({ label, value }: { label: string; value?: number | null }) {
+function Gauge({ label, value, max = 100, ticks, valueText }: {
+  label: string; value?: number; max?: number; ticks?: Map<number, string[]>; valueText?: string
+}) {
   if (value == null || !Number.isFinite(value)) return null
-  const percent = Math.min(100, Math.max(0, value))
+  const shown = Math.min(max, Math.max(0, value))
   return <dd className="gauge">
-    <Progress.Root aria-label={label} value={percent} getValueLabel={() => value + '%'}>
-      <Progress.Indicator style={{ width: percent + '%' }} />
+    <Progress.Root aria-label={label} value={shown} max={max}
+      getValueLabel={() => valueText ?? value + '%'}>
+      <Progress.Indicator style={{ width: shown / max * 100 + '%' }} />
     </Progress.Root>
+    {ticks && Array.from(ticks, ([limit, names]) =>
+      <i key={limit} aria-hidden="true" title={names.join(', ') + ' · ' + (valueText ? runtime(limit) : limit + '%')}
+        style={{ left: limit / max * 100 + '%' }} />)}
   </dd>
 }

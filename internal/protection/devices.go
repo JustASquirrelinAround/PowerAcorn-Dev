@@ -62,8 +62,10 @@ type DevicePlan struct {
 }
 
 type DeviceState struct {
-	Enabled bool   `json:"enabled"`
-	Result  string `json:"result,omitempty"`
+	Enabled   bool      `json:"enabled"`
+	Result    string    `json:"result,omitempty"`
+	UPS       string    `json:"ups"`
+	Threshold Threshold `json:"threshold"`
 }
 
 func ValidCommand(s string) bool { return sshcheck.ValidCommand(s) }

@@ -1,6 +1,7 @@
 import { Badge, Button } from '@radix-ui/themes'
 import { useState } from 'react'
 import { ProtectionSummary } from './ProtectionStatus'
+import { useShutdownMarkers } from './ShutdownMarkers'
 import UPSReadings from './UPSReadings'
 import { NUTConnectionHelp } from './Help'
 import { connectionLabel, displayName, needsNUTHelp, powerLabel, snapshotLabel, waitingForUPS, type UPSNames, type useTelemetry } from './telemetry'
@@ -23,6 +24,7 @@ export default function Monitor({ navigate, telemetry, names, guest, signInURL, 
   const current = connection === 'connected' && snapshot?.quality === 'fresh'
   const devices = current ? snapshot.devices : []
   const device = devices.find(item => item.id === selected) ?? devices.find(item => !item.quality) ?? devices[0]
+  const shutdown = useShutdownMarkers(!!navigate && !guest && !restricted && !!device && !device.quality && !device.remote)
   const firstUPS = waitingForUPS(telemetry)
   const status = restricted ? connectionLabel[connection] : firstUPS ? 'Waiting for UPS' :
     connection === 'connected' ? snapshotLabel(snapshot) : connectionLabel[connection]
@@ -82,7 +84,7 @@ export default function Monitor({ navigate, telemetry, names, guest, signInURL, 
             {previousPower}
             {!guest && <NUTConnectionHelp remote={device.remote} />}
             {diagnostics}
-          </section> : <UPSReadings key={device.id} device={device} name={displayName(device.id, names)} guest={guest} />}
+          </section> : <UPSReadings key={device.id} device={device} name={displayName(device.id, names)} guest={guest} shutdown={shutdown} />}
         </div>
       ) : (
         <section className="notice ups-setup">

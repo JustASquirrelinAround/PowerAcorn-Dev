@@ -201,6 +201,10 @@ func TestUpdatePreservesSwitchAndAttemptAcrossRenames(t *testing.T) {
 		t.Fatal(s, err)
 	}
 	f.restart()
+	status, err := f.a.control(t.Context(), protection.Request{Action: protection.Devices})
+	if got := status.Devices["Storage"]; err != nil || !got.Enabled || got.UPS != changed.UPS || got.Threshold != changed.Threshold {
+		t.Fatal("monitor did not get the current plan after restart", status, err)
+	}
 	f.battery(4)
 	f.expect(1, 1)
 	update.Names = []string{"Storage"}

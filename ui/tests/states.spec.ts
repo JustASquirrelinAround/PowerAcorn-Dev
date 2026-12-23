@@ -166,6 +166,10 @@ async function dashboardMode(page: Page, mode: 'installed' | 'guest') {
 }
 
 test('guest monitor uses the read-only stream and offers sign-in', async ({ page, signIn }, info) => {
+  const privateRequests: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/protected-devices/shutdown')) privateRequests.push(request.url())
+  })
   await dashboardMode(page, 'guest')
   await signIn(page)
   await page.goto('/#/automation')
@@ -184,6 +188,8 @@ test('guest monitor uses the read-only stream and offers sign-in', async ({ page
   await expect(readings.getByText('87%')).toBeVisible()
   await expect(readings.getByRole('progressbar', { name: 'Battery charge' })).toHaveAttribute('aria-valuenow', '87')
   await expect(readings.getByRole('progressbar', { name: 'Output load' })).toHaveCount(0)
+  await expect(readings.getByRole('progressbar', { name: 'Estimated runtime' })).toHaveAttribute('aria-valuetext', '20 min')
+  expect(privateRequests).toEqual([])
   const help = readings.getByRole('button', { name: 'About estimated runtime' })
   await help.focus()
   await page.keyboard.press('Enter')
@@ -215,6 +221,78 @@ test('guest monitor uses the read-only stream and offers sign-in', async ({ page
   await expect(page.getByRole('heading', { name: 'UPS readings are restricted' })).toBeVisible()
   await expect(page.getByText(/Last known power/)).toHaveCount(0)
   await expect(page.locator('.last-power')).toHaveCount(0)
+})
+
+test('shutdown markers follow active devices on the selected UPS', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS', desk: 'Office UPS' })
+  const plan = (trigger: string, limit: number, ups = 'rack') => ({ enabled: true, ups, threshold: { trigger, limit } })
+  const states = {
+    NAS: plan('runtime', 5), Gateway: plan('runtime', 4), Storage: plan('charge', 35),
+    Workstation: plan('time-on-battery', 3), Switch: plan('low-battery', 0),
+    Printer: { ...plan('charge', 50), enabled: false }, Desktop: plan('runtime', 90, 'desk'),
+  }
+  let available = true
+  await page.route('**/api/v1/protected-devices/shutdown', route => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill(available ? { json: states } : { status: 503 })
+  })
+  await signIn(page)
+  const sample = (runtimeSeconds?: number, charge?: number) => snapshot(page, {
+    source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
+      { id: 'rack', state: 'on battery', flags: 'OB', runtimeSeconds, charge, loadPercent: 34, inputVolts: 0 },
+      { id: 'desk', state: 'online', flags: 'OL', runtimeSeconds: 3600, charge: 100 },
+    ],
+  })
+  await sample(1080, 82)
+  const key = page.getByRole('region', { name: 'Shutdown triggers on battery' })
+  const runtime = page.getByRole('progressbar', { name: 'Estimated runtime' })
+  const selected = page.getByRole('region', { name: 'Selected UPS readings' })
+  await expect(key.getByRole('listitem')).toHaveText([
+    'NAS · 5 min left', 'Gateway · 4 min left', 'Storage · 35% charge',
+    'Workstation · after 3 min on battery', 'Switch · when the UPS reports low battery',
+  ])
+  await expect(runtime).toHaveAttribute('aria-valuemax', '1800')
+  await expect(runtime).toHaveAttribute('aria-valuetext', '18 min')
+  const ticks = (label: string) => page.locator('.gauge').filter({ has: page.getByRole('progressbar', { name: label }) }).locator('i')
+  await expect(ticks('Battery charge')).toHaveCount(1)
+  await expect(ticks('Estimated runtime')).toHaveCount(2)
+  await expect(ticks('Output load')).toHaveCount(0)
+  for (const width of [1280, 768, 360]) {
+    await setupViewport(page, width)
+    await page.screenshot({ path: info.outputPath('markers-' + width + '.png'), fullPage: true })
+  }
+  expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  await sample(301, 25)
+  await expect(runtime).toHaveAttribute('aria-valuetext', '>5 min')
+  await sample(300, 25)
+  await expect(runtime).toHaveAttribute('aria-valuetext', '5 min')
+  await sample(240, 20)
+  await expect(runtime).toHaveAttribute('aria-valuenow', '240')
+  await expect(runtime).toHaveAttribute('aria-valuemax', '1800')
+  const marker = ticks('Estimated runtime').first()
+  expect(await marker.evaluate(tick => parseFloat(tick.style.left))).toBeCloseTo(100 * 5 / 30)
+  await sample()
+  await expect(selected.getByRole('progressbar')).toHaveCount(1)
+  await expect(selected.locator('.gauge i')).toHaveCount(0)
+  await expect(key.getByText('Gateway')).toBeVisible()
+  await page.getByRole('button', { name: /Office UPS/ }).click()
+  await expect(key.getByRole('listitem')).toHaveText(['Desktop · 90 min left'])
+  await expect(runtime).toHaveAttribute('aria-valuemax', '7200')
+  await expect(ticks('Estimated runtime')).toHaveAttribute('style', /left: 75%/)
+  states.Gateway.threshold.limit = 5
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.getByRole('button', { name: /Server rack UPS/ }).click()
+  await sample(60, 10)
+  await expect(ticks('Estimated runtime')).toHaveCount(1)
+  await expect(ticks('Estimated runtime')).toHaveAttribute('title', 'Gateway, NAS · 5 min')
+  await expect(key).toContainText('Gateway · 5 min left')
+  await expect(key).toContainText('NAS · 5 min left')
+  available = false
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(selected.getByText('Shutdown settings unavailable.')).toBeVisible()
+  await expect(selected.locator('.gauge i')).toHaveCount(0)
+  await expect(key).toHaveCount(0)
+  await expect(runtime).toBeVisible()
 })
 
 test('a disconnected driver leaves the other UPS readings current', async ({ page, signIn }, info) => {

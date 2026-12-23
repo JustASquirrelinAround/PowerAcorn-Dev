@@ -277,7 +277,9 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 	}
 	r.Devices = map[string]protection.DeviceState{}
 	for name, d := range a.devices {
-		r.Devices[name] = protection.DeviceState{Enabled: true, Result: d.Result}
+		r.Devices[name] = protection.DeviceState{
+			Enabled: true, Result: d.Result, UPS: d.Plan.UPS, Threshold: d.Plan.Threshold,
+		}
 	}
 	return r, nil
 }
