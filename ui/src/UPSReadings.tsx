@@ -1,7 +1,7 @@
 import { Popover, Progress } from 'radix-ui'
 import { InfoCircledIcon } from '@radix-ui/react-icons'
 import { Badge } from '@radix-ui/themes'
-import { useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import Help from './Help'
 import { markersFor, ShutdownKey, type ShutdownMarker } from './ShutdownMarkers'
 import type { ShutdownStates } from './operations'
@@ -89,16 +89,28 @@ function Rows({ rows }: { rows: Row[] }) {
   return <dl className="reading-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 }
 
-function ticksFor(markers: ShutdownMarker[], trigger: 'charge' | 'runtime') {
-  const ticks = new Map<number, string[]>()
-  for (const marker of markers) {
-    if (marker.trigger !== trigger) continue
-    const position = trigger === 'runtime' ? marker.limit * 60 : marker.limit
-    const names = ticks.get(position) ?? []
-    names.push(marker.name)
-    ticks.set(position, names)
+type Tick = { name: string; position: number }
+
+function ticksFor(markers: ShutdownMarker[], trigger: 'charge' | 'runtime'): Tick[] {
+  return markers.filter(marker => marker.trigger === trigger)
+    .map(({ name, limit }) => ({ name, position: trigger === 'runtime' ? limit * 60 : limit }))
+    .sort((a, b) => a.position - b.position)
+}
+
+// Draw a single band across close limits. Keep the exact setting for each
+// device in the caption, in the same left-to-right order as the bar.
+function groupTicks(ticks: Tick[], width: number, max: number) {
+  const groups: { start: number; end: number; ticks: Tick[] }[] = []
+  for (const tick of ticks) {
+    const group = groups.at(-1)
+    if (group && (tick.position - group.end) * width / max < 12) {
+      group.end = tick.position
+      group.ticks.push(tick)
+    } else {
+      groups.push({ start: tick.position, end: tick.position, ticks: [tick] })
+    }
   }
-  return ticks
+  return groups
 }
 
 // NUT reports time left, not a fixed maximum. Keep the scale stable as
@@ -118,9 +130,9 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
   const chargeTicks = ticksFor(markers, 'charge')
   const runtimeTicks = ticksFor(markers, 'runtime')
   const seconds = device.runtimeSeconds
-  const scale = useRuntimeScale(Math.max(seconds ?? 0, ...runtimeTicks.keys()))
+  const scale = useRuntimeScale(Math.max(seconds ?? 0, runtimeTicks.at(-1)?.position ?? 0))
   // 5:59 is still above a 5-minute trigger, even though the monitor shows whole minutes.
-  const aboveLimit = seconds != null && seconds % 60 !== 0 && runtimeTicks.has(seconds - seconds % 60)
+  const aboveLimit = seconds != null && seconds % 60 !== 0 && runtimeTicks.some(tick => tick.position === seconds - seconds % 60)
   const remaining = (aboveLimit ? '>' : '') + metricValue(seconds, 'runtime')
 
   const { readings, details } = device
@@ -191,7 +203,8 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
           <Gauge label="Output load" value={device.loadPercent} />
         </div>
       </dl>
-      {shutdown === null ? <p className="shutdown-key">Shutdown settings unavailable.</p> : <ShutdownKey markers={markers} />}
+      {shutdown === null ? <p className="shutdown-key">Shutdown settings unavailable.</p> : <ShutdownKey
+        markers={markers} hasCharge={device.charge != null} hasRuntime={seconds != null} />}
       <div className="reading-groups">
         <section>
           <h3>Input power</h3>
@@ -218,18 +231,46 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
   )
 }
 
-function Gauge({ label, value, max = 100, ticks, valueText }: {
-  label: string; value?: number; max?: number; ticks?: Map<number, string[]>; valueText?: string
+function Gauge({ label, value, max = 100, ticks = [], valueText }: {
+  label: string; value?: number; max?: number; ticks?: Tick[]; valueText?: string
 }) {
+  const bar = useRef<HTMLElement>(null)
+  const notes = useId()
+  const [width, setWidth] = useState(0)
+  const measure = value != null && Number.isFinite(value) && ticks.length > 1
+  useLayoutEffect(() => {
+    const element = bar.current
+    if (!measure || !element) return
+    setWidth(element.getBoundingClientRect().width)
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [measure])
+
   if (value == null || !Number.isFinite(value)) return null
   const shown = Math.min(max, Math.max(0, value))
-  return <dd className="gauge">
-    <Progress.Root aria-label={label} value={shown} max={max}
-      getValueLabel={() => valueText ?? value + '%'}>
-      <Progress.Indicator style={{ width: shown / max * 100 + '%' }} />
-    </Progress.Root>
-    {ticks && Array.from(ticks, ([limit, names]) =>
-      <i key={limit} aria-hidden="true" title={names.join(', ') + ' · ' + (valueText ? runtime(limit) : limit + '%')}
-        style={{ left: limit / max * 100 + '%' }} />)}
-  </dd>
+  const groups = groupTicks(ticks, width, max)
+  const hasNotes = groups.length > 0 || valueText != null
+  return <>
+    <dd className="gauge" ref={bar}>
+      <Progress.Root aria-label={label} aria-describedby={hasNotes ? notes : undefined} value={shown} max={max}
+        getValueLabel={() => valueText ?? value + '%'}>
+        <Progress.Indicator style={{ width: shown / max * 100 + '%' }} />
+      </Progress.Root>
+      {groups.map(({ start, end }) => <i key={start} aria-hidden="true" style={{
+        left: (start + end) / 2 / max * 100 + '%',
+        width: `calc(${(end - start) / max * 100}% + 3px)`,
+      }} />)}
+    </dd>
+    {hasNotes && <dd className="gauge-notes" id={notes}>
+      {valueText && <span className="gauge-scale"><span className="visually-hidden">Scale ends at </span>{runtime(max)}</span>}
+      {groups.length > 0 && <span className="visually-hidden">Automatic shutdown on battery.</span>}
+      {groups.map(group => <span className="gauge-label" key={group.start}>
+        {group.ticks.map(({ name, position }, index) => <span key={name}>
+          {index > 0 && ' · '}<bdi>{name}</bdi>{'\u00a0'}
+          {valueText ? <>{number.format(position / 60)}<span className={group.ticks.length > 1 ? 'visually-hidden' : undefined}> min</span></> : position + '%'}
+        </span>)}
+      </span>)}
+    </dd>}
+  </>
 }

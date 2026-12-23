@@ -583,14 +583,28 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   box-shadow: 0 0 0 1px var(--surface);
 }
 .gauge i { position: absolute; top: 50%; transform: translate(-50%, -50%) }
+.metrics .gauge-notes {
+  grid-column: 1 / -1;
+  display: flow-root;
+  max-width: 19rem;
+  margin-top: .55rem;
+  font-size: .82rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.gauge-scale { float: right; margin-left: .5rem; white-space: nowrap }
+.gauge-label { display: block; color: var(--trigger); font-weight: 600 }
 .shutdown-key {
   padding: .9rem var(--inset);
   border-top: 1px solid var(--line);
   font-size: .9rem;
   color: var(--muted);
 }
-.shutdown-key h3 { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-size: .94rem; margin: 0 0 .4rem }
+.shutdown-key h3 { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-size: .94rem; margin: 0 }
 .shutdown-key h3::before { content: '' }
-.shutdown-key ul { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; padding: 0; margin: 0; list-style: none }
+.shutdown-key h3 span { color: var(--muted); font-weight: 500 }
+.shutdown-key ul { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; padding: 0; margin: .4rem 0 0; list-style: none }
 .shutdown-key li { overflow-wrap: anywhere }
 .shutdown-key bdi { color: var(--ink); font-weight: 600 }

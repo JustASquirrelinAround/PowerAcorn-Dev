@@ -44,7 +44,7 @@ A pine header identifies the application and local workspace. The selected devic
 
 On the monitor, give estimated runtime a bar alongside battery charge and load. Start the runtime scale at 15 minutes and double it to fit the reading and active runtime limits. Keep the scale steady as the battery drains while the same UPS stays selected. Explain the scale in the runtime help. If truncating seconds would make a reading above a trigger look equal to it, show the distinction, such as **>5 min** for 5 minutes and 1 second.
 
-For a signed-in administrator, mark enabled SSH shutdown thresholds on the charge and runtime bars. Keep device names and thresholds together under **Shutdown on battery** so adjacent marks and shared limits remain readable on phones. Include time on battery and the UPS low battery signal as text. Show no bar or ticks for an unknown reading. The thresholds describe settings, not a countdown or proof that a device has shut down. Keep private device names and triggers off guest monitors.
+For a signed-in administrator, mark enabled SSH shutdown thresholds on the charge and runtime bars. Label each bar with device names and limits in scale order. Combine marks less than 12 pixels apart into one band and one label. Keep each exact limit available to screen readers and show the runtime scale at the right edge for everyone. List time on battery and the UPS low battery signal under **Automatic shutdown**. If a reading is missing, hide that bar and list its rules there too. The thresholds describe settings, not a countdown or proof that a device has shut down. Keep private device names and triggers off guest monitors.
 
 ## Management workspaces
 

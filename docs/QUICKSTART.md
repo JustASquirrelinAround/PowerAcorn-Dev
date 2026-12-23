@@ -19,7 +19,7 @@ To protect a router, NAS or computer, go to **Shutdown → Other devices → Add
 
 Check your exact model and firmware. Some Synology DSM versions require fixed UPS names or credentials. If yours does, this sharing option cannot configure it. Even a successful permission check cannot prove a UniFi console will power off. Neither vendor has passed hardware qualification.
 
-Once you turn on automatic shutdown, sign in and select the UPS on **UPS monitor**. Amber marks on the charge and runtime bars show the limits you chose. **Shutdown on battery** lists each device and its setting, including time on battery and low battery alerts. Check **History → Shutdowns** for the result of an actual outage.
+Once you turn on automatic shutdown, sign in and select the UPS on **UPS monitor**. Look below the charge and runtime bars for device names and shutdown limits. Nearby limits share an amber mark. The number at the right end of the runtime bar is the top of the scale. **Automatic shutdown** lists devices that wait for a set time on battery or a low battery alert. It also shows limits for any readings the UPS can’t report. Check **History → Shutdowns** for the result of an actual outage.
 
 For a NAS running a NUT monitor, select **Its own NUT client** under **Shutdown → Other devices** and check [NUT network sharing](INSTALL.md#nut-network-sharing) under **Shutdown → This server**. Sharing requires optional listener support in NUT 2.8.2 or later.
 

@@ -4,7 +4,7 @@ These Chromium screenshots use the embedded PowerAcorn interface with test UPS r
 
 ## Shutdown markers on the UPS monitor
 
-Compare the same on-battery reading on [desktop](markers-1280.png), [tablet](markers-768.png) and [phone](markers-360.png). The NAS and gateway use nearby runtime limits. Storage uses battery charge. The workstation uses elapsed time and the switch uses the UPS low battery signal. These are example settings, not recorded shutdowns.
+Compare the same on-battery reading on [desktop](markers-1280.png), [tablet](markers-768.png) and [phone](markers-360.png). The gateway and NAS share a mark at 4 and 5 minutes on a 30-minute scale. Storage uses 35% charge. The workstation uses elapsed time and the switch uses the UPS low battery signal. These are example settings, not recorded shutdowns.
 
 ## Combined Build 24
 
