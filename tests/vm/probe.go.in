@@ -1,0 +1,27 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"poweracorn/internal/setup"
+	"strings"
+	"time"
+)
+
+func main() {
+	product, err := os.ReadFile("/proc/cmdline")
+	if err != nil || !strings.Contains(string(product), " poweracorn.fixture=1 ") {
+		os.Exit(1)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 48*time.Second)
+	defer cancel()
+	s := setup.Production()
+	for _, request := range []setup.Request{{Operation: setup.NativeReview}, {Operation: setup.NativeApply, Identifier: "cedar-river-12345678"}} {
+		result := s.Handle(ctx, request)
+		fmt.Println(result.Message)
+		if !result.Ready {
+			os.Exit(2)
+		}
+	}
+}

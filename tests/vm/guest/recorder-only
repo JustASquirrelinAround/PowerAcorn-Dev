@@ -1,0 +1,9 @@
+#!/bin/sh
+grep -q " poweracorn.fixture=1 " /proc/cmdline || exit 1
+set -e
+sed '/^SHUTDOWNCMD/d;/^POWERDOWNFLAG/d' /etc/nut/upsmon.conf >/run/recorder/upsmon.conf
+echo 'SHUTDOWNCMD "/usr/bin/touch /run/responded"' >>/run/recorder/upsmon.conf
+chown root:nut /run/recorder/upsmon.conf
+chmod 640 /run/recorder/upsmon.conf
+export NUT_CONFPATH=/run/recorder
+exec /usr/sbin/upsmon -F

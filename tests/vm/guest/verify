@@ -1,0 +1,82 @@
+#!/bin/sh
+grep -q " poweracorn.fixture=1 " /proc/cmdline || exit 1
+set -e
+id
+if [ ! -e /persisted ];then
+ # Mirror rollback's explicit stop before checking the unit state.
+ missing=nut-driver@missing.service
+ systemctl start "$missing"
+ sleep 1
+ test "$(systemctl show -p SubState --value "$missing")" = auto-restart
+ systemctl stop "$missing"
+ case "$(systemctl is-active "$missing" || true)" in
+  inactive|failed) echo RESTART_STOP_OK ;;
+  *) exit 1 ;;
+ esac
+ # Use the distribution watcher with a dummy unit. A change can enable
+ # the instance before PowerAcorn issues its own start.
+ systemctl start nut-driver-enumerator.path
+ echo '# exercise the package watcher' >>/etc/nut/ups.conf
+ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  sleep 1
+  if systemctl is-enabled --quiet nut-driver@cedar-river-12345678.service; then break; fi
+ done
+ systemctl is-enabled nut-driver@cedar-river-12345678.service
+ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  if systemctl is-active --quiet nut-driver@cedar-river-12345678.service && ! systemctl is-active --quiet nut-driver-enumerator.service && [ "$(systemctl show --property=ActiveState --value nut-driver-enumerator.service)" = inactive ]; then break; fi
+  sleep 1
+ done
+ systemctl is-active nut-driver@cedar-river-12345678.service
+ systemctl stop nut-driver-enumerator.path
+ sed -i '/^# exercise/d' /etc/nut/ups.conf
+ chown root:nut /etc/nut/ups.conf
+ chmod 640 /etc/nut/ups.conf
+ systemctl start nut-driver@cedar-river-12345678.service nut-server
+ sleep 5
+ upsc cedar-river-12345678@127.0.0.1 ups.status
+ systemctl start fixture-setup.service
+ touch /persisted
+ tar -cf /dev/vda etc/nut etc/systemd/system persisted var/lib/poweracorn-setup
+ sync
+ echo FIRST_OK
+else
+ sleep 8
+ test ! -e /run/responded
+ systemctl stop nut-driver@cedar-river-12345678.service
+ sleep 7
+ test ! -e /run/responded
+ systemctl start nut-driver@cedar-river-12345678.service
+ sleep 7
+ upsc cedar-river-12345678@127.0.0.1 ups.status |grep OL
+ systemctl is-active nut-monitor nut-server nut-driver@cedar-river-12345678.service
+ upsc -c cedar-river-12345678@127.0.0.1 | grep -Fx 127.0.0.1
+ test ! -e /run/responded
+ # Isolated service installation. The guest has no network interface
+ # except loopback and no host mounts. Never touch native shutdown settings.
+ ip addr add 192.168.97.1/32 dev lo
+ ip addr add 192.168.97.2/32 dev lo
+ /lab setup
+ systemctl start fixture-device poweracorn-automation poweracorn-web
+ sleep 10
+ systemctl start fixture-web
+ /devices-test -test.run '^TestInstalledSocket$' -test.v
+ systemctl restart poweracorn-automation
+ STAGE=restart /devices-test -test.run '^TestInstalledSocket$' -test.v
+ systemctl restart poweracorn-automation
+ STAGE=inspect /devices-test -test.run '^TestInstalledSocket$' -test.v
+ systemctl restart poweracorn-automation
+ STAGE=off /devices-test -test.run '^TestInstalledSocket$' -test.v
+ test "$(cat /run/device/received)" = "ups1
+ups2
+ups1
+ups2"
+ systemctl stop poweracorn-automation poweracorn-web
+ systemctl is-active nut-monitor nut-server nut-driver@cedar-river-12345678.service
+ echo INSTALLED_OK
+ upsc cedar-river-12345678@127.0.0.1 ups.status |grep OB
+ test ! -e /run/responded
+ echo 'ups.status: OB LB' >/run/dummy/fixture.dev
+ sleep 22
+ test -e /run/responded
+ echo SECOND_OK
+fi

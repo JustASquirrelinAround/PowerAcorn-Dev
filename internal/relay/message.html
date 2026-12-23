@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{.Title}} · PowerAcorn</title>
+  <style>
+    @media (max-width: 480px) {
+      .outer { padding: 16px 8px !important }
+      .inset { padding-left: 18px !important; padding-right: 18px !important }
+      .brand { font-size: 20px !important }
+      .category { font-size: 13px !important }
+      .headline { font-size: 25px !important; line-height: 30px !important }
+      .value { font-size: 22px !important; line-height: 27px !important }
+      .label { width: 88px !important }
+    }
+    @media (prefers-color-scheme: dark) {
+      .outer { background-color: #101d20 !important }
+      .sheet { background-color: #1a2c2f !important; border-color: #38504f !important }
+      .ink { color: #edf8f5 !important }
+      .copy { color: #cae0db !important }
+      .muted { color: #afc7c2 !important }
+      .readings { background-color: #234940 !important }
+      .line { border-color: #45625e !important }
+      .foot { background-color: #162629 !important }
+    }
+  </style>
+</head>
+<body class="outer" style="margin:0;padding:0;background-color:#eaf1f0">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr><td class="outer" align="center" style="background-color:#eaf1f0;padding:36px 14px">
+      <table role="presentation" class="sheet" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:560px;table-layout:fixed;background-color:#ffffff;border:1px solid #c6d6d2;border-radius:14px;border-spacing:0;overflow:hidden;font-family:Arial,Helvetica,sans-serif;text-align:left">
+        <tr><td class="inset" bgcolor="#0c302a" style="background-color:#0c302a;padding:19px 28px;border-bottom:4px solid {{.Accent}};border-radius:12px 12px 0 0">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+              <td width="38" valign="middle"><img alt="" width="30" height="30" style="display:block;border:0" src="cid:{{.LogoID}}"></td>
+              <td class="brand" valign="middle" style="color:#ffffff;font-size:23px;line-height:28px;font-weight:700;letter-spacing:-0.7px">PowerAcorn</td>
+              <td class="category" align="right" valign="middle" style="padding-left:8px;font-size:14px;line-height:18px;color:{{.Accent}};font-weight:700">{{.Category}}</td>
+            </tr>
+          </table>
+        </td></tr>
+        <tr><td class="inset" style="padding:28px 30px 24px">
+          <h1 class="headline ink" style="margin:0 0 10px;font-size:30px;line-height:36px;letter-spacing:-0.9px;color:#102f2b">{{.Title}}</h1>
+          <p class="copy" style="margin:0 0 22px;font-size:16px;line-height:24px;color:#385651">{{.Summary}}</p>
+          {{if .Readings}}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="readings" style="background-color:#e5f5ee;border-radius:9px;table-layout:fixed;margin-bottom:22px">
+            <tr><td style="padding:17px 0">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed">
+                <tr>
+                {{range $index,$item := .Readings}}
+                  <td valign="top" class="line" style="padding:0 16px;{{if $index}}border-left:1px solid #adcfc4{{end}}">
+                    <div class="copy" style="font-size:14px;line-height:19px;color:#385651">{{$item.Label}}</div>
+                    <div class="value ink" style="margin-top:5px;font-size:26px;line-height:31px;font-weight:700;color:#102f2b;letter-spacing:-0.6px">{{$item.Value}}</div>
+                  </td>
+                {{end}}
+                </tr>
+              </table>
+            </td></tr>
+          </table>
+          {{end}}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed">
+            {{range .Details}}{{template "row" .}}{{end}}
+          </table>
+          {{if .Minima}}
+          <h2 class="ink" style="margin:20px 0 11px;color:#102f2b;font-size:17px;line-height:22px">Lowest readings during the outage</h2>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed">
+            {{range .Minima}}{{template "row" .}}{{end}}
+          </table>
+          {{end}}
+          {{if .Gap}}<p class="copy" style="margin:16px 0 0;border-left:4px solid #ffbf57;padding:2px 0 2px 12px;color:#385651;font-size:15px;line-height:22px">There was a gap in readings during this outage. The lowest values may have been missed.</p>{{end}}
+        </td></tr>
+        <tr><td class="inset foot line muted" style="border-top:1px solid #d7e4e0;background-color:#f4f8f7;border-radius:0 0 12px 12px;padding:17px 30px;font-size:14px;line-height:21px;color:#46635d">
+          {{if .Test}}Open <strong>Notifications</strong> in PowerAcorn to review delivery history.{{else}}Open <strong>History</strong> in PowerAcorn to review this event.{{end}}
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>
+{{define "row"}}
+<tr>
+  <td class="label muted line" valign="top" width="32%" style="width:32%;border-top:1px solid #d7e4e0;font-size:14px;line-height:21px;padding:11px 6px 11px 0;color:#526b66">{{.Label}}</td>
+  <td class="ink line" align="right" valign="top" style="border-top:1px solid #d7e4e0;font-size:15px;line-height:21px;font-weight:600;padding:11px 0;color:#102f2b;overflow-wrap:anywhere;word-break:break-word">{{.Value}}</td>
+</tr>
+{{end}}

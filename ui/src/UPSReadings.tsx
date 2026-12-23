@@ -1,0 +1,190 @@
+import { Popover, Progress } from 'radix-ui'
+import { InfoCircledIcon } from '@radix-ui/react-icons'
+import { Badge } from '@radix-ui/themes'
+import Help from './Help'
+import { priorityStatus, priorityStatusLabels, type Device } from './telemetry'
+
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+const statusMeaning: Record<string, string> = {
+  OL: 'Utility power is available',
+  OB: 'Battery is supplying power',
+  LB: 'Battery charge is low',
+  CHRG: 'Battery is charging',
+  DISCHRG: 'Battery is discharging',
+  RB: 'UPS reports that the battery needs replacement',
+  BOOST: 'UPS is boosting low input voltage',
+  TRIM: 'UPS is reducing high input voltage',
+  BYPASS: 'UPS reports bypass mode. Equipment may be running directly from utility power.',
+  OVER: 'UPS is overloaded',
+  CAL: 'UPS is checking how long it can run on battery',
+  ALARM: 'UPS reports an active alarm',
+  OFF: 'The UPS reports that its output is off',
+  FSD: 'NUT reports a forced shutdown state',
+  WAIT: 'UPS reports that it is waiting to become ready',
+  NOCOMM: 'NUT reports loss of communication with the UPS',
+  HB: 'Battery charge is high',
+  TEST: 'UPS is running a test',
+  ECO: 'UPS reports energy-saving mode',
+}
+const alerts = ['FSD', 'OFF', 'NOCOMM', 'WAIT', 'OVER', 'ALARM', 'LB', 'RB', 'BYPASS', 'CAL']
+const criticalAlerts = ['FSD', 'OFF', 'NOCOMM', 'OVER', 'ALARM', 'LB', 'RB']
+
+type Row = [label: string, value: string]
+type Metric = [label: string, variable: string, unit: string]
+
+const inputMetrics: Metric[] = [
+  ['Input current', 'input.current', 'A'],
+  ['Nominal input current', 'input.current.nominal', 'A'],
+  ['Input frequency', 'input.frequency', 'Hz'],
+  ['Nominal input voltage', 'input.voltage.nominal', 'V'],
+  ['Switches to battery below', 'input.transfer.low', 'V'],
+  ['Switches to battery above', 'input.transfer.high', 'V'],
+]
+const outputMetrics: Metric[] = [
+  ['Output voltage', 'output.voltage', 'V'],
+  ['Output current', 'output.current', 'A'],
+  ['Nominal output current', 'output.current.nominal', 'A'],
+  ['Output frequency', 'output.frequency', 'Hz'],
+  ['Real power', 'ups.realpower', 'W'],
+  ['Apparent power', 'ups.power', 'VA'],
+  ['Nominal output voltage', 'output.voltage.nominal', 'V'],
+  ['Rated real power', 'ups.realpower.nominal', 'W'],
+  ['Rated apparent power', 'ups.power.nominal', 'VA'],
+]
+const batteryMetrics: Metric[] = [
+  ['Battery voltage', 'battery.voltage', 'V'],
+  ['Battery current', 'battery.current', 'A'],
+  ['Nominal battery voltage', 'battery.voltage.nominal', 'V'],
+  ['Battery temperature', 'battery.temperature', '°C'],
+  ['Charge warning threshold', 'battery.charge.warning', '%'],
+  ['Low charge threshold', 'battery.charge.low', '%'],
+  ['Low runtime threshold', 'battery.runtime.low', 'runtime'],
+]
+
+function runtime(seconds: number): string {
+  return seconds < 60 ? `${number.format(seconds)} s` : `${number.format(Math.floor(seconds / 60))} min`
+}
+
+export function format(value: number, unit: string): string {
+  if (unit === 'runtime') return runtime(value)
+  return `${number.format(value)}${unit === '%' ? '' : ' '}${unit}`
+}
+
+function metricValue(value: number | undefined, unit: string): string {
+  return value == null ? 'Unknown' : format(value, unit)
+}
+
+function reportedMetrics(readings: Device['readings'], metrics: Metric[]): Row[] {
+  return metrics.flatMap(([label, key, unit]): Row[] => {
+    const value = readings?.[key]
+    return value == null ? [] : [[label, format(value, unit)]]
+  })
+}
+
+function Rows({ rows }: { rows: Row[] }) {
+  return <dl className="reading-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+}
+
+export default function UPSReadings({ device, name, guest }: { device: Device; name: string; guest: boolean }) {
+  const { readings, details } = device
+  const flags = [...new Set(device.flags?.split(' ') ?? [])]
+  const priority = priorityStatus(flags)
+  const notices = alerts.filter(flag => flag !== priority && flags.includes(flag))
+  const critical = criticalAlerts.some(flag => flags.includes(flag))
+  const onBattery = device.state === 'on battery'
+  const online = device.state === 'online'
+  const stateLabel = priority ? priorityStatusLabels[priority] : onBattery ? 'On battery' : online ? 'Online' : 'Power state unknown'
+  const stateDescription = priority ? statusMeaning[priority].replace(/\.?$/, '.') +
+    (['OVER','ALARM','RB','BYPASS'].includes(priority) ? onBattery ? ' Running on battery.' : online ? ' Utility power is available.' : '' : '') : onBattery ? 'Battery is supplying power.' : online ?
+    (flags.includes('CHRG') ? 'Battery is charging on utility power.' : 'Utility power is available.') :
+    'The UPS power source could not be verified.'
+  const model = details?.['ups.model']
+  const output = reportedMetrics(readings, outputMetrics)
+  const battery = reportedMetrics(readings, batteryMetrics)
+  const chemistry = details?.['battery.type']
+  if (chemistry) battery.push(['Battery chemistry', chemistry])
+  const hardware: Row[] = [['NUT identifier', device.id]]
+  for (const [label, key] of [['Manufacturer', 'ups.mfr'], ['Firmware', 'ups.firmware'], ['NUT driver', 'driver.name'],
+    ['Audible alarm', 'ups.beeper.status'], ['Last self-test result', 'ups.test.result']]) {
+    const value = details?.[key]
+    if (value) hardware.push([label, value])
+  }
+  const environment = reportedMetrics(readings, [['UPS temperature', 'ups.temperature', '°C']])
+
+  return (
+    <section className="detail" aria-label="Selected UPS readings">
+      <header className="device-head">
+        <div className="device-identity">
+          <h2>{name}</h2>
+          {model && model !== name && <p>{model}</p>}
+          {device.remote && <p>Remote NUT</p>}
+        </div>
+        <div className={critical ? 'power-source critical' :
+          onBattery || !online || priority || notices.length > 0 ? 'power-source attention' : 'power-source'}>
+          <Badge asChild><strong>{stateLabel}</strong></Badge>
+          <p>{stateDescription}</p>
+        </div>
+      </header>
+      {notices.length > 0 && <ul className="ups-notices" aria-label="UPS alerts">
+        {notices.map(flag => <li key={flag} className={criticalAlerts.includes(flag) ? 'critical' : undefined}>
+          <strong>{criticalAlerts.includes(flag) ? 'Warning' : 'Notice'}</strong> · {statusMeaning[flag]}
+        </li>)}
+      </ul>}
+      <dl className="metrics">
+        <div>
+          <dt>Battery charge</dt><dd className={device.charge == null ? 'unreported' : undefined}>{metricValue(device.charge, '%')}</dd>
+          <Gauge label="Battery charge" value={device.charge} />
+        </div>
+        <div>
+          <dt>Estimated runtime <Popover.Root>
+            <Popover.Trigger className="metric-help" aria-label="About estimated runtime"><InfoCircledIcon aria-hidden="true" /></Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content className="metric-tip" aria-label="Estimated runtime" sideOffset={6} collisionPadding={12}>
+                The UPS estimates how long it can power the current load. Connecting more equipment can shorten that time.
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root></dt>
+          <dd className={device.runtimeSeconds == null ? 'unreported' : undefined}>{metricValue(device.runtimeSeconds, 'runtime')}</dd>
+        </div>
+        <div>
+          <dt>Output load</dt>
+          <dd className={device.loadPercent == null ? 'unreported' : undefined}>{metricValue(device.loadPercent, '%')}</dd>
+          <Gauge label="Output load" value={device.loadPercent} />
+        </div>
+      </dl>
+      <div className="reading-groups">
+        <section>
+          <h3>Input power</h3>
+          <Rows rows={[
+            ['Input voltage', metricValue(device.inputVolts, 'V')], ...reportedMetrics(readings, inputMetrics),
+          ]} />
+        </section>
+        {output.length > 0 && <section><h3>Output power</h3><Rows rows={output} /></section>}
+        {battery.length > 0 && <section><h3>Battery details</h3><Rows rows={battery} /></section>}
+        {environment.length > 0 && <section><h3>Environment</h3><Rows rows={environment} /></section>}
+      </div>
+      <div className="reading-details">
+        <Help title="NUT status details">
+          {flags.length > 0 ? <dl className="status-codes">
+            {flags.map(flag => <div key={flag}><dt><code translate="no">{flag}</code></dt>
+              <dd>{statusMeaning[flag] ?? 'Unrecognized NUT status code'}</dd></div>)}
+          </dl> : <p>NUT provided no readable status codes in this reading.</p>}
+        </Help>
+        {!guest && <Help title="Device details">
+          <Rows rows={hardware} />
+        </Help>}
+      </div>
+    </section>
+  )
+}
+
+function Gauge({ label, value }: { label: string; value?: number | null }) {
+  if (value == null || !Number.isFinite(value)) return null
+  const percent = Math.min(100, Math.max(0, value))
+  return <dd className="gauge">
+    <Progress.Root aria-label={label} value={percent} getValueLabel={() => value + '%'}>
+      <Progress.Indicator style={{ width: percent + '%' }} />
+    </Progress.Root>
+  </dd>
+}

@@ -1,0 +1,90 @@
+# PowerAcorn-Dev
+
+PowerAcorn is a self-hosted UPS monitor for homes and small offices. It uses [Network UPS Tools (NUT)](https://networkupstools.org/) to collect readings and shows them in a browser. During an outage, PowerAcorn can shut down a NAS, router or computer over SSH. NUT handles shutdown of the Linux server independently.
+
+This repository holds the source code, tests and packaging tools. Development happens on [`work`](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/tree/work). For a ready-to-install build, see [PowerAcorn releases](https://github.com/JustASquirrelinAround/PowerAcorn/releases) and the [installation guide](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md).
+
+## Run the demo
+
+On Linux, install Git, Make and Go 1.27.5 or later. Run these commands as a regular user.
+
+```sh
+git clone --branch work https://github.com/JustASquirrelinAround/PowerAcorn-Dev.git
+cd PowerAcorn-Dev
+make build
+./bin/poweracorn demo -scenario cycle
+```
+
+Open [https://localhost:8443](https://localhost:8443/) on the same computer. The demo uses a self-signed certificate, so check that the fingerprint your browser shows matches the one in the terminal. The terminal also prints the path to a file with a one-time access code. Sign in with that code within ten minutes.
+
+The demo repeats a cycle of normal power, battery discharge, low battery, lost communication and recovery. It uses two simulated UPS units. It doesn't need root or NUT, and it never sends a shutdown command. Omit `-scenario cycle` for steady utility power. Press Ctrl+C to stop it.
+
+## How it works
+
+The Go executable embeds the React and TypeScript dashboard. On an installed server, systemd runs the same executable in several roles. The services communicate over local Unix sockets.
+
+| Service | What it does |
+| --- | --- |
+| `poweracorn-web` | Serves the dashboard over HTTPS, manages sign-ins and streams readings to the browser. |
+| `poweracorn-automation` | Polls NUT, records history in SQLite, evaluates shutdown rules and sends SSH requests. |
+| `poweracorn-mail` | Delivers email through the configured SMTP server. |
+| `poweracorn-setup` | Applies supported NUT configuration changes, verifies readings and handles recovery. |
+| `poweracorn-certificate` | Checks the local HTTPS certificate on a systemd timer and renews it when needed. |
+
+Remote shutdown requires fresh on-battery readings that meet the device’s threshold. A restart or lost connection can’t trigger it. Once a command may have reached the device, PowerAcorn won’t send it again during that outage. See [how the outage logic works](docs/ARCHITECTURE.md#outage-state-machine) and the [safety rules](docs/SECURITY.md).
+
+## Where to start in the code
+
+| If you’re working on… | Start here |
+| --- | --- |
+| Startup and service roles | [cmd/poweracorn](cmd/poweracorn) and [packaging/systemd](packaging/systemd) |
+| NUT readings and the simulator | [internal/monitor](internal/monitor) |
+| Device rules and SSH delivery | [internal/protection](internal/protection), [internal/live](internal/live) and [internal/sshcheck](internal/sshcheck) |
+| History and email | [internal/history](internal/history) and [internal/relay](internal/relay) |
+| USB setup and recovery | [internal/setup](internal/setup) |
+| HTTP handlers and service communication | [internal/web](internal/web) and [internal/ipc](internal/ipc) |
+| Dashboard and browser tests | [ui/src](ui/src) and [ui/tests](ui/tests) |
+
+## Change the dashboard
+
+The repository includes the compiled dashboard. You can build the Go executable without Node.js. To edit the UI or run browser tests, install Node.js 24 and npm. The UI uses Radix for controls, Sonner for notifications and Vite for the build.
+
+After editing `ui/src`, rebuild the UI and the executable from the repository root.
+
+```sh
+make ui
+make build
+```
+
+Restart the demo to see your changes. Commit the rebuilt files in `internal/web/dist` together with the source changes.
+
+## Run the tests
+
+- `make test` runs the Go tests.
+- `make check` checks service isolation, runs the tests and race detector, runs Go vet and checks formatting. The race detector needs a C compiler.
+- `make verify-ui` rebuilds the dashboard and compares it with the checked-in files.
+- `make cross` builds Linux executables for amd64 and arm64 in `bin/`.
+
+For browser tests, stop the demo so Playwright can use port 8443. After `make ui`, run the following from the repository root.
+
+```sh
+(cd ui && npx playwright install chromium)
+make browser
+```
+
+Don't run real shutdown commands or UPS hardware changes on a development machine. Use the simulator or a virtual machine. The [testing guide](docs/TESTING.md) explains both.
+
+## Further reading
+
+- [Architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md) and [interface guidelines](docs/DESIGN.md)
+- [Requirements](docs/REQUIREMENTS.md), [roadmap](docs/ROADMAP.md) and [dashboard screenshots](docs/screenshots/visual-review/README.md)
+- [First UPS setup](docs/QUICKSTART.md), [installation details](docs/INSTALL.md) and [native server protection](docs/NATIVE-PROTECTION.md)
+- [Building signed releases](docs/BUILD-BUNDLES.md) and [reporting a security issue](SECURITY.md)
+
+## Licensing
+
+Anyone can install and use PowerAcorn for free, including at work. JustASquirrelinAround retains ownership. You need prior written permission to redistribute copies, even for free. The [project license](LICENSE) also allows you to build PowerAcorn from source for your own use or for use within your organization.
+
+See the [third-party notices](THIRD-PARTY-NOTICES.txt) for the versions and license texts of the Go, SQLite and dashboard components.
+
+The installer gets NUT from the operating system. NUT retains its own license. The development tools in [`.agents/skills`](.agents/skills) carry their own notices and stay out of the Linux builds.

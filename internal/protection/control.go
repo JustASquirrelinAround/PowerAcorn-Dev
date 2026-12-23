@@ -1,0 +1,33 @@
+// Package protection describes the device settings shared across the local
+// service boundary. Only automation reads NUT and connects to SSH devices.
+package protection
+
+import "context"
+
+const Update = "device-update"
+
+type Request struct {
+	Action string      `json:"action"`
+	Device *DevicePlan `json:"device,omitempty"`
+	Names  []string    `json:"names,omitempty"`
+}
+
+func (q Request) Valid() bool {
+	switch q.Action {
+	case TurnOn:
+		return q.Device != nil && q.Device.Valid() && q.Names == nil
+	case Update:
+		return q.Device != nil && q.Device.Valid() && len(q.Names) == 1 && validNames(q.Names)
+	case TurnOff:
+		return q.Device == nil && validNames(q.Names)
+	case Devices, "reset":
+		return q.Device == nil && q.Names == nil
+	}
+	return false
+}
+
+type Status struct {
+	Devices  map[string]DeviceState `json:"devices"`
+	Conflict bool                   `json:"conflict,omitempty"`
+}
+type Service func(context.Context, Request) (Status, error)

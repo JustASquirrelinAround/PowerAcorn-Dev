@@ -1,0 +1,33 @@
+# Functional requirements
+
+These requirements describe the release target. Implementation progress is tracked in [the roadmap](ROADMAP.md). MUST denotes safety/first-release baseline, SHOULD denotes planned functionality subject to roadmap.
+
+## Installation and setup
+- MUST provide minimal privileged CLI installer with architecture/distro detection, service users, permissions, TLS and initial administrator password; print verified URL/fingerprint.
+- MUST provide browser wizard: detect existing NUT, install trusted distribution packages, discover UPS, choose driver and mode, verify communication, configure network/access, power policies and notifications. No manual config editing for supported setups.
+- MUST import without destructive overwrite; preview changes, backup, validate, rollback and detect configuration drift. Manage nut.conf, ups.conf, upsd.conf, upsd.users, upsmon.conf and upssched.conf only where needed. Preserve existing custom settings; surface unsupported options.
+- SHOULD support uninstall retaining NUT, repair, migration, diagnostics, update management and package distribution (DEB/RPM).
+
+## Monitoring and UPS management
+Monitor UPS devices independently. Show battery charge, runtime, load, voltage, status, freshness, events and associated devices. Explain when NUT cannot supply a measurement. Use local NUT readings for shutdown. Remote NUT sources are for monitoring.
+
+## Protection and automation
+Follow the [five safety rules](SECURITY.md). Keep native server shutdown independent. For each SSH device support a persistent Off/On switch with one administrator password confirmation on enable, Test connection with read-only permission checks, and a local Preview. Offer editable Synology, UniFi and generic Linux presets. Use trust on first use, block changed fingerprints and encrypt saved passwords.
+
+Choose a threshold per device. Require fresh local on-battery evidence before delivery, resume saved progress after restart and count only observed battery time. Pause the timer across gaps of up to eight seconds and reset it for longer gaps or a return to utility. Retry a failed connection twice at most, only before sending. Record uncertain results once per device per outage. Keep enabled devices on across edits. Confirm an active address, account or command change. Save each device’s network role independently of its name. Warn about potential loss of network access in Preview and when enabling shutdown. Advise users to set “turn on when power returns” on their equipment.
+
+## Notifications
+SMTP including local relay, TLS and certificate validation; per-event/UPS/device rules, recipients, test, queue, bounded retry/backoff, deduplication/cooldown, delivery history, recovery and outage summaries. Later ntfy, Gotify, Discord, Telegram and webhooks.
+
+## History and maintenance
+Configurable retention, sampling/downsampling, bounded database/log size, CSV export, outage history and battery runtime comparisons. Battery install date, replacement reminders and supported self-test history; distinguish inferred health from reported data. Diagnostics: driver, USB, NUT connectivity, permissions, systemd, SSH, SMTP and redacted logs/bundles. Backup/restore and migration; no secrets in ordinary exports.
+
+## UI
+Responsive browser-only light/dark interface; dashboard, UPS devices, protected devices, automation, notifications, history, battery health, diagnostics, system. Accessible keyboard controls, explicit units, freshness/unknown states, progress streaming. Administrator settings and optional read-only monitoring.
+
+The installed dashboard offers a guest view of current UPS readings. Full device details, history, and configuration require administrator sign-in. Administrators can change their password after confirming the current one.
+
+MUST follow [interface design and product language](DESIGN.md): original PowerAcorn visual identity, task-driven layouts, natural concise wording, no copied product designs or generic AI-generated dashboard styling. Validate rendered pages across viewport sizes and themes without sacrificing accessibility or safety.
+
+## Integrations
+REST API with scoped credentials; optional Prometheus, Home Assistant/MQTT, Glance, Uptime Kuma, syslog, webhooks and mDNS. No mandatory cloud or telemetry.

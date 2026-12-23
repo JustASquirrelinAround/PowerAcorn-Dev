@@ -1,0 +1,544 @@
+// Package live runs per-device shutdown only in the installed NUT poller.
+package live
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log"
+	"sync"
+	"time"
+
+	_ "github.com/ncruces/go-sqlite3/driver"
+	"poweracorn/internal/history"
+	"poweracorn/internal/monitor"
+	"poweracorn/internal/protection"
+	"poweracorn/internal/sshcheck"
+)
+
+const unknown = "Shutdown sent, couldn't confirm"
+
+var unavailable = errors.New("device shutdown unavailable")
+
+const maxFailures = 3
+const retryDelay = 25 * time.Second
+
+// Allow a few missed two-second NUT polls without crediting unobserved time.
+// This changes only elapsed progress. It never extends reading freshness.
+const timerGrace = 8 * time.Second
+
+// Observed progress, pre-send failures and the sent marker survive a restart.
+// A new process must collect its own readings before it can send anything.
+type record struct {
+	Failures  int
+	RetryAt   time.Time
+	Plan      protection.DevicePlan
+	Elapsed   int
+	LastGood  time.Time `json:",omitzero"`
+	GapSince  time.Time `json:",omitzero"`
+	Attempted bool
+	Result    string
+}
+
+type device struct {
+	record
+	previous    monitor.Device
+	sampled     time.Time
+	sending     bool
+	interrupted bool
+}
+
+type manager struct {
+	mu       sync.Mutex
+	db       *sql.DB
+	devices  map[string]*device
+	held     map[string]string // switched off after delivery, until utility returns
+	snapshot func() monitor.Snapshot
+	now      func() time.Time
+	vault    credentialStore
+	send     sender
+	report   func(context.Context, string, string, string, string, string)
+	jobs     sync.WaitGroup
+}
+
+type credentialStore interface {
+	Handle(context.Context, sshcheck.KeyRequest) sshcheck.KeyReply
+	WithDispatchPassword(sshcheck.Account, [32]byte, func([]byte)) bool
+}
+
+type sender func(context.Context, record, func() bool) string
+
+func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal *history.Journal) (protection.Service, func(context.Context, sshcheck.KeyRequest) sshcheck.KeyReply, func()) {
+	db, err := sql.Open("sqlite3", "file:/var/lib/poweracorn-automation/devices.db?_pragma=synchronous(FULL)")
+	a := &manager{db: db, snapshot: m.Snapshot, now: time.Now, vault: v}
+	if err == nil {
+		db.SetMaxOpenConns(1)
+		err = a.load(ctx)
+	}
+	if err != nil {
+		log.Print("Could not read device shutdown settings")
+		if db != nil {
+			_ = db.Close()
+		}
+		return func(context.Context, protection.Request) (protection.Status, error) {
+			return protection.Status{}, unavailable
+		}, v.Handle, func() {}
+	}
+	a.send = a.deliver
+	a.report = journal.Shutdown
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				a.observe(ctx)
+			}
+		}
+	}()
+	return a.control, a.keys, func() { <-done; a.jobs.Wait(); _ = db.Close() }
+}
+
+func (a *manager) load(ctx context.Context) error {
+	a.devices = map[string]*device{}
+	if _, err := a.db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS devices(name TEXT PRIMARY KEY, data BLOB NOT NULL)"); err != nil {
+		return err
+	}
+	a.held = make(map[string]string)
+	if _, err := a.db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS attempted(endpoint TEXT PRIMARY KEY, ups TEXT NOT NULL)"); err != nil {
+		return err
+	}
+	attempts, err := a.db.QueryContext(ctx, "SELECT endpoint,ups FROM attempted")
+	if err != nil {
+		return err
+	}
+	defer attempts.Close()
+	for attempts.Next() {
+		var endpoint, ups string
+		if err := attempts.Scan(&endpoint, &ups); err != nil {
+			return err
+		}
+		a.held[endpoint] = ups
+	}
+	if err := attempts.Err(); err != nil {
+		return err
+	}
+	rows, err := a.db.QueryContext(ctx, "SELECT name,data FROM devices")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var data []byte
+		var r record
+		if rows.Scan(&name, &data) != nil || len(data) > 4096 || json.Unmarshal(data, &r) != nil || name != r.Plan.Name || !r.Plan.Valid() || r.Failures < 0 || r.Failures > maxFailures || r.Elapsed < 0 || r.Elapsed > 7200 || len(a.devices) >= 64 {
+			return unavailable
+		}
+		// A restart is itself a possible gap. Older builds did not persist
+		// the last confirmed reading, so their timer cannot prove continuity.
+		if r.Elapsed > 0 && r.GapSince.IsZero() {
+			r.GapSince = r.LastGood
+			if r.LastGood.IsZero() {
+				r.Elapsed = 0
+			}
+		}
+		a.devices[name] = &device{record: r}
+	}
+	return rows.Err()
+}
+
+func (a *manager) save(ctx context.Context, r record) error {
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = a.db.ExecContext(ctx, "INSERT OR REPLACE INTO devices(name,data) VALUES(?,?)", r.Plan.Name, raw)
+	return err
+}
+
+func (a *manager) off(ctx context.Context, names []string) error {
+	for _, name := range names {
+		if a.devices[name] == nil {
+			continue
+		}
+		// A switch cycle or edited name cannot repeat a command during the
+		// same outage. Retain no command or credential in this marker.
+		d := a.devices[name]
+		if d.Attempted {
+			if _, err := a.db.ExecContext(ctx, "INSERT OR REPLACE INTO attempted(endpoint,ups) VALUES(?,?)", d.Plan.Account.Endpoint, d.Plan.UPS); err != nil {
+				return err
+			}
+			a.held[d.Plan.Account.Endpoint] = d.Plan.UPS
+		}
+		if _, err := a.db.ExecContext(ctx, "DELETE FROM devices WHERE name=?", name); err != nil {
+			return err
+		}
+		delete(a.devices, name)
+	}
+	return nil
+}
+
+func (a *manager) ready(ctx context.Context, p protection.DevicePlan) bool {
+	key := a.vault.Handle(ctx, sshcheck.KeyRequest{Action: sshcheck.KeyStatus, Purpose: sshcheck.PasswordPurpose, Account: p.Account})
+	return key.Result == sshcheck.PasswordReady && a.vault.WithDispatchPassword(p.Account, sha256.Sum256([]byte(key.Revision)), nil)
+}
+
+func (a *manager) control(ctx context.Context, q protection.Request) (protection.Status, error) {
+	var r protection.Status
+	if !q.Valid() {
+		return r, unavailable
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch q.Action {
+	case protection.Devices:
+	case protection.TurnOn:
+		if len(a.devices) >= 64 {
+			return r, unavailable
+		}
+		p := *q.Device
+		for _, other := range a.devices {
+			if other.Plan.Name == p.Name || other.Plan.Account.Endpoint == p.Account.Endpoint {
+				return protection.Status{Conflict: true}, nil
+			}
+		}
+		if !a.ready(ctx, p) {
+			return r, unavailable
+		}
+		d := &device{record: record{Plan: p}}
+		if err := a.save(ctx, d.record); err != nil {
+			return r, err
+		}
+		a.devices[p.Name] = d
+	case protection.Update:
+		oldName, p := q.Names[0], *q.Device
+		old := a.devices[oldName]
+		// Off always wins over an edit in another browser. Replacing the
+		// pointer invalidates outstanding login callbacks for the old plan.
+		if old == nil {
+			break
+		}
+		if p.Account.Fingerprint != old.Plan.Account.Fingerprint || (p.Name != oldName && a.devices[p.Name] != nil) {
+			return protection.Status{Conflict: true}, nil
+		}
+		if p.Account != old.Plan.Account {
+			for _, other := range a.devices {
+				if other != old && other.Plan.Account.Endpoint == p.Account.Endpoint {
+					return protection.Status{Conflict: true}, nil
+				}
+			}
+			if a.vault == nil || !a.ready(ctx, p) {
+				return protection.Status{Conflict: true}, nil
+			}
+		}
+		next := &device{record: old.record, previous: old.previous, sampled: old.sampled}
+		if old.Plan.UPS != p.UPS || p.Threshold.Trigger != old.Plan.Threshold.Trigger {
+			next.Elapsed = 0
+			next.LastGood = time.Time{}
+			next.GapSince = time.Time{}
+			next.previous = monitor.Device{}
+			next.sampled = time.Time{}
+		}
+		next.Plan = p
+		raw, err := json.Marshal(next.record)
+		if err != nil {
+			return r, err
+		}
+		res, err := a.db.ExecContext(ctx, "UPDATE devices SET name=?,data=? WHERE name=?", p.Name, raw, oldName)
+		if err != nil {
+			return r, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return r, unavailable
+		}
+		delete(a.devices, oldName)
+		a.devices[p.Name] = next
+	case protection.TurnOff:
+		if err := a.off(ctx, q.Names); err != nil {
+			return r, err
+		}
+	case "reset":
+		names := make([]string, 0, len(a.devices))
+		for name := range a.devices {
+			names = append(names, name)
+		}
+		if err := a.off(ctx, names); err != nil {
+			return r, err
+		}
+	default:
+		return r, unavailable
+	}
+	r.Devices = map[string]protection.DeviceState{}
+	for name, d := range a.devices {
+		r.Devices[name] = protection.DeviceState{Enabled: true, Result: d.Result}
+	}
+	return r, nil
+}
+
+func (a *manager) keys(ctx context.Context, q sshcheck.KeyRequest) sshcheck.KeyReply {
+	if q.Purpose != sshcheck.PasswordPurpose || (q.Action != sshcheck.KeyRemove && q.Action != sshcheck.KeyCreate) {
+		return a.vault.Handle(ctx, q)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	reply := a.vault.Handle(ctx, q)
+	if reply.Result != sshcheck.KeyRemoved {
+		return reply
+	}
+	for name, d := range a.devices {
+		if d.Plan.Account == q.Account && a.off(ctx, []string{name}) != nil {
+			return sshcheck.KeyReply{Result: sshcheck.Busy}
+		}
+	}
+	return reply
+}
+
+func (a *manager) reading(s monitor.Snapshot, id string) monitor.Device {
+	age := a.now().Sub(s.Sampled)
+	if s.Source != "nut" || s.Quality != "fresh" || age < 0 || age > 5*time.Second {
+		return monitor.Device{}
+	}
+	var found monitor.Device
+	for _, d := range s.Devices {
+		if d.ID == id {
+			if found.ID != "" || d.Remote {
+				return monitor.Device{}
+			}
+			found = d
+		}
+	}
+	return found
+}
+
+func (a *manager) observe(ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.snapshot()
+	for endpoint, ups := range a.held {
+		if a.reading(s, ups).ObservationPower() == "online" {
+			if _, err := a.db.ExecContext(ctx, "DELETE FROM attempted WHERE endpoint=?", endpoint); err == nil {
+				delete(a.held, endpoint)
+			}
+		}
+	}
+	for name, d := range a.devices {
+		if ctx.Err() != nil {
+			return
+		}
+		v := a.reading(s, d.Plan.UPS)
+		if v.ObservationPower() == "online" {
+			// Replace the device to invalidate an in-flight login even if
+			// battery power returns before that login completes.
+			if d.Attempted || d.Elapsed != 0 || d.Failures != 0 || d.sending {
+				next := record{Plan: d.Plan, Result: d.Result}
+				if d.Failures > 0 {
+					next.Result = ""
+				}
+				if a.save(ctx, next) == nil {
+					a.devices[name] = &device{record: next}
+				}
+			}
+			d.previous = monitor.Device{}
+			continue
+		}
+		if d.Attempted || d.Failures >= maxFailures || a.held[d.Plan.Account.Endpoint] != "" {
+			continue
+		}
+		if v.VerifiedPower() != "on battery" || v.OnBatteryTime == nil {
+			d.previous = monitor.Device{}
+			d.interrupted = true
+			if s.Quality != "waiting" {
+				a.pauseTimer(ctx, d, a.now(), false)
+			}
+			continue
+		}
+		if d.sampled.Equal(s.Sampled) {
+			continue
+		}
+		prev := d.previous
+		consecutive := v.NextBatteryPoll(prev) && prev.OnBatteryTime != nil
+		// A recovered poll establishes a new baseline, never an increment.
+		// If a whole change of battery run went unseen, don't join runs.
+		if !consecutive {
+			d.interrupted = true
+			if prev.ID != "" {
+				// The observer can miss a poll while NUT itself remains
+				// continuous. Preserve the timer but skip the interval.
+				if !v.SameBatteryRun(prev) || s.Sampled.Sub(d.sampled) > timerGrace || s.Sampled.Before(d.sampled) {
+					a.resetTimer(ctx, d)
+				}
+			} else if !d.GapSince.IsZero() {
+				a.pauseTimer(ctx, d, s.Sampled, true)
+			}
+			d.previous, d.sampled = v, s.Sampled
+			continue
+		}
+		last := d.sampled
+		d.previous, d.sampled = v, s.Sampled
+		if d.Plan.Threshold.Trigger == "time-on-battery" {
+			delta := *v.OnBatteryTime - *prev.OnBatteryTime
+			interval := s.Sampled.Sub(last)
+			if interval <= 0 || interval > timerGrace || delta < 0 {
+				d.interrupted = true
+				a.resetTimer(ctx, d)
+				continue
+			}
+			if interval > 5*time.Second || delta > 5 {
+				d.interrupted = true
+				continue
+			}
+			next := d.record
+			next.Elapsed = min(7200, d.Elapsed+delta)
+			if next.Elapsed != d.Elapsed {
+				next.LastGood = s.Sampled
+				if a.save(ctx, next) != nil {
+					continue
+				}
+				d.record = next
+			}
+		}
+		if d.sending || s.Sampled.Before(d.RetryAt) || !d.Plan.Threshold.Met(v, d.Elapsed) {
+			continue
+		}
+		d.interrupted = false
+		d.sending = true
+		a.jobs.Add(1)
+		go a.attempt(ctx, d, d.record, v, s.Sampled)
+	}
+}
+
+// Record the start once, so repeated failures and service restarts cannot
+// extend a gap. Restarted timers use the same eight-second limit.
+func (a *manager) pauseTimer(ctx context.Context, d *device, at time.Time, resumed bool) {
+	if d.Elapsed == 0 {
+		return
+	}
+	start := d.GapSince
+	if start.IsZero() {
+		start = d.sampled
+		if start.IsZero() {
+			start = at
+		}
+	}
+	if at.Before(start) || at.Sub(start) > timerGrace {
+		a.resetTimer(ctx, d)
+		return
+	}
+	if resumed {
+		start = time.Time{}
+	}
+	if start != d.GapSince {
+		d.GapSince = start
+		if err := a.save(ctx, d.record); err != nil {
+			log.Print("Could not record the battery timer pause")
+			a.resetTimer(ctx, d)
+		}
+	}
+}
+
+func (a *manager) resetTimer(ctx context.Context, d *device) {
+	if d.Elapsed != 0 {
+		d.Elapsed = 0
+		d.LastGood = time.Time{}
+		d.GapSince = time.Time{}
+		if err := a.save(ctx, d.record); err != nil {
+			log.Print("Could not reset the battery timer")
+		}
+	}
+}
+
+// Off, edits and the last check before SSH submission share the same lock.
+// Persist an uncertain result before the request so a crash cannot replay it.
+func (a *manager) attempt(ctx context.Context, d *device, r record, before monitor.Device, sampled time.Time) {
+	defer a.jobs.Done()
+	claim := func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if ctx.Err() != nil || a.devices[r.Plan.Name] != d || d.Attempted || d.interrupted {
+			return false
+		}
+		fresh := func() bool {
+			s := a.snapshot()
+			v := a.reading(s, r.Plan.UPS)
+			return ctx.Err() == nil && (s.Sampled.Equal(sampled) || v.SameBatteryRun(before)) && r.Plan.Threshold.Met(v, d.Elapsed)
+		}
+		if !fresh() {
+			return false
+		}
+		previous := d.record
+		r = previous
+		r.Attempted = true
+		r.Failures = 0
+		r.RetryAt = time.Time{}
+		r.Result = unknown
+		if a.save(ctx, r) != nil {
+			return false
+		}
+		d.record = r
+		if fresh() {
+			return true
+		}
+		// Still inside the pre-submit callback. SSH has not started a
+		// command, so only here is it safe to undo this durable reservation.
+		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		if err := a.save(undo, previous); err != nil {
+			log.Print("Could not cancel unsent shutdown reservation")
+		} else {
+			d.record = previous
+			d.previous = monitor.Device{}
+			d.interrupted = true
+		}
+		return false
+	}
+	result := a.send(ctx, r, claim)
+	kind := history.ShutdownFailed
+	switch result {
+	case unknown:
+		kind = history.ShutdownUnknown
+	case completed:
+		kind = history.ShutdownOK
+	}
+	// Register before Unlock so a slow journal never holds the control lock.
+	report := result != ""
+	defer func() {
+		if report && a.report != nil {
+			a.report(ctx, r.Plan.UPS, r.Plan.Name, r.Plan.Command, kind, result)
+		}
+	}()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	d.sending = false
+	if result == "" || a.devices[r.Plan.Name] != d || ctx.Err() != nil {
+		// An edit or a return to utility power can cancel a login in flight.
+		// Report only if the command might already have been dispatched.
+		report = report && d.Attempted
+		return
+	}
+	// Only a transport or login failure before the durable claim is retryable.
+	// Start failures are ambiguous and must never enter the retry path.
+	if !d.Attempted {
+		if result == failed {
+			d.Failures++
+			if d.Failures < maxFailures {
+				d.RetryAt = a.now().Add(retryDelay)
+				report = false
+				result = "Connection failed. Retrying in 25 seconds if still on battery."
+			}
+		} else {
+			d.Failures = maxFailures
+		}
+	}
+	d.Result = result
+	log.Printf("%q: %s", r.Plan.Name, result)
+	if a.save(ctx, d.record) != nil {
+		log.Print("Could not record the device shutdown result")
+	}
+}

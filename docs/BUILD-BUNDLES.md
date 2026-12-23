@@ -1,0 +1,67 @@
+# Build signed Linux install bundles
+
+For a local demo, follow the [development guide](../README.md#run-the-demo). For an installation, use the [signed files attached to a release](https://github.com/JustASquirrelinAround/PowerAcorn/releases). The instructions below are for maintainers preparing those files.
+
+Build from a trusted checkout on Linux with Go 1.27.5 or newer, OpenSSL and GNU tar. The checked-in web assets are embedded in each binary.
+
+Use the project’s release private key. For a private test build, generate a dedicated signing key outside the checkout:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -aes-256-cbc -out /secure/poweracorn-signing.pem
+openssl pkey -in /secure/poweracorn-signing.pem -pubout -out poweracorn-signing.pub.pem
+packaging/build-bundles.sh /secure/poweracorn-signing.pem ../poweracorn-bundles
+```
+
+Build from a clean Git checkout with Git available and choose an output directory outside the checkout. The bundle script stamps `0.1.0-preview.N` using the build number in `packaging/sequence`. Local source builds default to `0.1.0-dev`. When Git metadata is available, the dashboard, `poweracorn version` and **Settings → About** show the first 12 characters of the source commit, followed by `.dirty` if Go reports local changes. Builds without metadata show the base version. The source commit precedes the archive and installer commits. Use the executable SHA-256 for byte-for-byte identification. A revision label provides no proof of authenticity.
+
+The output directory must be new. It contains `poweracorn-linux-amd64.tar.gz`, `poweracorn-linux-arm64.tar.gz` with the signature included in each archive. Keep the private key with the signer. Distribute the public key and the standalone installer through a trusted channel. See [installation](INSTALL.md) for the target-device steps.
+
+The build also emits `SHA256SUMS` and its detached signature `SHA256SUMS.sig`. In the output directory, verify both archives with a public key supplied over a trusted channel.
+
+```sh
+openssl dgst -sha256 -verify /trusted/poweracorn-signing.pub.pem -signature SHA256SUMS.sig SHA256SUMS &&
+  sha256sum --check --strict SHA256SUMS
+```
+
+## Upgrade and signing policy
+
+The installer checks the payload signature before using the signed release manifest. The manifest contains a positive generation from `packaging/sequence`, the source commit and the binary SHA-256. The preview installer also pins each outer archive before unpacking. Under the installation lock, root rejects lower generations and different builds at the same generation. A successful deployment atomically replaces `/etc/poweracorn-generation`. Keep this file when restoring application settings. This check applies to signed upgrades through this installer. Root can still run a source build or an old installer that lacks this check.
+
+Use the same private signing key for successive previews and advance the generation before committing a new build source. Keep the key outside Git, build agents and published artifacts. The development public key’s DER SHA-256 is `868e9811e710b4439ba059f3edc80a8186803afe836869bce68797a65274c8e3`. Confirm the key over a trusted channel. An installer and checksum fetched from a compromised repository cannot establish trust. Production requires an owner-controlled signer, rotation procedure and authorized release.
+
+## Publish a preview without committing archives
+
+1. Start with a clean committed source tree. Run the signing command above outside CI. Verify the resulting signatures with an independently trusted key.
+2. Copy the small contents of the resulting `signatures/` directory to `packaging/preview/`. Commit these files. The Signed preview workflow checks out the exact source revision, reassembles both payloads and verifies both signatures and the combined checksum list. A mismatch fails the build. CI needs no signing secret.
+3. Obtain the ZIP from that Actions run within 90 days. Extract it in a new directory. With your own trusted copy of the installer and trusted public key, run `bash install-bundle.sh --verify-only . /trusted/preview.pem`. Remove `--verify-only` to install. Do not use a key from the download itself as the trust anchor.
+
+Build archives stay outside the source tree. The source copy of `install-bundle.sh` is a template with a Preview 7 default. Generate a matching installer for every release. It prefers the matching archive beside the script. The private helper verifies the signed checksums for both files, checks for generation 6 or higher before invoking the installer and keeps the token out of that process. Older saved helpers lack this floor. Replace the helper from a trusted checkout to get the check.
+
+For a new release, set the tag to match the signed source generation and render the installer from that checkout. For example, after building both archives, run the following before signing the final release checksum list.
+
+```sh
+dir=../poweracorn-bundles
+packaging/release-installer.sh "v0.1.0-preview.$(cat packaging/sequence)" "$dir" >"$dir/install-bundle.sh"
+bash "$dir/install-bundle.sh" --verify-only
+```
+
+The generator verifies the build checksums using the build output key. Confirm that key independently before signing anything. It embeds the hashes, key and minimum generation. No old Git revisions are rewritten.
+
+Before signing, check `go version -m` on both Linux executables against [the third-party notices](../THIRD-PARTY-NOTICES.txt). Check the dashboard’s bundled JavaScript, CSS, icons and generated helpers as well. The npm lockfile also lists packages that never reach the browser. Keep those separate from the shipped components. Update versions and upstream license texts together, then include `LICENSE` and `THIRD-PARTY-NOTICES.txt` in the release.
+
+## Test persistent remote shutdown
+
+Upgrades from Build 11 onward preserve active switches. Turn them off before upgrading if the test environment must never send a shutdown request. Use the **Signed preview** Actions artifact for the matching source commit. The release helper continues to fetch published builds. On the test server, extract the ZIP to an empty directory and keep the installer and archives together. Verify the installer against a trusted copy, then run these commands from the extracted directory.
+
+```sh
+bash install-bundle.sh --verify-only
+bash install-bundle.sh
+```
+
+The rendered installer pins the archive hashes and key. Upgrading from Build 10 or earlier leaves device shutdown off. Review [device shutdown](INSTALL.md#remote-device-shutdown) before enabling a device. The installer build number still prevents an accidental downgrade.
+
+## Private GitHub release testing
+
+Keep source and packaging tools in PowerAcorn-Dev. The draft targets a documentation commit in PowerAcorn. Only the installer, signed Linux archives, preview public key, notices and signed checksum files belong in the release. The script attached to the release uses the adjacent pinned archive first. It requires no private source checkout. The signed checksum list covers the installer and notices in addition to both unchanged archives and the public key.
+
+After uploading a candidate, compare each release download with its original. The private helper in Dev resolves the latest visible release at runtime. Each release needs completed assets named `SHA256SUMS`, `SHA256SUMS.sig`, `install-bundle.sh` and `poweracorn-linux-{amd64,arm64}.tar.gz`. Sign the checksum file covering the installer and archives with the same trusted preview signer. No per-release edits to the helper are needed. A signer change requires a separately trusted helper update. Keep application source in Dev and publish only after owner approval.

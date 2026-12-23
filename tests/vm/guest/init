@@ -1,0 +1,27 @@
+#!/bin/sh
+export PATH=/usr/bin:/usr/sbin
+# No production paths may be touched outside the disposable guest.
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+grep -q " poweracorn.fixture=1 " /proc/cmdline || exit 1
+mount -t tmpfs tmpfs /run
+mkdir -p /run/nut /run/dummy /run/recorder /var/lib/nut
+chmod 700 /var/lib/poweracorn-setup*
+chown root:nut /etc/nut/* /run/nut /var/lib/nut
+chmod 770 /run/nut /var/lib/nut
+chmod 640 /etc/nut/*
+ip link set lo up
+if [ -f /virtio.ko ]; then
+ for module in virtio virtio_ring virtio_pci_modern_dev virtio_pci_legacy_dev virtio_pci; do insmod "/$module.ko" || exit 1; done
+fi
+insmod /virtio_blk.ko || exit 1
+sleep 1
+tar -xf /dev/vda || exit 1
+echo '[cedar-river-12345678]
+ driver = dummy-ups
+ port = fixture.dev' >/run/dummy/ups.conf
+echo 'ups.status: OL
+battery.charge: 94' >/run/dummy/fixture.dev
+ln -s dummy-ups-cedar-river-12345678 /run/nut/usbhid-ups-cedar-river-12345678
+exec /lib/systemd/systemd --system

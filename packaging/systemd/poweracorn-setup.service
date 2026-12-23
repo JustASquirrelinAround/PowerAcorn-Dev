@@ -1,0 +1,41 @@
+[Unit]
+Description=PowerAcorn first UPS setup
+
+[Service]
+SystemCallFilter=~@mount @reboot @swap @raw-io @module @obsolete @debug @clock @cpu-emulation
+SystemCallArchitectures=native
+RestrictNamespaces=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+RestrictSUIDSGID=yes
+TimeoutStopSec=75s
+KillMode=mixed
+RestartSec=15s
+ExecStart=/usr/bin/poweracorn setup-helper
+Environment=SYSTEMCTL_SKIP_SYSV=1
+RuntimeDirectory=poweracorn-setup
+RuntimeDirectoryMode=0711
+StateDirectory=poweracorn-setup
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ReadWritePaths=/etc/nut -/var/lib/poweracorn-ssh-approvals
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

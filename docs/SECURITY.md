@@ -1,0 +1,35 @@
+# Security on a private LAN
+
+PowerAcorn runs inside a home or small office. Keep it off the public internet. The person setting it up may never have used a terminal. A setup they cannot finish protects nothing.
+
+## Five rules
+
+1. **Power evidence.** Only fresh NUT readings that say the UPS is on battery and meet the selected threshold can cause a shutdown. Recheck before sending. Application, host and NUT restarts, missing readings and lost connections are never triggers. Resume recorded progress on fresh on-battery evidence. Do not count unobserved time. Pause elapsed battery time through a gap of up to eight seconds from the last good poll. Reset it on a longer gap or observed utility power. A brief restoration during a gap may be invisible. Require two consecutive verified battery polls before proceeding again. Only a fresh utility reading clears a sent request.
+2. **Separate host protection.** Native NUT protects this server even when every PowerAcorn service is stopped. The remote device switch never changes NUT or cycles an outlet.
+3. **Trust on first use.** On the first SSH connection, show and store the fingerprint. Register the endpoint and pin during the device save without a separate approval step. Later connections must match it before sending a password. Block and explain a changed key. Never replace it silently. A device impersonating the real one at first contact can still be trusted, so set up devices on a known network.
+4. **Saved passwords.** Encrypt device passwords and never show them again. Keep them out of logs, backups, previews and command fields.
+5. **Administration.** Settings require an administrator login. Ask once for the administrator password when enabling shutdown for a device. Off works immediately. A new setup or import starts off. Reconfirm changes to an active address, account or command so a person using an unattended browser cannot redirect a shutdown. Routine edits keep the switch on. No terminal approval, expiry or further arming steps.
+
+## Monitor visibility
+
+Anyone allowed to view the monitor can see the running version and short source ref, including on the optional HTTP monitor. Architecture, toolchain and executable checksum remain behind administrator sign-in. Loading the monitor requires no GitHub request. The optional repository link opens in a separate tab with no referrer or access to the dashboard window.
+
+## When a device drops the connection
+
+Retry a failed connection or login at most twice while fresh readings still qualify. Block a changed fingerprint. Record the attempt durably before sending the SSH execution request. If the final power check fails before SSH starts, cancel that reservation and require fresh readings again. Keep the reservation if cancellation cannot be saved. Log “Shutdown sent, couldn't confirm” if a request may have reached the device. A disconnect does not prove shutdown. Remember the attempt for this outage, keep working through other devices and allow the next outage normally. No witness or manual clearance is required.
+
+## Checking permissions
+
+Test connection uses read-only queries. For sudo, query policy for the exact saved executable and arguments. A passwordless listing alone cannot prove passwordless execution. Treat ambiguous results as unconfirmed. When the user selects `sudo -S`, answer one matching sudo prompt on the pinned SSH channel using the encrypted login credential. Never place it in command text. Discard remote output after classification.
+
+## Deciding whether to add a control
+
+Which realistic attack on a home LAN does it stop? Is that worth an extra step for the user? If either answer is missing, leave it out. A changed key could send the NAS password to a different computer at the same IP, so blocking it is worthwhile. Asking for a signed terminal grant every time a user turns on shutdown fails this test. Treat conflicting historical audit advice accordingly.
+
+See [installation and storage notes](IMPLEMENTATION-NOTES.md) for existing implementation details.
+
+## Maintenance and support
+
+Only signed-in administrators can request an update check. The web service sends a single GET to the fixed GitHub releases endpoint over HTTPS, rejects redirects and discards any supplied read token after the request. Never include the token in a URL or diagnostics. Update results are informational. Installation still requires the signed installer on the server.
+
+Keep backup files and shutdown CSVs private. They can reveal network addresses, usernames or command text. Store passwords only through the password field. The diagnostics download includes UPS identifiers and selected readings and strips command text, target names and raw event details. Removal retains credentials and application state for reinstallation. Protect the server and its data accordingly.

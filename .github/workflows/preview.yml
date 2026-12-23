@@ -1,0 +1,42 @@
+name: Signed preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packaging/preview/**'
+permissions:
+  contents: read
+jobs:
+  reassemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_ref=$(cat packaging/preview/source)
+          [[ $source_ref =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$source_ref" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.preview.outputs.ref }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Rebuild signed payloads without a signing key
+        run: |
+          source/packaging/build-bundles.sh --reassemble packaging/preview bundles
+          packaging/release-installer.sh "v0.1.0-preview.$(cat source/packaging/sequence)" bundles >bundles/install-bundle.sh
+          ./install-bundle.sh --verify-only bundles packaging/preview/public.pem
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signed-linux-${{ steps.preview.outputs.ref }}
+          path: bundles/
+          retention-days: 90
+          compression-level: 0

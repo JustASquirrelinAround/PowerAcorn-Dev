@@ -1,0 +1,63 @@
+name: Native NUT
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/**'
+      - '.github/check-scope.sh'
+      - 'tests/**'
+      - 'Makefile'
+      - 'install*.sh'
+      - 'packaging/**'
+      # Keep these inputs aligned with the guest probe in tests/vm/native.sh.
+      - 'go.mod'
+      - 'go.sum'
+      - 'cmd/**'
+      - 'internal/**'
+      # The embedded browser bundle changes on every visual edit.
+      - '!internal/web/dist/**'
+      - 'ui/*.go'
+      - 'ui/public/favicon.png'
+permissions:
+  contents: read
+jobs:
+  two-boots:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: bookworm, arch: amd64}
+          - {suite: trixie, arch: amd64}
+          - {suite: trixie, arch: arm64}
+    steps:
+      - name: Prepare isolated emulator tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl cpio xz-utils python3 sqv debian-archive-keyring qemu-system-x86 qemu-system-arm seabios util-linux
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Check independent NUT startup and recorder response
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cp -R go.mod go.sum cmd internal tests packaging "$work/"
+          mkdir -p "$work/ui/public"
+          cp ui/*.go "$work/ui/"
+          cp ui/public/favicon.png "$work/ui/public/"
+          chown -R nobody:nogroup "$work"
+          runuser -u nobody -- env HOME="$work" PATH="$PATH" "$work/tests/vm/native.sh" ${{ matrix.arch }} ${{ matrix.suite }} | tee boots.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: boot-results-${{ matrix.suite }}-${{ matrix.arch }}
+          path: boots.log
+          retention-days: 30

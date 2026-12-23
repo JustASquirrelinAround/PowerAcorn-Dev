@@ -1,0 +1,2 @@
+The upstream OpenAI Build Web Apps plugin declares the MIT license.
+https://github.com/openai/plugins/blob/981b02c0c44058b595f3b4180002c3ae3c806d40/plugins/build-web-apps/.codex-plugin/plugin.json
