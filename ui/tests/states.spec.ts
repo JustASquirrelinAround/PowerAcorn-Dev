@@ -305,7 +305,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await expect(runtime).toHaveAttribute('aria-valuemax', '1620')
   await expect(runtime).toHaveAttribute('aria-valuetext', '18 min')
   await expect(key.getByRole('heading')).toHaveText('Automatic shutdown · 5 devices')
-  await expect(runtime).toHaveAccessibleDescription('27 min before outage Automatic shutdown on battery. Gateway 4 min · NAS 5 min')
+  await expect(runtime).toHaveAccessibleDescription('27 min before outage Automatic shutdown on battery. NAS 5 min Gateway 4 min')
   await expect(page.getByRole('progressbar', { name: 'Battery charge' })).toHaveAccessibleDescription('Automatic shutdown on battery. Storage 35%')
   const captions = selected.locator('.gauge-label')
   const scale = selected.locator('.gauge-scale')
@@ -316,12 +316,11 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   for (const width of [1280, 768, 360]) {
     await setupViewport(page, width)
     await expect(ticks('Estimated runtime')).toHaveCount(1)
-    await expect(captions).toHaveText(['Storage 35%', 'Gateway 4 min · NAS 5 min'])
+    await expect(captions.locator('.gauge-caption > span')).toHaveText(['Storage 35%', 'NAS 5 min', 'Gateway 4 min'])
     await expect(captions.last().locator('.visually-hidden')).toHaveCount(0)
     await expect(scale).toContainText('27 min')
-    // System fonts vary across Linux hosts. The group can wrap between
-    // devices, but each short device name and its limit should stay together.
-    const caption = captions.last()
+    // Each device in a shared band has its own line and unit.
+    const caption = captions.last().locator('.gauge-caption')
     const entries = caption.locator('bdi')
     await expect(entries).toHaveCount(2)
     expect(await caption.evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true)
@@ -329,7 +328,6 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
       const onOneLine = await entry.evaluate(name => {
         const range = document.createRange()
         range.selectNodeContents(name.parentElement!)
-        range.setStartBefore(name) // Exclude the separator before the name.
         return range.getBoundingClientRect().height <= Math.ceil(parseFloat(getComputedStyle(name).lineHeight))
       })
       expect(onOneLine).toBe(true)
@@ -339,14 +337,14 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
     const bar = (await runtime.boundingBox())!
     expect(Math.abs(line.x + line.width / 2 - right(bar))).toBeLessThan(1)
     expect(Math.abs(line.y + line.height - bar.y)).toBeLessThan(1)
-    expect((await captions.last().boundingBox())!.y).toBeGreaterThan(bar.y + bar.height)
+    expect((await caption.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height)
     await page.screenshot({ path: info.outputPath('markers-' + width + '.png'), fullPage: true })
   }
   expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
   states.Storage.threshold.limit = 80
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(captions.first()).toHaveText('Storage 80%')
-  const storage = captions.first().getByText('Storage 80%', { exact: true })
+  const storage = captions.first().locator('.gauge-caption')
   const chargeTick = ticks('Battery charge')
   const chargeBar = selected.getByRole('progressbar', { name: 'Battery charge' })
   for (const width of [1280, 768, 360]) {
@@ -399,17 +397,76 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await sample(60, 10)
   await expect(scale).toContainText('27 min')
   await expect(ticks('Estimated runtime')).toHaveCount(1)
-  await expect(captions).toHaveText(['Storage 35%', 'Gateway 5 min · NAS 5 min'])
+  await expect(captions.locator('.gauge-caption > span')).toHaveText(['Storage 35%', 'Gateway 5 min', 'NAS 5 min'])
   states.Gateway.threshold.limit = 10
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(ticks('Estimated runtime')).toHaveCount(2)
-  await expect(captions).toHaveText(['Storage 35%', 'NAS 5 min', 'Gateway 10 min'])
+  await expect(captions).toHaveText(['Storage 35%', 'Gateway 10 min', 'NAS 5 min'])
   available = false
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(selected.getByText('Shutdown settings unavailable.')).toBeVisible()
   await expect(selected.locator('.gauge i')).toHaveCount(0)
   await expect(key).toHaveCount(0)
   await expect(runtime).toBeVisible()
+})
+
+test('shutdown markers connect the 51-minute example to the right devices', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const at = (limit: number) => ({ enabled: true, ups: 'rack', threshold: { trigger: 'runtime', limit } })
+  const plans: Record<string, ReturnType<typeof at>> = { 'Dream Machine': at(5), 'UniFi NAS': at(8) }
+  await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: plans }))
+  await signIn(page)
+  await snapshot(page, {
+    source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+    devices: [{ id: 'rack', state: 'online', flags: 'OL', runtimeSeconds: 3060, runtimeReferenceSeconds: 3060, charge: 100, loadPercent: 18 }],
+  })
+  const readings = page.getByRole('region', { name: 'Selected UPS readings' })
+  const runtime = readings.getByRole('progressbar', { name: 'Estimated runtime' })
+  const labels = readings.locator('.gauge-label')
+  const marks = readings.locator('.gauge i')
+  for (const width of [1440, 1280, 768, 360]) {
+    await setupViewport(page, width)
+    await expect(runtime).toHaveAttribute('aria-valuemax', '3060')
+    await expect(labels).toHaveText(['UniFi NAS 8 min', 'Dream Machine 5 min'])
+    await expect(marks).toHaveCount(2)
+    await expect(runtime).toHaveAccessibleDescription('Automatic shutdown on battery. UniFi NAS 8 min Dream Machine 5 min')
+    const bar = (await runtime.boundingBox())!
+    for (const [row, minutes] of [8, 5].entries()) {
+      const mark = (await marks.nth(row).boundingBox())!
+      const elbow = (await labels.nth(row).locator('.gauge-elbow').boundingBox())!
+      const name = (await labels.nth(row).locator('bdi').boundingBox())!
+      const center = mark.x + mark.width / 2
+      expect(Math.abs(center - (bar.x + bar.width * minutes / 51))).toBeLessThan(1)
+      expect(Math.abs(elbow.x + 1 - center)).toBeLessThan(1)
+      expect(name.x - (elbow.x + elbow.width)).toBeGreaterThan(0)
+      expect(name.x - (elbow.x + elbow.width)).toBeLessThan(8)
+      expect(Math.abs(elbow.y + elbow.height - (name.y + name.height / 2))).toBeLessThan(3)
+    }
+    const stem = (await readings.locator('.gauge-stem').boundingBox())!
+    const lower = (await labels.last().locator('.gauge-elbow').boundingBox())!
+    expect(Math.abs(stem.y + stem.height - lower.y)).toBeLessThan(1)
+    expect(Math.abs(stem.x - lower.x)).toBeLessThan(1)
+    await readings.screenshot({ path: info.outputPath('shutdown-lines-' + width + '.png') })
+  }
+  plans['UniFi NAS'] = at(45)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(labels.first()).toHaveText('UniFi NAS 45 min')
+  await expect(readings.locator('.gauge-leaders path')).toHaveCount(2)
+  await readings.screenshot({ path: info.outputPath('spread.png') })
+  plans['Long device name spanning more than one line'] = at(27)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(labels).toHaveCount(3)
+  for (const width of [768, 360]) {
+    await setupViewport(page, width)
+    const middle = (await labels.nth(1).boundingBox())!
+    const last = (await labels.last().boundingBox())!
+    expect(middle.height).toBeGreaterThan(last.height)
+    expect(last.y).toBeGreaterThanOrEqual(middle.y + middle.height - 1)
+    const stem = (await readings.locator('.gauge-stem').last().boundingBox())!
+    expect(Math.abs(stem.y + stem.height - last.y)).toBeLessThan(1)
+    await readings.screenshot({ path: info.outputPath('dense-' + width + '.png') })
+  }
+  expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })
 
 test('a disconnected driver leaves the other UPS readings current', async ({ page, signIn }, info) => {

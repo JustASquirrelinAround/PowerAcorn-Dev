@@ -586,7 +586,9 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .metrics .gauge-notes {
   grid-column: 1 / -1;
   max-width: 19rem;
-  margin-top: .55rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
   font-size: .82rem;
   font-weight: 500;
   line-height: 1.5;
@@ -618,9 +620,36 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 }
 .gauge-scale > span:first-child { grid-column: 2 }
 .scale-line { position: absolute; bottom: 0; width: 2px; height: .48rem; background: currentColor; transform: translateX(-50%) }
-/* Split spare space in the same proportion as the mark on the bar. */
-.gauge-label { display: grid; color: var(--trigger); font-weight: 600 }
-.gauge-label > span { grid-column: 2 }
+/* Lines and labels share grid rows so the connectors grow with the text. */
+.gauge-notes { --leader: color-mix(in srgb, var(--trigger) 76%, transparent) }
+.gauge-leaders {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 1.5rem;
+  fill: none;
+  stroke: var(--leader);
+  stroke-width: 2;
+}
+.gauge-notes:has(.gauge-leaders) { padding-top: 1.5rem }
+.gauge-stem, .gauge-elbow { border-left: 2px solid var(--leader); transform: translateX(-1px) }
+.gauge-stem, .gauge-label { grid-column: 1 }
+.gauge-label { display: grid; position: relative; padding-top: .4rem; color: var(--ink); font-weight: 550 }
+.gauge-elbow {
+  position: absolute;
+  top: 0;
+  height: calc(.4rem + .75em);
+  border-bottom: 2px solid var(--leader);
+  border-bottom-left-radius: .32rem;
+}
+.gauge-caption { display: grid; grid-template-columns: minmax(0, 1fr); margin-left: .95rem }
+.gauge-label strong { color: var(--trigger); font-weight: 650 }
+.single-mark .gauge-label { padding-top: .65rem }
+.single-mark .gauge-caption { grid-column: 2; margin-left: 0 }
+.single-mark .gauge-elbow { height: .55rem; border-radius: 0 }
+@container (max-width: 24rem) {
+  .metrics .gauge-notes { margin-top: -.3rem }
+}
 .shutdown-key {
   padding: .9rem var(--inset);
   border-top: 1px solid var(--line);

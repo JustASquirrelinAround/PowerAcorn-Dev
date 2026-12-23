@@ -8,6 +8,8 @@ The [sidebar notice](update-badge.png) opens the release details on [desktop](up
 
 ## Shutdown markers on the UPS monitor
 
+With 51 minutes left, follow the right mark to the NAS at 8 minutes and the left mark to the Dream Machine at 5 minutes. Compare [desktop](shutdown-lines-1440.png), [tablet](shutdown-lines-768.png) and [phone](shutdown-lines-360.png). The [long name example](dense-360.png) shows how the lines extend when a name wraps.
+
 Compare the same on-battery reading on [desktop](markers-1280.png), [tablet](markers-768.png) and [phone](markers-360.png). The gateway and NAS share a mark at 4 and 5 minutes. The [online monitor](runtime-online.png) shows the current estimate once. On battery, the UPS has 18 minutes left and the label above the bar shows the 27-minute estimate from before the outage. In the [lighter load example](runtime-expanded.png), the estimate rises to 36 minutes and the mark stays at 27 minutes. Storage uses 35% charge. Compare the [80% charge example](charge-80-360.png) to see the label follow its mark. The workstation uses elapsed time and the switch uses the UPS low battery signal. These are example settings, not recorded shutdowns.
 
 ## Combined Build 24
