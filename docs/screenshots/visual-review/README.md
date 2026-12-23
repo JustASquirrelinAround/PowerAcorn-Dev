@@ -4,7 +4,7 @@ These Chromium screenshots use the embedded PowerAcorn interface with test UPS r
 
 ## Shutdown markers on the UPS monitor
 
-Compare the same on-battery reading on [desktop](markers-1280.png), [tablet](markers-768.png) and [phone](markers-360.png). The gateway and NAS share a mark at 4 and 5 minutes. The UPS has 18 minutes left after starting at 27 minutes. In the [lighter load example](runtime-expanded.png), the estimate rises to 36 minutes and the mark stays at 27 minutes. Storage uses 35% charge. Compare the [80% charge example](charge-80-360.png) to see the label follow its mark. The workstation uses elapsed time and the switch uses the UPS low battery signal. These are example settings, not recorded shutdowns.
+Compare the same on-battery reading on [desktop](markers-1280.png), [tablet](markers-768.png) and [phone](markers-360.png). The gateway and NAS share a mark at 4 and 5 minutes. The [online monitor](runtime-online.png) shows the current estimate once. On battery, the UPS has 18 minutes left and the label above the bar shows the 27-minute estimate from before the outage. In the [lighter load example](runtime-expanded.png), the estimate rises to 36 minutes and the mark stays at 27 minutes. Storage uses 35% charge. Compare the [80% charge example](charge-80-360.png) to see the label follow its mark. The workstation uses elapsed time and the switch uses the UPS low battery signal. These are example settings, not recorded shutdowns.
 
 ## Combined Build 24
 

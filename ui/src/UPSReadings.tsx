@@ -196,11 +196,10 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
             <Popover.Portal>
               <Popover.Content className="metric-tip" aria-label="Estimated runtime" sideOffset={6} collisionPadding={12}>
                 The UPS estimates how long it can power the current load.
-                {seconds != null && (device.runtimeReferenceSeconds == null
-                  ? <> No recent online estimate is available. The number above the bar shows the end of the scale.</>
-                  : onBattery
-                    ? <> The mark above the bar shows the estimated runtime just before the power went out. If the load drops, the estimate can rise past that mark.</>
-                    : <> The mark above the bar tracks recent estimates on utility power. It stays at that value during an outage.</>)}
+                {seconds != null && onBattery && (device.runtimeReferenceSeconds == null
+                  ? <> PowerAcorn has no estimate from before the outage, so the label shows where the scale ends.</>
+                  : <> The mark above the bar shows the estimated runtime just before the power went out. If the load drops, the estimate can rise past that mark.</>)}
+                {seconds != null && online && <> During an outage, a mark above the bar shows the last estimate on utility power.</>}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root></dt>
@@ -262,17 +261,17 @@ function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBa
   const shown = Math.min(max, Math.max(0, value))
   const groups = groupTicks(ticks, width, max)
   const position = (reference ?? max) / max * 100
-  const description = reference == null ? 'Scale ends at ' : onBattery ? 'Before the outage ' : 'Online estimate '
-  const describedBy = [valueText && notes + '-scale', groups.length > 0 && notes].filter(Boolean).join(' ')
+  const showReference = valueText != null && onBattery
+  const describedBy = [showReference && notes + '-scale', groups.length > 0 && notes].filter(Boolean).join(' ')
   return <>
-    <dd className="gauge" ref={bar}>
+    <dd className={valueText == null ? 'gauge' : 'gauge runtime-gauge'} ref={bar}>
       <Progress.Root aria-label={label} aria-describedby={describedBy || undefined} value={shown} max={max}
         getValueLabel={() => valueText ?? value + '%'}>
         <Progress.Indicator style={{ width: shown / max * 100 + '%' }} />
       </Progress.Root>
-      {valueText && <span className="gauge-scale" id={notes + '-scale'}
+      {showReference && <span className="gauge-scale" id={notes + '-scale'}
         style={{ gridTemplateColumns: `${position}fr auto ${100 - position}fr` }}>
-        <span><span className="visually-hidden">{description}</span>{runtime(reference ?? max)}</span>
+        <span>{reference == null ? 'Scale ends at ' + runtime(max) : runtime(reference) + ' before outage'}</span>
         <span className="scale-line" aria-hidden="true" style={{ left: position + '%' }} />
       </span>}
       {groups.map(({ start, end, center }) => <i key={start} aria-hidden="true" style={{

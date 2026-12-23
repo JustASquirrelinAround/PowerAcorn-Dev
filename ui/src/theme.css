@@ -593,25 +593,31 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   letter-spacing: 0;
   color: var(--muted);
 }
-/* Leave the same space above all three bars when they share a row. */
-.metrics:has(.gauge-scale) .gauge { margin-top: 1.8rem }
-@container (max-width: 24rem) {
-  .metrics:has(.gauge-scale) .gauge:not(:has(.gauge-scale)) { margin-top: 0 }
+/* Reserve the outage label's space on utility power too. Only the runtime
+   bar needs that space when the metrics stack. */
+.metrics .runtime-gauge { margin-top: 1.8rem }
+@container (width > 24rem) {
+  .metrics:has(.runtime-gauge) .gauge { margin-top: 1.8rem }
+}
+@container (24rem < width < 38rem) {
+  .metrics:has(.runtime-gauge) .gauge { margin-top: 2.75rem }
 }
 .gauge-scale {
   position: absolute;
   inset-inline: 0;
   bottom: 100%;
   display: grid;
-  padding-bottom: .48rem;
-  color: var(--muted);
+  padding-bottom: .6rem;
+  color: var(--ink);
   font-size: .82rem;
-  font-weight: 500;
+  font-weight: 550;
   letter-spacing: 0;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-align: end;
+  text-wrap: balance;
 }
 .gauge-scale > span:first-child { grid-column: 2 }
-.scale-line { position: absolute; bottom: 0; width: 1px; height: .42rem; background: currentColor; transform: translateX(-50%) }
+.scale-line { position: absolute; bottom: 0; width: 2px; height: .48rem; background: currentColor; transform: translateX(-50%) }
 /* Split spare space in the same proportion as the mark on the bar. */
 .gauge-label { display: grid; color: var(--trigger); font-weight: 600 }
 .gauge-label > span { grid-column: 2 }

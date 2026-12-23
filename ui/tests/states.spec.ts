@@ -189,7 +189,7 @@ test('guest monitor uses the read-only stream and offers sign-in', async ({ page
   await expect(readings.getByRole('progressbar', { name: 'Battery charge' })).toHaveAttribute('aria-valuenow', '87')
   await expect(readings.getByRole('progressbar', { name: 'Output load' })).toHaveCount(0)
   await expect(readings.getByRole('progressbar', { name: 'Estimated runtime' })).toHaveAttribute('aria-valuetext', '20 min')
-  await expect(readings.getByRole('progressbar', { name: 'Estimated runtime' })).toHaveAccessibleDescription('Scale ends at 30 min')
+  await expect(readings.getByRole('progressbar', { name: 'Estimated runtime' })).toHaveAccessibleDescription('')
   await expect(readings.locator('.gauge-label')).toHaveCount(0)
   expect(privateRequests).toEqual([])
   const help = readings.getByRole('button', { name: 'About estimated runtime' })
@@ -225,24 +225,41 @@ test('guest monitor uses the read-only stream and offers sign-in', async ({ page
   await expect(page.locator('.last-power')).toHaveCount(0)
 })
 
-test('runtime reference survives reloading during an outage and resets on utility power', async ({ page, signIn }) => {
+test('runtime reference survives reloading during an outage and resets on utility power', async ({ page, signIn }, info) => {
   await dashboardMode(page, 'guest')
   await signIn(page)
   const feed = async (flags: 'OL' | 'OB', runtimeSeconds: number, runtimeReferenceSeconds?: number) => {
     await expect(page.locator('body')).toHaveAttribute('data-fixture-stream', '/api/v1/monitor/events')
     await snapshot(page, {
       source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
-      devices: [{ id: 'UPS 1', state: flags === 'OL' ? 'online' : 'on battery', flags, runtimeSeconds, runtimeReferenceSeconds }],
+      devices: [{ id: 'UPS 1', state: flags === 'OL' ? 'online' : 'on battery', flags, runtimeSeconds, runtimeReferenceSeconds, charge: 85, loadPercent: 34 }],
     })
   }
   const bar = page.getByRole('progressbar', { name: 'Estimated runtime' })
-  await feed('OL', 1680, 1620)
-  await expect(bar).toHaveAccessibleDescription('Online estimate 27 min')
-  await feed('OB', 1080, 1620)
+  const marker = page.locator('.gauge-scale')
+  const barOffsets = () => page.locator('.metrics').evaluate(metrics =>
+    Array.from(metrics.querySelectorAll('.gauge'), gauge => gauge.getBoundingClientRect().top - metrics.getBoundingClientRect().top))
+  for (const width of [1280, 768, 440, 360]) {
+    await setupViewport(page, width)
+    await feed('OL', 1620, 1620)
+    await expect(bar).toHaveAttribute('aria-valuetext', '27 min')
+    await expect(bar).toHaveAccessibleDescription('')
+    await expect(marker).toHaveCount(0)
+    const online = await barOffsets()
+    if (width === 1280) await page.locator('.detail').screenshot({ path: info.outputPath('runtime-online.png') })
+    await feed('OB', 1080, 1620)
+    await expect(bar).toHaveAttribute('aria-valuetext', '18 min')
+    await expect(marker).toHaveText('27 min before outage')
+    await expect(marker).toBeVisible()
+    expect(await barOffsets()).toEqual(online)
+    const reading = (await page.getByText('18 min', { exact: true }).boundingBox())!
+    expect((await marker.boundingBox())!.y).toBeGreaterThanOrEqual(reading.y + reading.height)
+    if (width === 440) await page.locator('.detail').screenshot({ path: info.outputPath('runtime-narrow.png') })
+  }
   await expect(bar).toHaveAttribute('aria-valuemax', '1620')
   await page.reload()
   await feed('OB', 1020, 1620)
-  await expect(bar).toHaveAccessibleDescription('Before the outage 27 min')
+  await expect(bar).toHaveAccessibleDescription('27 min before outage')
   await expect(bar).toHaveAttribute('aria-valuetext', '17 min')
   await page.getByRole('button', { name: 'About estimated runtime' }).click()
   await expect(page.getByRole('dialog', { name: 'Estimated runtime' })).toContainText('just before the power went out')
@@ -250,7 +267,8 @@ test('runtime reference survives reloading during an outage and resets on utilit
   await feed('OB', 2220, 1620)
   await expect(bar).toHaveAttribute('aria-valuemax', '2220')
   await feed('OL', 420, 420)
-  await expect(bar).toHaveAccessibleDescription('Online estimate 7 min')
+  await expect(marker).toHaveCount(0)
+  await expect(bar).toHaveAccessibleDescription('')
   await expect(bar).toHaveAttribute('aria-valuemax', '420')
   await feed('OB', 720)
   await expect(bar).toHaveAccessibleDescription('Scale ends at 15 min')
@@ -286,7 +304,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await expect(runtime).toHaveAttribute('aria-valuemax', '1620')
   await expect(runtime).toHaveAttribute('aria-valuetext', '18 min')
   await expect(key.getByRole('heading')).toHaveText('Automatic shutdown · 5 devices')
-  await expect(runtime).toHaveAccessibleDescription('Before the outage 27 min Automatic shutdown on battery. Gateway 4 min · NAS 5 min')
+  await expect(runtime).toHaveAccessibleDescription('27 min before outage Automatic shutdown on battery. Gateway 4 min · NAS 5 min')
   await expect(page.getByRole('progressbar', { name: 'Battery charge' })).toHaveAccessibleDescription('Automatic shutdown on battery. Storage 35%')
   const captions = selected.locator('.gauge-label')
   const scale = selected.locator('.gauge-scale')
@@ -302,6 +320,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
     await expect(scale).toContainText('27 min')
     expect(await captions.last().evaluate(label => label.clientHeight / parseFloat(getComputedStyle(label).lineHeight))).toBeLessThan(1.1)
     const line = (await scale.locator('.scale-line').boundingBox())!
+    expect(line.width).toBeGreaterThanOrEqual(2)
     const bar = (await runtime.boundingBox())!
     expect(Math.abs(line.x + line.width / 2 - right(bar))).toBeLessThan(1)
     expect(Math.abs(line.y + line.height - bar.y)).toBeLessThan(1)
@@ -355,7 +374,8 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   ])
   await page.getByRole('button', { name: /Office UPS/ }).click()
   await expect(captions).toHaveText(['Desktop 90 min'])
-  await expect(scale).toContainText('120 min')
+  await expect(scale).toHaveCount(0)
+  await expect(runtime).toHaveAccessibleDescription('Automatic shutdown on battery. Desktop 90 min')
   await expect(runtime).toHaveAttribute('aria-valuemax', '7200')
   await expect(ticks('Estimated runtime')).toHaveAttribute('style', /left: 75%/)
   states.Gateway.threshold.limit = 5
