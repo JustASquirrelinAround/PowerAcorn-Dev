@@ -55,7 +55,7 @@ jobs:
           cp ui/public/favicon.png "$work/ui/public/"
           chown -R nobody:nogroup "$work"
           runuser -u nobody -- env HOME="$work" PATH="$PATH" "$work/tests/vm/native.sh" ${{ matrix.arch }} ${{ matrix.suite }} | tee boots.log
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: boot-results-${{ matrix.suite }}-${{ matrix.arch }}
