@@ -12,7 +12,7 @@ chmod 600 "$file"
 
 cat >"$scratch/bin/uname" <<'EOF'
 #!/bin/bash
-[[ $1 == -m ]] && echo "$TEST_ARCH"
+[[ $1 == -m ]] && echo "${TEST_MACHINE:-$TEST_ARCH}"
 EOF
 cat >"$scratch/bin/curl" <<'EOF'
 #!/bin/bash
@@ -195,8 +195,8 @@ expect_failure 'Untrusted PowerAcorn release signature'
     sign_fixture 25
     expect_failure 'release is too old'
     sign_fixture 26
-    expect_success amd64 'v0.1.0-preview.26 (prerelease)'
-    expect_success arm64 'v0.1.0-preview.26 (prerelease)'
+    TEST_MACHINE=x86_64 expect_success amd64 'v0.1.0-preview.26 (prerelease)'
+    TEST_MACHINE=aarch64 expect_success arm64 'v0.1.0-preview.26 (prerelease)'
     PATH="$scratch/bin" TEST_ARCH=amd64 bash <"$helper" >"$scratch/result"
     grep -q 'Default install or update' "$scratch/result"
     cp "$HOME/public" "$HOME/list"

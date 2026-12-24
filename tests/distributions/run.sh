@@ -20,4 +20,5 @@ sudo cp -r "$scratch/packages" "$scratch/probe" install-bundle.sh "$root/fixture
 sudo cp tests/distributions/check.service "$root/etc/systemd/system/"
 sudo timeout 150 systemd-nspawn --quiet --settings=no --register=no --private-network \
     --capability=CAP_NET_ADMIN --pipe --boot -D "$root" -- systemd.unit=check.service || :
+sudo cat "$root/fixture/results"
 sudo test -f "$root/fixture/passed"

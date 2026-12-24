@@ -74,3 +74,61 @@ firewall=inactive
 firewall=active
 advice=$(firewall_advice)
 [[ $advice == *'UFW is active'* && $advice == *'Firewalld is active'* ]]
+
+# Exercise each manager without using host packages, network or systemd.
+# shellcheck disable=SC2329
+rpm() {
+    [[ $1 == -q && $2 == --qf && $4 == nut* && $installed != missing ]] || return 1
+    echo "$installed"
+}
+# shellcheck disable=SC2329
+pacman() {
+    case $1 in
+        -Q) [[ $installed != missing ]] || return 1; echo "$2 $installed" ;;
+        -Si) echo "Version : $available" ;;
+        -S) echo "$*" ;;
+        *) return 1 ;;
+    esac
+}
+# shellcheck disable=SC2329
+dnf() { echo "$*"; }
+# shellcheck disable=SC2329
+zypper() { echo "$*"; }
+if select_distribution unknown 2>/dev/null; then exit 1; fi
+for id in fedora rocky almalinux rhel arch archarm opensuse-leap opensuse-tumbleweed; do
+    select_distribution "$id"
+    installed=2.8.2.1
+    plan_packages
+    [[ ${#missing[@]} == 0 ]]
+    for installed in 2.7.4 2.8.invalid; do
+        if plan_packages 2>/dev/null; then exit 1; fi
+    done
+    installed=missing
+    available=2.8.4-2
+    plan_packages
+    case "$id" in
+        arch*)
+            [[ $nut_dir == /etc/nut && $ip_package == iproute2 && $nut_group == nut ]]
+            [[ $(install_packages "${missing[@]}") == '-S --needed --noconfirm nut' ]]
+            available=2.7.4-1
+            if plan_packages 2>/dev/null; then exit 1; fi ;;
+        opensuse*)
+            [[ $nut_dir == /etc/ups && $ip_package == iproute2 && $nut_group == upsd ]]
+            [[ $(install_packages "${missing[@]}") == '--non-interactive install --no-recommends nut >= 2.8.0' ]] ;;
+        *)
+            [[ $nut_dir == /etc/ups && $ip_package == iproute && $nut_group == nut ]]
+            [[ $(install_packages "${missing[@]}") == '-y install nut >= 2.8.0 nut-client >= 2.8.0' ]]
+            if [[ $id != fedora ]]; then [[ $repo_help == *EPEL* ]]; fi ;;
+    esac
+    POWERACORN_UPDATE=1
+    plan_packages
+    [[ ${missing[*]} == "${nut_packages[*]}" ]]
+    if install_packages "${missing[@]}"; then exit 1; fi
+    unset POWERACORN_UPDATE
+done
+for id in dietpi raspbian ubuntu debian; do
+    select_distribution "$id"
+    refreshed=no
+    POWERACORN_UPDATE=1 plan_packages
+    [[ $manager == apt && $nut_dir == /etc/nut && $refreshed == no ]]
+done

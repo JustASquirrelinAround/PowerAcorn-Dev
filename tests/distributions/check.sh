@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 [[ $(systemd-detect-virt --container) == systemd-nspawn && -d /fixture ]]
+exec > /fixture/results 2>&1
 trap 'journalctl -b --no-pager -n 45' ERR
 cd /fixture
 # shellcheck source=/dev/null
@@ -24,4 +25,8 @@ POWERACORN_UPDATE=1 "${installer[@]}" "${bundle[@]}" | grep 'already up to date'
 sha256sum -c stock
 sha256sum -c credentials
 if poweracorn check-update-power; then exit 1; fi
+poweracorn uninstall --confirm
+[[ ! -e /usr/bin/poweracorn ]]
+sha256sum -c stock
+sha256sum -c credentials
 touch passed

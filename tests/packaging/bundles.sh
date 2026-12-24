@@ -130,7 +130,7 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/untr
 openssl pkey -in "$scratch/untrusted-private.pem" -pubout -out "$scratch/untrusted.pem"
 expect_failure 'The bundle signature does not match the trusted key' ./install-bundle.sh --verify-only "$scratch/release" "$scratch/untrusted.pem"
 
-TEST_ARCH=armhf expect_failure 'This host reports armhf' ./install-bundle.sh --verify-only "$scratch/release" "$scratch/trusted.pem"
+TEST_ARCH=armhf expect_failure 'PowerAcorn requires 64-bit x86 or ARM Linux' ./install-bundle.sh --verify-only "$scratch/release" "$scratch/trusted.pem"
 [[ ! -e "$TEST_SUDO_MARKER" ]]
 
 # Simulate the host and effective UID, and replace only the service installation entry point.

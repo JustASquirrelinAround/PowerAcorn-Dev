@@ -11,7 +11,7 @@ case "$manager" in
         if [[ $ID != fedora ]]; then dnf -qy install epel-release; fi
         dnf -qy install systemd dbus-daemon openssl util-linux ;;
     pacman) pacman -Syu --needed --noconfirm systemd dbus >/dev/null ;;
-    zypper) zypper --non-interactive install --no-recommends systemd dbus gawk util-linux >/dev/null ;;
+    zypper) zypper --non-interactive install --no-recommends systemd dbus-1 gawk util-linux >/dev/null ;;
     *) exit 1 ;;
 esac
 [[ ! -e $nut_dir ]]

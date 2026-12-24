@@ -127,7 +127,7 @@ plan_packages() {
 # Never translate imported configs, or a file that differs from the package.
 prepare_stock_nut() (
     set -euo pipefail
-    local root=${1:-} dir="$nut_dir" file stage backup digest
+    local root=${1:-} dir="$nut_dir" file stage backup digest hasher
     local files=(ups.conf nut.conf upsd.conf upsd.users upsmon.conf)
     local -a verified=()
     dir="$root$dir"
@@ -140,8 +140,10 @@ prepare_stock_nut() (
         if [[ -z $digest && $manager == dnf ]]; then
             digest=$(rpm -q --dump nut-client | awk -v f="$nut_dir/$file" '$1 == f {print $4}')
         fi
-        verified+=("$digest  $dir/$file")
-        if [[ ! $digest =~ ^[0-9a-f]{64}$ || $digest != "$(sha256sum "$dir/$file" | cut -d' ' -f1)" ]]; then
+        hasher=sha256sum
+        if [[ $digest =~ ^[0-9a-f]{128}$ ]]; then hasher=sha512sum; fi
+        verified+=("$(sha256sum "$dir/$file")")
+        if [[ -z $digest || $digest != "$("$hasher" "$dir/$file" | cut -d' ' -f1)" ]]; then
             echo 'NUT files differ from the package. Leaving the current settings in place.' >&2
             exit 0
         fi
@@ -158,9 +160,13 @@ prepare_stock_nut() (
     if [[ $manager == zypper ]]; then
         # openSUSE ships an undefined driver and placeholder login. Disable
         # only the reviewed examples, retaining comments and monitor policy.
-        sed -i -E '/^\[myups\]$/,$s/^([^#])/# \1/' "$stage/ups.conf"
-        sed -i -E '/^\[upsmaster\]$/,$s/^([^#])/# \1/' "$stage/upsd.conf"
+        sed -i -E '/^(\[myups\]|[[:space:]]+(driver = undefined|port = \/dev\/undefined|desc = "Local UPS"))$/s/^/# /' "$stage/ups.conf"
+        sed -i -E '/^(\[ups(master|slave)\]|[[:space:]]+(password = @UPSD_INITIAL_(MASTER|SLAVE)_PASSWORD@|upsmon (master|slave)))$/s/^/# /' "$stage/upsd.conf"
         sed -i '/^MONITOR myups@localhost /s/^/# /' "$stage/upsmon.conf"
+        if grep -Eq '^[[:space:]]*[^#[:space:]]' "$stage"/upsd.{conf,users}; then
+            echo 'Unrecognized NUT package settings. Leaving the current settings in place.' >&2
+            exit 0
+        fi
         chown root:upsd "$stage"/{upsd.conf,upsd.users,upsmon.conf}
         chmod 0640 "$stage"/{upsd.conf,upsd.users,upsmon.conf}
     else
