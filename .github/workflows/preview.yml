@@ -35,7 +35,7 @@ jobs:
           source/packaging/build-bundles.sh --reassemble packaging/preview bundles
           packaging/release-installer.sh "v0.1.0-preview.$(cat source/packaging/sequence)" bundles >bundles/install-bundle.sh
           ./install-bundle.sh --verify-only bundles packaging/preview/public.pem
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-linux-${{ steps.preview.outputs.ref }}
           path: bundles/
