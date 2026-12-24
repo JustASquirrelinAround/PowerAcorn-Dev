@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [fedora:43, archlinux:latest, opensuse/tumbleweed:latest, opensuse/leap:16.0, rockylinux:9, almalinux:10]
+        image: [opensuse/tumbleweed:latest, opensuse/leap:16.0, almalinux:10]
     steps:
       - run: |
           docker run --rm -i "${{ matrix.image }}" bash -s <<'CHECK'
@@ -26,7 +26,13 @@ jobs:
           echo LAYOUT
           ls -la /etc/{nut,ups} || :
           find /usr -name 'nut*.service' -o -name 'nut*.target' -o -name upsd -o -name usbhid-ups -o -name upsmon.conf -o -name nut.conf
-          grep -EH '^[^#[:space:]]' /etc/{nut,ups}/{nut.conf,upsmon.conf,upsd.conf,ups.conf}* || :
-          getent group nut ups || :
-          grep -Eh '^(User|Group|EnvironmentFile|ExecStart)=' /usr/lib/systemd/system/nut*.service || :
+          getent passwd nut upsd || :
+          getent group nut upsd || :
+          rpm -q nut nut-client || :
+          rpm -q --scripts nut || :
+          rpm -q --scripts nut-client || :
+          rpm -V nut nut-client || :
+          ls /usr/lib/tmpfiles.d/*nut* /usr/lib/tmpfiles.d/*ups* || :
+          grep -EH '^[^#]' /etc/ups/{nut.conf,upsmon.conf,upsd.conf,ups.conf,upsd.users} | sed -E 's/(password[[:space:]]*=).*/\1 [redacted]/I'
+          upsd -V | head -3
           CHECK
