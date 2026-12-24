@@ -15,6 +15,30 @@ docker start -a "$container"
 docker export "$container" | sudo tar -xpf - -C "$root"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/key" 2>/dev/null
 packaging/build-bundles.sh "$scratch/key" "$scratch/packages"
+# Use a disposable prior build with only the mirror address and signing key
+# changed. All real downloads and package operations finish before guest boot.
+tag=v0.1.0-preview.$(cat packaging/sequence)
+packaging/release-installer.sh "$tag" "$scratch/packages" >"$scratch/packages/install-bundle.sh"
+(
+    cd "$scratch/packages"
+    sha256sum install-bundle.sh >>SHA256SUMS
+    openssl dgst -sha256 -sign "$scratch/key" -out SHA256SUMS.sig SHA256SUMS
+)
+echo "$tag" >"$scratch/tag"
+git worktree add --detach "$scratch/prior" HEAD
+(
+    cd "$scratch/prior"
+    echo "$(( $(cat packaging/sequence) - 1 ))" >packaging/sequence
+    cp "$scratch/packages/signatures/public.pem" packaging/preview/public.pem
+    sed -i -e 's|https://api.github.com/|https://127.0.0.1:8443/|' \
+        -e 's|https://github.com/JustASquirrelinAround/|https://127.0.0.1:8443/JustASquirrelinAround/|' internal/updates/{releases,download}.go
+    packaging/build-bundles.sh "$scratch/key" "$scratch/previous"
+)
+packaging/public-installer.sh | sed -e 's|https://api.github.com/|https://127.0.0.1:8443/|' \
+    -e "/^-----BEGIN PUBLIC KEY-----$/r $scratch/packages/signatures/public.pem" \
+    -e '/^-----BEGIN PUBLIC KEY-----$/,/^-----END PUBLIC KEY-----$/d' >"$scratch/public.sh"
+CGO_ENABLED=0 go build -tags distrofixture -o "$scratch/mirror" ./tests/distributions
+sudo cp -r "$scratch"/{previous,mirror,tag,public.sh} "$root/fixture/"
 CGO_ENABLED=0 go test -c -o "$scratch/probe" ./internal/setup
 sudo cp -r "$scratch/packages" "$scratch/probe" install-bundle.sh "$root/fixture/"
 sudo cp tests/distributions/check.service "$root/etc/systemd/system/"

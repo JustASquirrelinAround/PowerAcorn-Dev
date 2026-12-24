@@ -7,6 +7,9 @@ source /etc/os-release
 source /fixture/deploy.sh
 select_distribution "$ID"
 case "$manager" in
+    apt)
+        export DEBIAN_FRONTEND=noninteractive
+        install_packages systemd systemd-sysv dbus openssl curl ca-certificates ;;
     dnf)
         if [[ $ID != fedora ]]; then dnf -qy install epel-release; fi
         dnf -qy install systemd dbus-daemon openssl util-linux ;;
