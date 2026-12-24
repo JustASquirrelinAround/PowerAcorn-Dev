@@ -15,7 +15,7 @@ func numericReading(value string, minimum float64) (float64, bool) {
 
 func detailKey(key string) bool {
 	switch key {
-	case "ups.mfr", "ups.model", "device.mfr", "device.model", "ups.firmware", "driver.name", "battery.type", "ups.beeper.status", "ups.test.result":
+	case "ups.mfr", "ups.model", "device.mfr", "device.model", "ups.firmware", "driver.name", "driver.version", "driver.version.internal", "battery.type", "ups.beeper.status", "ups.test.result":
 		return true
 	}
 	return false

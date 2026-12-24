@@ -32,10 +32,12 @@ install -m 0644 packaging/sysusers.d/poweracorn.conf "$stage/payload/sysusers.d/
 
 mkdir "$stage/bundles/signatures"
 printf '%s\n' "$revision" >"$stage/bundles/signatures/source"
+GOTOOLCHAIN=local go build -mod=readonly -o "$stage/sbom" ./cmd/sbom
 for arch in amd64 arm64; do
     GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=$arch \
         go build -mod=readonly -trimpath -buildvcs=auto -ldflags="-s -w -X poweracorn/internal/buildinfo.baseVersion=0.1.0-preview.$sequence" -o "$stage/payload/poweracorn" ./cmd/poweracorn
     printf '%s\n' "$arch" >"$stage/payload/architecture"
+    "$stage/sbom" "$stage/payload/poweracorn" "0.1.0-preview.$sequence" "$revision" >"$stage/$arch.cdx.json"
     digest=$(sha256sum "$stage/payload/poweracorn")
     printf '%s %s %s\n' "$sequence" "$revision" "${digest%% *}" >"$stage/payload/release"
     bundle="$stage/bundles/poweracorn-linux-$arch.tar.gz"
@@ -56,8 +58,10 @@ for arch in amd64 arm64; do
 done
 
 (
+    cmp "$stage/amd64.cdx.json" "$stage/arm64.cdx.json"
+    cp "$stage/amd64.cdx.json" "$stage/bundles/poweracorn.cdx.json"
     cd "$stage/bundles"
-    sha256sum poweracorn-linux-{amd64,arm64}.tar.gz >SHA256SUMS
+    sha256sum poweracorn-linux-{amd64,arm64}.tar.gz poweracorn.cdx.json >SHA256SUMS
     if $reassemble; then
         cp "$key/"{public.pem,SHA256SUMS.sig} signatures/
         cp signatures/SHA256SUMS.sig .

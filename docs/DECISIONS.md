@@ -302,3 +302,9 @@ Keep one signed archive per CPU architecture. The public installer, private help
 Use the packaged NUT services and user accounts. Bind the setup service to the system’s NUT directory and credential group. Preserve the supplied shutdown command and reject unrecognized monitor directives. Special handling of RPM examples applies only to newly installed, unchanged files when neither NUT nor its configuration was present. Save a private copy first. Upgrades never run this step.
 
 Keep the LAN firewall, SELinux policy and repository selection under the owner’s control. The installer reports issues and leaves these policies in place.
+
+## Build 32 · Package inventory and build provenance
+
+Generate the dashboard inventory from the modules that reach Rollup output, the imported Radix CSS packages and the Vite and Rollup browser helpers. Use lockfile versions and licenses. The web service reads this embedded inventory and the Go executable's module metadata. The packaging tool reads the corresponding metadata without running a cross-compiled program. Both Linux builds must produce the same CycloneDX inventory. Sign its digest alongside the archives. Host packages and UPS readings stay out of the SBOM.
+
+The signed preview commit follows the source commit. Trigger provenance from a Dev tag on the source so GitHub records the actual revision in the attestation. Rebuild against the matching public signatures and compare the signing key with the one at that source revision. Keep the private key outside Actions. PowerAcorn release tags still point to the separate documentation repository.

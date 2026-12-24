@@ -137,3 +137,7 @@ Failed checks use an alert with a visible warning border. Show report filters be
 Use wrapping radio labels for the host supply so two identical USB devices can be distinguished on a phone. Show the identifier and available USB details before confirmation. Explain the effect on shared outlets, restart behavior and manual removal. A failed confirmation shows **Protection unconfirmed** with an alert and a Troubleshooting action. Success requires a confirmed response and uses a separate text heading. Preserve low battery alongside other alarms. Give remote devices a network and certificate check instead of local USB troubleshooting.
 
 Use a full-width row with a rotating chevron, visible keyboard focus and the surrounding panel color for expandable settings. Separate adjacent rows with a single rule. Use the PowerAcorn accent for interaction states. Show the current selection outside the disclosure where needed. Keep ordinary fields mounted and reveal hidden invalid inputs. Mount separate credential editors only while open so closing clears their inputs.
+
+## About
+
+Keep the installed version, build number, source revision, platform and update actions visible. Group system details and per-UPS NUT driver reports separately from the searchable server and dashboard component tables. Keep the version and license beside each name on narrow screens. Release links refer to the installed version even after another update ships. The component list works offline.

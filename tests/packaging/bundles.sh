@@ -41,6 +41,23 @@ tests/packaging/preview.sh "$scratch/release" "$scratch/signing.pem"
 )
 packaging/build-bundles.sh --reassemble "$scratch/release/signatures" "$scratch/rebuilt"
 cmp "$scratch/release/SHA256SUMS" "$scratch/rebuilt/SHA256SUMS"
+cmp "$scratch/release/poweracorn.cdx.json" "$scratch/rebuilt/poweracorn.cdx.json"
+python3 - "$scratch/release" <<"PY"
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+name = "poweracorn.cdx.json"
+assert name in (root / "SHA256SUMS").read_text()
+doc = json.loads((root / name).read_text())
+assert doc["bomFormat"] == "CycloneDX" and doc["specVersion"] == "1.6"
+app = doc["metadata"]["component"]
+assert app["version"] == "0.1.0-preview." + pathlib.Path("packaging/sequence").read_text().strip()
+assert app["externalReferences"][0]["url"].endswith((root / "signatures/source").read_text().strip())
+refs = {part["purl"] for part in doc["components"]}
+assert len(refs) == len(doc["components"])
+for prefix in ["pkg:npm/react@", "pkg:npm/%40radix-ui/themes@", "pkg:golang/golang.org/x/crypto@", "pkg:generic/sqlite@"]:
+    assert any(ref.startswith(prefix) for ref in refs), prefix
+assert all("playwright" not in ref for ref in refs)
+PY
 # shellcheck source=packaging/deploy.sh
 source packaging/deploy.sh
 printf '2 %040d %064d\n' 1 1 >"$scratch/floor"

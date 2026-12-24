@@ -122,8 +122,8 @@ async function openShutdown(page: Page, name: string) {
   await expect(tab).toHaveAttribute('aria-selected', 'true')
 }
 
-async function installedProfile(page: Page, names: Record<string, string>) {
-  await dashboardMode(page, 'installed')
+async function installedProfile(page: Page, names: Record<string, string>, version?: string) {
+  await dashboardMode(page, 'installed', version)
   await page.route('**/api/v1/integration-token', route => route.fulfill({ json: { active: false } }))
   await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: '1', settings: {
     batteries: {}, devices: {}, shutdown: {}, recovery: {}, notifications: [],
@@ -158,11 +158,11 @@ async function installedProfile(page: Page, names: Record<string, string>) {
   } }))
 }
 
-async function dashboardMode(page: Page, mode: 'installed' | 'guest') {
+async function dashboardMode(page: Page, mode: 'installed' | 'guest', version = '0.1.0-preview.24+0123456789ab') {
   await fixtureStream(page)
   await page.route('**/assets/index-*.js', async route => {
     const response = await route.fetch()
-    await route.fulfill({ response, body: `document.body.dataset.mode = '${mode}'; document.body.dataset.version = '0.1.0-preview.24+0123456789ab';\n${await response.text()}` })
+    await route.fulfill({ response, body: `document.body.dataset.mode = '${mode}'; document.body.dataset.version = ${JSON.stringify(version)};\n${await response.text()}` })
   })
 }
 
@@ -3903,4 +3903,65 @@ test('Driver polling and UPS migration use reviewed identifiers', async ({ page,
   await page.getByLabel('Administrator password').fill('fixture-password')
   await page.getByRole('button', { name: 'Restore operations settings' }).click()
   await expect(page.getByText('Operations settings restored.')).toBeVisible()
+})
+
+test('About shows local system details, searchable software and versioned links', async ({ page, signIn }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()) })
+  await installedProfile(page, { rack: 'Server rack UPS' }, '0.1.0-preview.32+abcdef012345')
+  const dashboard = JSON.parse(await readFile('../internal/buildinfo/dashboard.json', 'utf8'))
+  const revision = 'abcdef0123456789abcd'.repeat(2)
+  await page.route('**/api/v1/system/build', route => route.fulfill({ json: {
+    version: '0.1.0-preview.32+' + revision.slice(0, 12), revision, architecture: 'linux/amd64',
+    toolchain: 'go1.27.5', sha256: 'ac'.repeat(32), distribution: 'Debian GNU/Linux 13 (trixie)', kernel: '6.12.43-amd64',
+    components: [
+      { group: 'Server', name: 'Go', version: 'go1.27.5', license: 'BSD-3-Clause' },
+      { group: 'Server', name: 'SQLite', version: '3.55.0', license: 'Public domain' },
+      { group: 'Server', name: 'golang.org/x/crypto', version: 'v0.62.0', license: 'BSD-3-Clause' },
+      { group: 'Server', name: 'golang.org/x/sys', version: 'v0.51.0', license: 'BSD-3-Clause' },
+      { group: 'Server', name: 'golang.org/x/term', version: 'v0.49.0', license: 'BSD-3-Clause' },
+      { group: 'Server', name: 'github.com/ncruces/go-sqlite3', version: 'v0.39.0', license: 'MIT' },
+      { group: 'Server', name: 'github.com/ncruces/go-sqlite3-wasm/v6', version: 'v6.8.35500', license: 'MIT-0' },
+      { group: 'Server', name: 'github.com/ncruces/julianday', version: 'v1.0.0', license: 'MIT' },
+      ...dashboard.map((entry: object) => ({ ...entry, group: 'Dashboard' })),
+    ],
+  } }))
+  await signIn(page)
+  await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+    devices: [{ id: 'rack', state: 'online', flags: 'OL', details: {
+      'driver.name': 'usbhid-ups', 'driver.version': '2.8.1', 'driver.version.internal': '0.53',
+    } }] })
+  await openSettings(page, 'About')
+  await expect(page).toHaveTitle(/About/)
+  await expect(page.getByRole('heading', { name: 'About', exact: true })).toBeVisible()
+  await expect(page.locator('vite-error-overlay')).toHaveCount(0)
+  await page.getByRole('button', { name: 'System information' }).click()
+  await expect(page.getByText('Debian GNU/Linux 13 (trixie)')).toBeVisible()
+  await expect(page.getByText('NUT 2.8.1 · usbhid-ups 0.53')).toBeVisible()
+  await page.getByRole('button', { name: 'Release files and verification' }).click()
+  await expect(page.getByRole('link', { name: 'Download SBOM' })).toHaveAttribute('href', /\/v0\.1\.0-preview\.32\/poweracorn\.cdx\.json$/)
+  await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', new RegExp('/tree/' + revision + '$'))
+  await setupViewport(page, 1280)
+  await page.screenshot({ path: info.outputPath('about-system.png'), fullPage: true })
+  await page.getByRole('button', { name: 'System information' }).click()
+  await page.getByRole('button', { name: 'Software components' }).click()
+  const field = page.getByRole('searchbox', { name: 'Search components' })
+  await field.fill('nothing-matches')
+  await expect(page.getByText('No matching components')).toBeVisible()
+  await field.fill('reACT')
+  await expect(page.getByRole('link', { name: 'react', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'SQLite', exact: true })).toHaveCount(0)
+  await field.fill('BSD-3')
+  await expect(page.getByRole('link', { name: 'golang.org/x/crypto' })).toBeVisible()
+  for (const width of [1280, 768, 360, 320]) {
+    await field.clear()
+    await setupViewport(page, width)
+    await expect(page.getByRole('table')).toHaveCount(2)
+    await field.fill('react-dom')
+    await expect(page.getByRole('table')).toHaveCount(1)
+    await page.screenshot({ path: info.outputPath('about-components-' + width + '.png'), fullPage: true })
+  }
+  expect((await new AxeBuilder({ page }).include('.about-panel').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  expect(errors).toEqual([])
 })

@@ -531,3 +531,13 @@ func TestRuntimeReferenceFollowsUtilityAcrossAnOutage(t *testing.T) {
 		})
 	}
 }
+
+func TestDriverVersions(t *testing.T) {
+	d := Device{}
+	for _, k := range []string{"driver.version", "driver.version.internal", "driver.parameter.password"} {
+		d.addReportedVariable(k, "2.8.3")
+	}
+	if len(d.Details) != 2 || d.Details["driver.version"] != "2.8.3" || d.Details["driver.version.internal"] != "2.8.3" {
+		t.Fatal(d.Details)
+	}
+}

@@ -244,7 +244,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
         case 'Password and sign-ins': return <Access />
         case 'Sharing and access': return <>{heading}<Sharing /></>
         case 'Preferences': return <>{heading}<Preferences /></>
-        case 'About': return <>{heading}<InstalledBuild updates={updates} /></>
+        case 'About': return <>{heading}<InstalledBuild updates={updates} devices={telemetry.snapshot?.devices ?? []} names={names} /></>
         case 'Alerts': return operations
         case 'Backup and restore': return <>{heading}{operations}</>
       }

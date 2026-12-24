@@ -2,6 +2,7 @@ name: Signed preview
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths:
       - 'packaging/preview/**'
 permissions:

@@ -106,3 +106,7 @@ The [dark sidebar](sidebar-dark.png) and [light sidebar](sidebar-light.png) show
 - [Email server configuration](smtp-360.png) and sampled readings on [desktop](trends-1280.png) and [phone](trends-360.png)
 
 The layout test also checks 320 px. See [testing notes](../../TESTING.md) for the fixture and command.
+
+## About
+
+The [system information example](about-system.png) uses a simulated NUT driver and an example source revision. Compare a search for React DOM on [desktop](about-components-1280.png) and [phone](about-components-360.png).

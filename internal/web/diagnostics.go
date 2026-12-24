@@ -29,7 +29,7 @@ func (s *Server) buildInfo(w http.ResponseWriter, r *http.Request) {
 		problem(w, "Method denied", http.StatusMethodNotAllowed)
 		return
 	}
-	writeJSON(w, buildinfo.Current())
+	writeJSON(w, about())
 }
 
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {

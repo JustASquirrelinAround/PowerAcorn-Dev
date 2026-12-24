@@ -64,3 +64,23 @@ func TestBuildInfoRequiresSession(t *testing.T) {
 		t.Fatal("expected executable SHA-256", info.SHA256, err)
 	}
 }
+
+func TestAboutMetadata(t *testing.T) {
+	if got := distribution("ID=example\nPRETTY_NAME=\"Example 13\"\nSECRET=hidden"); got != "Example 13" {
+		t.Fatal(got)
+	}
+	if got := distribution("PRETTY_NAME='Linux 1'"); got != "Linux 1" {
+		t.Fatal(got)
+	}
+	if got := distribution("ID=example"); got != "" {
+		t.Fatal(got)
+	}
+	s, session := installedFixture(t, &monitor.Snapshot{})
+	for _, path := range []string{buildInfoPath, diagnosticsPath} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, installedRequest("GET", path, "", session, nil))
+		if w.Code != 200 || strings.Contains(w.Body.String(), `"components"`) != (path == buildInfoPath) {
+			t.Fatalf("wrong component visibility for %s (%d)", path, w.Code)
+		}
+	}
+}

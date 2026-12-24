@@ -1,10 +1,11 @@
+import { dashboardInventory } from './inventory'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   // Ship Sonner's exported stylesheet through Vite. Our CSP forbids runtime style tags.
   optimizeDeps: { exclude: ['sonner', 'radix-ui', '@radix-ui/themes'] },
-  plugins: [react(), {
+  plugins: [react(), dashboardInventory(), {
     name: 'poweracorn-external-css',
     enforce: 'pre',
     transform(source, id) {

@@ -14,7 +14,7 @@ browser: build
 	cd ui && npm run test:e2e
 
 verify-ui: ui
-	git diff --exit-code -- internal/web/dist
+	git diff --exit-code -- internal/web/dist internal/buildinfo/dashboard.json
 	test -z "$$(git ls-files --others --exclude-standard internal/web/dist)"
 
 test:

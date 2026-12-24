@@ -79,3 +79,17 @@ The installer pins the signing key, verifies the checksum list and both selected
 Keep source and packaging tools in PowerAcorn-Dev. The draft targets a documentation commit in PowerAcorn. Only the installer, signed Linux archives, preview public key, notices and signed checksum files belong in the release. The script attached to the release uses the adjacent pinned archive first. It requires no private source checkout. The signed checksum list covers the installer and notices in addition to both unchanged archives and the public key.
 
 After uploading a candidate, compare each release download with its original. The private helper in Dev resolves the latest visible release at runtime. Each release needs completed assets named `SHA256SUMS`, `SHA256SUMS.sig`, `install-bundle.sh` and `poweracorn-linux-{amd64,arm64}.tar.gz`. Sign the checksum file covering the installer and archives with the same trusted preview signer. No per-release edits to the helper are needed. A signer change requires a separately trusted helper update. Keep application source in Dev and publish only after owner approval.
+
+## Build 32 and later
+
+1. Run `make ui` after dependency changes. Review and commit both the embedded dashboard and `internal/buildinfo/dashboard.json`. Check the notices against the linked Go modules and the generated list. Commit the new sequence and source before signing.
+2. Build and sign as above. Each architecture generates a CycloneDX 1.6 document. Packaging refuses to share one SBOM if they differ. Include `poweracorn.cdx.json` in the signed build list and in the final signed release checksums with both archives, installer, public key, license and notices. Use the exact file from the build output.
+3. Push the signature commit to `work`. Confirm that `packaging/preview/source` identifies the clean signed source. Create the Dev tag on that source, before signing another release.
+
+```sh
+git tag "build-$(cat packaging/sequence)" "$(cat packaging/preview/source)"
+git push origin "refs/tags/build-$(cat packaging/sequence)"
+```
+
+4. The Build provenance workflow rebuilds both archives, checks the signatures from `work` and attests the archives, shared SBOM and rendered installer. Wait for the checks. Verify the downloads with [the public instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#verify-build-provenance). Keep the Dev tag separate from the public release tag.
+5. Keep Dev's default branch current with tested release commits. Dependabot reads its file and opens security fixes against the default branch. Weekly version updates target `work`. Review security fixes on both branches before cutting the next release.

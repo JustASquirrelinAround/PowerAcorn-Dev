@@ -12,7 +12,7 @@ PowerAcorn runs inside a home or small office. Keep it off the public internet. 
 
 ## Monitor visibility
 
-Anyone allowed to view the monitor can see the running version and short source ref, including on the optional HTTP monitor. Architecture, toolchain and executable checksum remain behind administrator sign-in. Loading the monitor requires no GitHub request. The optional repository link opens in a separate tab with no referrer or access to the dashboard window.
+Anyone allowed to view the monitor can see the running version and short source ref, including on the optional HTTP monitor. Architecture, Linux distribution, kernel, component inventory, toolchain and executable checksum remain behind administrator sign-in. Loading the monitor requires no GitHub request. The optional repository link opens in a separate tab with no referrer or access to the dashboard window.
 
 ## When a device drops the connection
 
