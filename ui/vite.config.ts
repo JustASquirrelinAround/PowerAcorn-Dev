@@ -1,4 +1,4 @@
-import { dashboardInventory } from './inventory'
+import { dashboardInventory } from './inventory.ts'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -29,6 +29,12 @@ export default defineConfig({
   }],
   build: {
     outDir: '../internal/web/dist', emptyOutDir: true,
-    rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom/client'] } } },
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
+    },
   },
 })

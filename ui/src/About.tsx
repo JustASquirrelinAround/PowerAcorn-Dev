@@ -15,7 +15,7 @@ const purpose: Record<string, string> = {
   Go: 'Application runtime', SQLite: 'Local database', react: 'User interface', 'react-dom': 'Browser rendering',
   'radix-ui': 'Interface controls', '@radix-ui/themes': 'Themes', sonner: 'Notifications',
   'golang.org/x/crypto': 'SSH connections', 'github.com/ncruces/go-sqlite3': 'Database driver',
-  vite: 'Module loading', rollup: 'Browser helpers',
+  vite: 'Module loading', rolldown: 'Browser helpers',
 }
 
 function project({ name, group }: Component) {
