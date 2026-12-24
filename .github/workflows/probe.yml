@@ -1,0 +1,32 @@
+name: Check distribution NUT packages
+on:
+  push:
+    branches: [probe/nut-packages]
+permissions: {}
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [fedora:43, archlinux:latest, opensuse/tumbleweed:latest, opensuse/leap:16.0, rockylinux:9, almalinux:10]
+    steps:
+      - run: |
+          docker run --rm -i "${{ matrix.image }}" bash -s <<'CHECK'
+          set -e
+          source /etc/os-release
+          case $ID in
+          fedora|rocky|almalinux)
+            if [[ $ID != fedora ]]; then dnf -qy install epel-release;fi
+            dnf -qy install nut nut-client systemd || dnf list --available 'nut*';;
+          arch) pacman -Syu --noconfirm --needed nut systemd > /tmp/install || tail /tmp/install;;
+          opensuse*) zypper --non-interactive install --no-recommends nut systemd > /tmp/install || tail /tmp/install; zypper se -s 'nut*';;
+          esac
+          echo LAYOUT
+          ls -la /etc/{nut,ups} || :
+          find /usr -name 'nut*.service' -o -name 'nut*.target' -o -name upsd -o -name usbhid-ups -o -name upsmon.conf -o -name nut.conf
+          grep -EH '^[^#[:space:]]' /etc/{nut,ups}/{nut.conf,upsmon.conf,upsd.conf,ups.conf}* || :
+          getent group nut ups || :
+          grep -Eh '^(User|Group|EnvironmentFile|ExecStart)=' /usr/lib/systemd/system/nut*.service || :
+          CHECK
