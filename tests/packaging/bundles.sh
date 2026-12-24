@@ -52,9 +52,10 @@ done
 printf '3 %040d %064d\n' 2 2 >"$scratch/version"
 check_generation "$scratch/version" "$scratch/floor"
 mkdir "$scratch/bin"
-cat >"$scratch/bin/dpkg" <<'STUB'
+cat >"$scratch/bin/uname" <<'STUB'
 #!/bin/bash
-[[ "$*" == --print-architecture ]] || exit 1
+[[ -n ${TEST_ARCH:-} ]] || exec /usr/bin/uname "$@"
+[[ "$*" == -m ]] || exit 1
 printf '%s\n' "$TEST_ARCH"
 STUB
 cat >"$scratch/bin/sudo" <<'STUB'
@@ -63,7 +64,7 @@ touch "$TEST_SUDO_MARKER"
 [[ "$1" == "${TEST_INSTALL_ENTRY:-}" ]] || exit 1
 exec "$@"
 STUB
-chmod +x "$scratch/bin/"{sudo,dpkg}
+chmod +x "$scratch/bin/"{sudo,uname}
 export PATH="$scratch/bin:$PATH"
 export TEST_SUDO_MARKER="$scratch/sudo-called"
 

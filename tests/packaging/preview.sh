@@ -10,9 +10,9 @@ file=$HOME/.config/poweracorn/github-token
 printf 'test_only\n' >"$file"
 chmod 600 "$file"
 
-cat >"$scratch/bin/dpkg" <<'EOF'
+cat >"$scratch/bin/uname" <<'EOF'
 #!/bin/bash
-[[ $1 == --print-architecture ]] && echo "$TEST_ARCH"
+[[ $1 == -m ]] && echo "$TEST_ARCH"
 EOF
 cat >"$scratch/bin/curl" <<'EOF'
 #!/bin/bash
@@ -113,7 +113,7 @@ Path('bad-tag').write_text(json.dumps([dict(draft, tag_name='bad\nvalue')]))
 PY
 )
 # The target host needs no JSON tools. Only the fixture generator above uses Python.
-for tool in bash awk sort wc sha256sum openssl mktemp stat cat cp rm dirname tar gzip; do
+for tool in bash getconf awk sort wc sha256sum openssl mktemp stat cat cp rm dirname tar gzip; do
     ln -s "$(command -v "$tool")" "$scratch/bin/$tool"
 done
 helper=$scratch/helper

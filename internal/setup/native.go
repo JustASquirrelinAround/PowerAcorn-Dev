@@ -24,7 +24,7 @@ const (
 	nativePending = "pending-native"
 )
 
-var supportedVersion = regexp.MustCompile(`^Network UPS Tools upsd 2\.8\.[0-9]+( |$)`)
+var supportedVersion = regexp.MustCompile(`^Network UPS Tools upsd 2\.8\.[0-9]+(\.[0-9]+)?( |$)`)
 
 // No credentials or arbitrary commands enter this connection. A new login
 // corroborates the process state on a previously unconfigured, local server.
@@ -70,17 +70,41 @@ func managedPlan(data []byte) usbPlan {
 	return p
 }
 
-// Only the reviewed Debian NUT defaults. Preserve the distribution's
+// Only the reviewed NUT package defaults. Preserve the distribution's
 // shutdown command and power-down flag byte for byte. Never run either.
 func defaultMonitor(data []byte) bool {
 	lines := active(data)
 	for i, line := range lines {
 		if line == `POWERDOWNFLAG "/etc/killpower"` {
 			lines[i] = "POWERDOWNFLAG /etc/killpower"
+		} else if strings.HasPrefix(line, "NOTIFYFLAG ") {
+			lines[i] = strings.Join(strings.Fields(line), " ")
 		}
 	}
 	defaults := []string{"MINSUPPLIES 1", `SHUTDOWNCMD "/sbin/shutdown -h +0"`, "POLLFREQ 5", "POLLFREQALERT 5", "HOSTSYNC 15", "DEADTIME 15", "POWERDOWNFLAG /etc/killpower", "RBWARNTIME 43200", "NOCOMMWARNTIME 300", "FINALDELAY 5"}
-	return slices.Equal(lines, defaults) || slices.Equal(lines, slices.Insert(defaults, 7, "OFFDURATION 30"))
+	if slices.Equal(lines, defaults) {
+		return true
+	}
+	defaults = slices.Insert(defaults, 7, "OFFDURATION 30")
+	recent := append(slices.Insert(slices.Clone(defaults), 8, "OVERDURATION -1"), "ALARMCRITICAL 1")
+	for _, candidate := range [][]string{defaults, recent} {
+		if slices.Equal(lines, candidate) || slices.Equal(lines, slices.Insert(candidate, 7,
+			"NOTIFYFLAG ONLINE SYSLOG", "NOTIFYFLAG COMMOK SYSLOG", "NOTIFYFLAG SHUTDOWN SYSLOG",
+			"NOTIFYFLAG ONBATT SYSLOG+WALL", "NOTIFYFLAG LOWBATT SYSLOG+WALL", "NOTIFYFLAG FSD SYSLOG+WALL",
+			"NOTIFYFLAG NOCOMM SYSLOG+WALL", "NOTIFYFLAG COMMBAD SYSLOG+WALL")) {
+			return true
+		}
+	}
+	return false
+}
+
+// Arch and openSUSE ship public driver settings as root:root. Credentials
+// still require the distribution's private NUT group and mode 0640.
+func (s Service) privateMonitorFiles(files []configFile) bool {
+	driver, users, monitor := files[0], files[3], files[4]
+	return s.TrustedGroup != nil && users.mode == 0640 && monitor.mode == 0640 &&
+		users.gid == monitor.gid && s.TrustedGroup(users.gid) &&
+		(driver.gid == users.gid || (driver.gid == 0 && driver.mode == 0644))
 }
 
 func (s Service) managed(files []configFile) usbPlan {
@@ -153,8 +177,8 @@ func (s Service) native(ctx context.Context, root *os.Root, files []configFile, 
 		}
 		secret = rand.Text()
 	}
-	if !unconfiguredMonitoring(before) || !defaultMonitor(before[4].data) || before[3].mode != 0640 || before[4].mode != 0640 || before[3].gid != before[4].gid || before[3].gid != before[0].gid || !s.TrustedGroup(before[3].gid) {
-		return Result{Message: "Check the NUT package defaults and root:nut permissions (0640) on upsd.users and upsmon.conf. Custom monitoring needs manual review."}
+	if !unconfiguredMonitoring(before) || !defaultMonitor(before[4].data) || !s.privateMonitorFiles(before) {
+		return Result{Message: "Check the NUT package defaults and root ownership and NUT group permissions (0640) on upsd.users and upsmon.conf. Custom monitoring needs manual review."}
 	}
 	if !apply && !resume {
 		id = p[0].ID

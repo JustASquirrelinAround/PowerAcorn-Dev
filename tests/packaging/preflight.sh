@@ -43,6 +43,7 @@ systemctl() {
     if [[ $4 == "$blocked" ]]; then echo masked; else echo loaded; fi
 }
 
+select_distribution debian
 blocked=''
 installed=2.8.0-7
 available=2.8.1-3

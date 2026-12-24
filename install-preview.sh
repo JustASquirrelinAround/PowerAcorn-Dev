@@ -12,14 +12,17 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 if (( $# > 1 )) || [[ $# == 1 && $1 != --verify-only && $1 != --password-stdin ]]; then
     fail 'Use bash install-preview.sh [--verify-only | --password-stdin]'
 fi
-for tool in curl dpkg openssl sha256sum awk sort wc tar gzip; do
+for tool in curl uname getconf openssl sha256sum awk sort wc tar gzip; do
     command -v "$tool" >/dev/null || fail "Install $tool before running this script."
 done
-arch=$(dpkg --print-architecture)
-case "$arch" in
-    amd64|arm64) ;;
+# BEGIN shared architecture
+[[ $(getconf LONG_BIT) == 64 ]] || fail 'PowerAcorn needs a 64-bit Linux installation.'
+case "$(uname -m)" in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
     *) fail 'PowerAcorn requires 64-bit x86 or ARM Linux.' ;;
 esac
+# END shared architecture
 
 # Never send credentials in URLs, command arguments or the installer environment.
 token_file=${HOME:-}/.config/poweracorn/github-token

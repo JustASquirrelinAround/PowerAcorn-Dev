@@ -22,7 +22,7 @@ export function ConfigurationWarning({ health }: { health?: ConfigurationStatus 
   }
   if (health?.configuration !== 'changed') return null
   return <p role="status" className="caution">NUT settings changed after USB setup
-    {' '}(<code translate="no">{health.changedFiles?.join(', ')}</code>). Review the files in <code translate="no">/etc/nut</code> on the host.
+    {' '}(<code translate="no">{health.changedFiles?.join(', ')}</code>). Review these files in the host’s NUT configuration directory.
     Start over is unavailable while the files differ.</p>
 }
 

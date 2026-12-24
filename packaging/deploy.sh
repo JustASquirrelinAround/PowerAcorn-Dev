@@ -17,50 +17,165 @@ check_setup_journals() {
         fi
     done
 }
+# Distribution choices are fixed here, including the only two NUT directories
+# the setup service may use. Never guess from ID_LIKE or installed commands.
+# shellcheck disable=SC2034 # ip_package is consumed by install-root.sh.
+select_distribution() {
+    nut_dir=/etc/nut
+    nut_group=nut
+    ip_package=iproute2
+    nut_packages=(nut-server nut-client)
+    repo_help='Check your distribution repositories for NUT 2.8 or newer.'
+    case "$1" in
+        debian|ubuntu|raspbian|dietpi) manager=apt ;;
+        fedora|rhel|rocky|almalinux)
+            manager=dnf
+            nut_dir=/etc/ups
+            nut_packages=(nut nut-client)
+            ip_package=iproute
+            if [[ $1 != fedora ]]; then
+                repo_help='Check that EPEL and its dependencies (CRB or CodeReady Builder) are enabled for your Linux version, then retry.'
+            fi ;;
+        arch|archarm)
+            manager=pacman
+            nut_packages=(nut)
+            repo_help='Check your Arch repositories and complete a full system update before retrying.' ;;
+        opensuse|opensuse-leap|opensuse-tumbleweed)
+            manager=zypper
+            nut_dir=/etc/ups
+            nut_group=upsd
+            nut_packages=(nut) ;;
+        *) echo 'Use Debian, Ubuntu, Raspberry Pi OS, DietPi, Fedora, RHEL, Rocky Linux, AlmaLinux, Arch Linux or openSUSE Leap or Tumbleweed.' >&2; return 1 ;;
+    esac
+}
+
+apt_options=(-o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
+apt_index_updated=false
+refresh_index() {
+    if [[ "$apt_index_updated" == false ]]; then
+        apt-get "${apt_options[@]}" update || return 1
+        apt_index_updated=true
+    fi
+}
+
+install_packages() {
+    [[ ${POWERACORN_UPDATE:-} != 1 ]] || return 1
+    case "$manager" in
+        apt) refresh_index && apt-get "${apt_options[@]}" install -y --no-remove --no-install-recommends "$@" ;;
+        dnf) dnf -y install "$@" ;;
+        pacman) pacman -S --needed --noconfirm "$@" ;;
+        zypper) zypper --non-interactive install --no-recommends "$@" ;;
+    esac || { echo "$repo_help" >&2; return 1; }
+}
+
+installed_version() {
+    case "$manager" in
+        apt)
+            [[ $(dpkg-query -W -f='${db:Status-Status}' "$1") == installed ]] || return 1
+            dpkg-query -W -f='${Version}' "$1" ;;
+        dnf|zypper) rpm -q --qf '%{VERSION}\n' "$1" ;;
+        pacman) pacman -Q "$1" | awk '{print $2}' ;;
+    esac
+}
+
 check_nut_version() {
-    local package=$1 version=$2
-    # Compare the upstream part, without a Debian packaging epoch.
-    if [[ -z "$version" || "$version" == '(none)' ]]; then
-        printf 'No APT candidate for %s. Check your distribution repositories.\n' "$package" >&2
-        return 1
+    local version=${2#*:}
+    if [[ "$manager" == apt ]]; then
+        if [[ -n $version && $version != '(none)' ]] && dpkg --compare-versions "$version" ge 2.8.0; then return 0; fi
+    elif [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+([.-]|$) ]] &&
+        (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 8) )); then
+        return 0
     fi
-    if ! dpkg --compare-versions "${version#*:}" ge 2.8.0; then
-        printf 'PowerAcorn needs NUT 2.8.0 or newer. Found %s %s. Check your distribution version before installing.\n' "$package" "$version" >&2
-        return 1
-    fi
+    printf 'PowerAcorn needs NUT 2.8.0 or newer. Found %s %s. %s\n' "$1" "${2:-unavailable}" "$repo_help" >&2
+    return 1
 }
 
-check_installed_nut() {
-    local version
-    version=$(dpkg-query -W -f='${Version}' "$1") || return 1
-    check_nut_version "$1" "$version"
-}
-
-# Populate the installer's missing package list. Check installed versions
-# before refreshing APT, and candidates before requesting installation.
+# The updater checks installed packages only. It cannot refresh repositories,
+# enable external sources or upgrade the host's independent NUT installation.
 plan_packages() {
-    local package status candidate
+    local package version
     missing=()
-    local -a missing_nut=()
-    for package in nut-server nut-client curl openssl; do
-        status=$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || :)
-        if [[ "$status" != installed ]]; then
+    for package in "${nut_packages[@]}"; do
+        if version=$(installed_version "$package" 2>/dev/null); then
+            check_nut_version "$package" "$version" || return 1
+            continue
+        fi
+        if [[ ${POWERACORN_UPDATE:-} == 1 ]]; then
             missing+=("$package")
-            if [[ "$package" == nut-* ]]; then missing_nut+=("$package"); fi
-        elif [[ "$package" == nut-* ]]; then
-            check_installed_nut "$package" || return 1
+            continue
+        fi
+        case "$manager" in
+            apt)
+                refresh_index || return 1
+                version=$(LC_ALL=C apt-cache policy "$package" | awk '$1 == "Candidate:" {print $2}') || return 1
+                check_nut_version "$package" "$version" || return 1
+                missing+=("$package") ;;
+            pacman)
+                version=$(LC_ALL=C pacman -Si "$package" | awk '$1 == "Version" {print $3}') || { echo "$repo_help" >&2; return 1; }
+                check_nut_version "$package" "$version" || return 1
+                missing+=("$package") ;;
+            dnf|zypper) missing+=("$package >= 2.8.0") ;;
+        esac
+    done
+    if (( ${#missing[@]} == 0 )); then check_nut_units || return 1; fi
+    command -v curl >/dev/null || missing+=(curl)
+    command -v openssl >/dev/null || missing+=(openssl)
+    command -v cmp >/dev/null || missing+=(diffutils)
+}
+
+# Only for a newly installed RPM on a host with no previous NUT directory.
+# Never translate imported configs, or a file that differs from the package.
+prepare_stock_nut() (
+    set -euo pipefail
+    local root=${1:-} dir="$nut_dir" file stage backup digest
+    local files=(ups.conf nut.conf upsd.conf upsd.users upsmon.conf)
+    local -a verified=()
+    dir="$root$dir"
+    [[ -d $dir && ! -L $dir ]] || exit 1
+    if [[ $manager == dnf && $(stat -c %G "$dir/upsd.users") == nut ]]; then exit 0; fi
+    if [[ $manager == zypper ]] && ! grep -Fxq '[myups]' "$dir/ups.conf"; then exit 0; fi
+    for file in "${files[@]}"; do
+        [[ -f "$dir/$file" && ! -L "$dir/$file" ]] || exit 1
+        digest=$(rpm -q --dump nut | awk -v f="$nut_dir/$file" '$1 == f {print $4}')
+        if [[ -z $digest && $manager == dnf ]]; then
+            digest=$(rpm -q --dump nut-client | awk -v f="$nut_dir/$file" '$1 == f {print $4}')
+        fi
+        verified+=("$digest  $dir/$file")
+        if [[ ! $digest =~ ^[0-9a-f]{64}$ || $digest != "$(sha256sum "$dir/$file" | cut -d' ' -f1)" ]]; then
+            echo 'NUT files differ from the package. Leaving the current settings in place.' >&2
+            exit 0
         fi
     done
-    if (( ${#missing_nut[@]} )); then
-        refresh_index || return 1
-        for package in "${missing_nut[@]}"; do
-            candidate=$(LC_ALL=C apt-cache policy "$package" | awk '$1 == "Candidate:" {print $2}') || return 1
-            check_nut_version "$package" "$candidate" || return 1
-        done
-    else
-        check_nut_units
+    grep -Fxq MODE=none "$dir/nut.conf" || exit 0
+    if systemctl is-active --quiet nut-server.service nut-monitor.service nut.target; then exit 0; fi
+    if [[ $manager == zypper ]]; then
+        grep -Eq '^[[:space:]]*driver = undefined$' "$dir/ups.conf" || exit 0
+        grep -Fxq 'MONITOR myups@localhost 1 upsmaster @UPSD_INITIAL_MASTER_PASSWORD@ master' "$dir/upsmon.conf" || exit 0
     fi
-}
+    backup=$(mktemp -d "$root/etc/.poweracorn-nut-original.XXXXXXXX")
+    stage="$backup/staged"
+    cp -a -- "$dir" "$stage"
+    if [[ $manager == zypper ]]; then
+        # openSUSE ships an undefined driver and placeholder login. Disable
+        # only the reviewed examples, retaining comments and monitor policy.
+        sed -i -E '/^\[myups\]$/,$s/^([^#])/# \1/' "$stage/ups.conf"
+        sed -i -E '/^\[upsmaster\]$/,$s/^([^#])/# \1/' "$stage/upsd.conf"
+        sed -i '/^MONITOR myups@localhost /s/^/# /' "$stage/upsmon.conf"
+        chown root:upsd "$stage"/{upsd.conf,upsd.users,upsmon.conf}
+        chmod 0640 "$stage"/{upsd.conf,upsd.users,upsmon.conf}
+    else
+        # Some EL10 package transactions create root:root files before
+        # systemd-sysusers creates the nut group.
+        for file in "${files[@]}"; do chgrp nut "$stage/$file"; done
+    fi
+    printf '%s\n' "${verified[@]}" | sha256sum --check --status
+    printf 'Saving original NUT package files in %s/original\n' "$backup"
+    mv -T -- "$dir" "$backup/original"
+    if ! mv -T -- "$stage" "$dir"; then
+        mv -T -- "$backup/original" "$dir"
+        exit 1
+    fi
+)
 
 check_nut_units() {
     local unit state
@@ -194,6 +309,10 @@ deploy_poweracorn() (
         temp=$(mktemp "$file.install.XXXXXXXX")
         if (( i == 0 )); then
             install -m 0755 -- "${sources[i]}" "$temp"
+        elif [[ $file == */poweracorn-setup.service && ${nut_dir:-} == /etc/ups ]]; then
+            sed -e 's|ReadWritePaths=/etc/nut |ReadWritePaths=/etc/ups |' \
+                -e "/^\[Service\]/a Environment=POWERACORN_NUT_LAYOUT=$nut_group" "${sources[i]}" >"$temp"
+            chmod 0644 "$temp"
         else
             install -m 0644 -- "${sources[i]}" "$temp"
         fi
@@ -206,6 +325,9 @@ deploy_poweracorn() (
         changed+=("$i")
         temp=''
     done
+    if [[ -z $root && -e /sys/fs/selinux/enforce ]]; then
+        restorecon "${destinations[@]}" || { echo 'Check the SELinux labels for PowerAcorn and install policycoreutils.' >&2; exit 1; }
+    fi
     started=true
     systemctl daemon-reload
     printf 'Restarting PowerAcorn services…\n'

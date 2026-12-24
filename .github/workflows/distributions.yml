@@ -1,0 +1,35 @@
+name: Linux installers
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/distributions.yml'
+      - 'tests/distributions/**'
+      - 'packaging/*.sh'
+      - 'packaging/systemd/**'
+      - 'install-bundle.sh'
+      - 'internal/setup/**'
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [fedora:43, archlinux:latest, opensuse/tumbleweed:latest, opensuse/leap:16.0, rockylinux:9, almalinux:10]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+      - name: Install and reinstall in a disposable systemd guest
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends systemd-container
+          bash tests/distributions/run.sh "${{ matrix.image }}"

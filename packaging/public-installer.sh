@@ -36,14 +36,12 @@ download() {
 if (( $# > 1 )) || [[ $# == 1 && $1 != --verify-only ]]; then
     fail 'Use bash install.sh [--verify-only]'
 fi
-for tool in curl dpkg openssl sha256sum awk sort wc tar gzip mktemp cat rm; do
+for tool in curl uname getconf openssl sha256sum awk sort wc tar gzip mktemp cat rm; do
     command -v "$tool" >/dev/null || fail "Install $tool before running PowerAcorn setup."
 done
-arch=$(dpkg --print-architecture)
-case "$arch" in
-    amd64|arm64) ;;
-    *) fail "This computer reports $arch. PowerAcorn needs 64-bit x86 or ARM Linux." ;;
-esac
+PUBLIC
+shared architecture
+cat <<'PUBLIC'
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 

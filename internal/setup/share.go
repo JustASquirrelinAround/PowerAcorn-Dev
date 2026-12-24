@@ -48,6 +48,9 @@ func (q ShareRequest) Valid() bool {
 // for the directive in the packaged binary without executing it as root.
 func supportsOptionalListener() bool {
 	f, err := os.Open("/usr/sbin/upsd")
+	if os.IsNotExist(err) {
+		f, err = os.Open("/usr/bin/upsd")
+	}
 	if err != nil {
 		return false
 	}

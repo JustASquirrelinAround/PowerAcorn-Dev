@@ -25,14 +25,14 @@ fi
 # os-release is administered by the operating system.
 # shellcheck source=/dev/null
 . /etc/os-release
-case "${ID:-}" in
-    debian|ubuntu|raspbian) ;;
-    *) fail 'This installer targets Debian, Ubuntu and Raspberry Pi OS.' ;;
+select_distribution "${ID:-}"
+[[ $(getconf LONG_BIT) == 64 ]] || fail 'PowerAcorn needs a 64-bit Linux installation.'
+case "$(uname -m)" in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) fail 'PowerAcorn requires 64-bit x86 or ARM Linux.' ;;
 esac
-case "$(dpkg --print-architecture)" in
-    amd64|arm64) ;;
-    *) fail 'This installer requires amd64 or arm64.' ;;
-esac
+[[ ! -e architecture || $(cat architecture) == "$arch" ]] || fail 'Bundle architecture does not match this host.'
 
 exec 9>/run/poweracorn-install.lock
 flock -n 9 || fail 'Another PowerAcorn install is running.'
@@ -54,29 +54,18 @@ if [[ -d /var/lib/poweracorn-setup ]]; then
     check_setup_journals /var/lib/poweracorn-setup
 fi
 
-apt_options=(-o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
-apt_index_updated=false
-refresh_index() {
-    if [[ "$apt_index_updated" == false ]]; then
-        apt-get "${apt_options[@]}" update || return 1
-        apt_index_updated=true
-    fi
-}
-install_packages() {
-    refresh_index
-    apt-get "${apt_options[@]}" install -y --no-remove --no-install-recommends "$@"
-}
-
 missing=()
 plan_packages
 if [[ ${POWERACORN_UPDATE:-} == 1 ]]; then
-    (( ${#missing[@]} == 0 )) || fail 'Required system packages are missing. Use the public installer to repair this installation.'
+    if (( ${#missing[@]} )) || ! command -v ss >/dev/null; then
+        fail 'Required system packages are missing. Use the public installer to repair this installation.'
+    fi
     backup_configuration
 fi
 
 if ! command -v ss >/dev/null; then
-    printf '\nInstalling iproute2 to check the HTTPS port…\n'
-    install_packages iproute2
+    printf '\nInstalling network tools to check the HTTPS port…\n'
+    install_packages "$ip_package"
 fi
 listeners=$(ss -H -ltnp 'sport = :443') || fail 'Could not check whether TCP port 443 is free.'
 if [[ -n "$listeners" ]]; then
@@ -112,11 +101,22 @@ fi
 
 if (( ${#missing[@]} )); then
     printf '\nInstalling required packages from your Linux distribution…\n'
+    new_rpm=false
+    if [[ $nut_dir == /etc/ups && ! -e /etc/ups && ! -L /etc/ups && ! -e /etc/nut && ! -L /etc/nut ]] &&
+        ! rpm -q nut >/dev/null 2>&1 && ! rpm -q nut-client >/dev/null 2>&1; then
+        new_rpm=true
+    fi
     install_packages "${missing[@]}"
-    for package in nut-server nut-client; do
-        check_installed_nut "$package"
+    for package in "${nut_packages[@]}"; do
+        version=$(installed_version "$package") || fail "$repo_help"
+        check_nut_version "$package" "$version"
     done
     check_nut_units
+    if $new_rpm; then prepare_stock_nut; fi
+fi
+[[ -d $nut_dir && ! -L $nut_dir ]] || fail "Check the packaged NUT configuration directory $nut_dir."
+if [[ -e /sys/fs/selinux/enforce ]]; then
+    printf 'SELinux is active. If access is denied, check the audit log with sudo ausearch -m AVC -ts recent.\n'
 fi
 
 printf '\nSetting up PowerAcorn services…\n'

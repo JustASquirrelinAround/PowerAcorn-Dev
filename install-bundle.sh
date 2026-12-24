@@ -31,11 +31,11 @@ elif [[ ${1:-} == --preview ]]; then
 elif [[ $# != 2 ]]; then
     fail 'Enter the local or HTTPS bundle directory, followed by the path to its trusted public key.'
 fi
-command -v dpkg >/dev/null || fail 'Use Debian, Ubuntu, or Raspberry Pi OS.'
-arch=$(dpkg --print-architecture)
-case "$arch" in
-    amd64|arm64) ;;
-    *) fail "This host reports $arch. Use a 64-bit x86 (amd64) or ARM (arm64) Linux host." ;;
+[[ $(getconf LONG_BIT) == 64 ]] || fail 'PowerAcorn needs a 64-bit Linux installation.'
+case "$(uname -m)" in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) fail 'PowerAcorn requires 64-bit x86 or ARM Linux.' ;;
 esac
 if [[ "$verify_only" == false && ! -d /run/systemd/system ]]; then
     fail 'PowerAcorn requires a running systemd host.'

@@ -70,7 +70,7 @@ func (s Service) retireNative(ctx context.Context, root *os.Root, files []config
 	blocked := Result{Message: "Remove NUT sharing first. Check that the monitor is inactive and disabled at boot, every UPS is on utility power, no clients are logged in and the original backup still matches."}
 	id := req.Identifier
 	if len(files) != 5 || req.Device != "" || len(req.Additional) != 0 || !IsIdentifier(id) || s.Logins == nil ||
-		s.TrustedGroup == nil || files[3].mode != 0640 || files[4].mode != 0640 || files[3].gid != files[4].gid || files[3].gid != files[0].gid || !s.TrustedGroup(files[3].gid) {
+		!s.privateMonitorFiles(files) {
 		return blocked
 	}
 	plan := s.managed(files)

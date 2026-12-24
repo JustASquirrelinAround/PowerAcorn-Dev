@@ -73,14 +73,25 @@ type Service struct {
 	ReadUPS              func(context.Context, []string) (monitor.Snapshot, error)
 }
 
+// The signed installer supplies a fixed layout, never a path from a request.
+func nutLayout(layout string) (string, string) {
+	switch layout {
+	case "nut", "upsd":
+		return "/etc/ups", layout
+	default:
+		return "/etc/nut", "nut"
+	}
+}
+
 func Production() Service {
+	directory, group := nutLayout(os.Getenv("POWERACORN_NUT_LAYOUT"))
 	tempfiles.SweepNative("/var/lib/poweracorn-setup")
-	tempfiles.Sweep("/etc/nut", ".poweracorn-setup-")
+	tempfiles.Sweep(directory, ".poweracorn-setup-")
 	tempfiles.Sweep("/var/lib/poweracorn-setup", ".pending-usb-", ".managed-files-")
 	return Service{shareSupported: supportsOptionalListener, shareAddress: supportedShareAddress, InspectUPS: localCapabilities, Approvals: sshcheck.HostApprovals(), Logins: localLogins, TrustedGroup: func(gid int) bool {
-		g, e := user.LookupGroup("nut")
+		g, e := user.LookupGroup(group)
 		return e == nil && g.Gid == strconv.Itoa(gid)
-	}, Config: "/etc/nut", USB: "/sys/bus/usb/devices", Backups: "/var/lib/poweracorn-setup",
+	}, Config: directory, USB: "/sys/bus/usb/devices", Backups: "/var/lib/poweracorn-setup",
 		Run: func(ctx context.Context, args ...string) (string, error) {
 			cmd := exec.CommandContext(ctx, "/usr/bin/systemctl", args...) // #nosec G204 -- Fixed unit names and operations supplied by setup.
 			out, err := cmd.Output()

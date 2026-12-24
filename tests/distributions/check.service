@@ -1,0 +1,10 @@
+[Unit]
+Description=PowerAcorn isolated installer checks
+ConditionVirtualization=container
+After=basic.target
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+ExecStart=/bin/bash /fixture/check.sh
+ExecStopPost=/usr/bin/systemctl --no-block exit
