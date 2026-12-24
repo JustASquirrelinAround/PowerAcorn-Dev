@@ -1,7 +1,7 @@
 import { Popover, Progress } from 'radix-ui'
 import { InfoCircledIcon } from '@radix-ui/react-icons'
 import { Badge } from '@radix-ui/themes'
-import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Help from './Help'
 import { markersFor, ShutdownKey, type ShutdownMarker } from './ShutdownMarkers'
 import type { ShutdownStates } from './operations'
@@ -93,10 +93,12 @@ const maxBarDevices = 3
 
 type Tick = { name: string; position: number }
 
-function ticksFor(markers: ShutdownMarker[], trigger: 'charge' | 'runtime'): Tick[] {
+function useGaugeLabels(markers: ShutdownMarker[], trigger: 'charge' | 'runtime') {
+  const [overflow, setOverflow] = useState(false)
   // markersFor already puts higher limits first, with ties ordered by name.
-  return markers.filter(marker => marker.trigger === trigger)
-    .map(({ name, limit }) => ({ name, position: trigger === 'runtime' ? limit * 60 : limit }))
+  const ticks = useMemo(() => markers.filter(marker => marker.trigger === trigger)
+    .map(({ name, limit }) => ({ name, position: trigger === 'runtime' ? limit * 60 : limit })), [markers, trigger])
+  return { ticks, summary: ticks.length > maxBarDevices || overflow, setOverflow }
 }
 
 // Draw a single band across close limits. Keep the exact setting for each
@@ -134,13 +136,13 @@ function useRuntimeScale(device: Device, highestLimit: number) {
 export default function UPSReadings({ device, name, guest, shutdown }: {
   device: Device; name: string; guest: boolean; shutdown?: ShutdownStates | null
 }) {
-  const markers = shutdown ? markersFor(shutdown, device.id) : []
-  const chargeTicks = ticksFor(markers, 'charge')
-  const runtimeTicks = ticksFor(markers, 'runtime')
+  const markers = useMemo(() => shutdown ? markersFor(shutdown, device.id) : [], [shutdown, device.id])
+  const chargeLabels = useGaugeLabels(markers, 'charge')
+  const runtimeLabels = useGaugeLabels(markers, 'runtime')
   const seconds = device.runtimeSeconds
-  const scale = useRuntimeScale(device, runtimeTicks[0]?.position ?? 0)
+  const scale = useRuntimeScale(device, runtimeLabels.ticks[0]?.position ?? 0)
   // 5:59 is still above a 5-minute trigger, even though the monitor shows whole minutes.
-  const aboveLimit = seconds != null && seconds % 60 !== 0 && runtimeTicks.some(tick => tick.position === seconds - seconds % 60)
+  const aboveLimit = seconds != null && seconds % 60 !== 0 && runtimeLabels.ticks.some(tick => tick.position === seconds - seconds % 60)
   const remaining = (aboveLimit ? '>' : '') + metricValue(seconds, 'runtime')
 
   const { readings, details } = device
@@ -190,7 +192,7 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
       <dl className="metrics">
         <div>
           <dt>Battery charge</dt><dd className={device.charge == null ? 'unreported' : undefined}>{metricValue(device.charge, '%')}</dd>
-          <Gauge label="Battery charge" value={device.charge} ticks={chargeTicks} />
+          <Gauge label="Battery charge" value={device.charge} labels={chargeLabels} />
         </div>
         <div>
           <dt>Estimated runtime <Popover.Root>
@@ -206,7 +208,7 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
             </Popover.Portal>
           </Popover.Root></dt>
           <dd className={device.runtimeSeconds == null ? 'unreported' : undefined}>{remaining}</dd>
-          <Gauge label="Estimated runtime" value={device.runtimeSeconds} max={scale} ticks={runtimeTicks} valueText={remaining}
+          <Gauge label="Estimated runtime" value={device.runtimeSeconds} max={scale} labels={runtimeLabels} valueText={remaining}
             reference={device.runtimeReferenceSeconds} onBattery={onBattery} />
         </div>
         <div>
@@ -217,8 +219,8 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
       </dl>
       {shutdown === null ? <p className="shutdown-key">Shutdown settings unavailable.</p> : <ShutdownKey
         markers={markers}
-        chargeOnBar={Number.isFinite(device.charge) && chargeTicks.length <= maxBarDevices}
-        runtimeOnBar={Number.isFinite(seconds) && runtimeTicks.length <= maxBarDevices} />}
+        chargeOnBar={Number.isFinite(device.charge) && !chargeLabels.summary}
+        runtimeOnBar={Number.isFinite(seconds) && !runtimeLabels.summary} />}
       <div className="reading-groups">
         <section>
           <h3>Input power</h3>
@@ -245,9 +247,11 @@ export default function UPSReadings({ device, name, guest, shutdown }: {
   )
 }
 
-function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBattery }: {
-  label: string; value?: number; max?: number; ticks?: Tick[]; valueText?: string; reference?: number; onBattery?: boolean
+function Gauge({ label, value, max = 100, labels, valueText, reference, onBattery }: {
+  label: string; value?: number; max?: number; labels?: ReturnType<typeof useGaugeLabels>
+  valueText?: string; reference?: number; onBattery?: boolean
 }) {
+  const ticks = labels?.ticks ?? []
   const bar = useRef<HTMLElement>(null)
   const notes = useId()
   const [width, setWidth] = useState(0)
@@ -261,9 +265,9 @@ function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBa
     return () => observer.disconnect()
   }, [measure])
 
+  const groups = useMemo(() => groupTicks(ticks, width, max), [ticks, width, max])
   if (value == null || !Number.isFinite(value)) return null
   const shown = Math.min(max, Math.max(0, value))
-  const groups = groupTicks(ticks, width, max)
   const position = (reference ?? max) / max * 100
   const showReference = valueText != null && onBattery
   const describedBy = [showReference && notes + '-scale', groups.length > 0 && notes].filter(Boolean).join(' ')
@@ -283,12 +287,7 @@ function Gauge({ label, value, max = 100, ticks = [], valueText, reference, onBa
         width: `calc(${(end - start) / max * 100}% + 3px)`,
       }} />)}
     </dd>
-    {ticks.length > maxBarDevices
-      ? <dd className="gauge-notes gauge-summary" id={notes}>
-          <span className="visually-hidden">Automatic shutdown on battery.</span>
-          <span>{ticks.length} devices · <strong>{thresholdRange(ticks, valueText != null)}</strong></span>
-        </dd>
-      : groups.length > 0 && <ThresholdLabels groups={groups} id={notes} minutes={valueText != null} />}
+    {groups.length > 0 && labels && <ThresholdLabels groups={groups} id={notes} labels={labels} minutes={valueText != null} />}
   </>
 }
 
@@ -302,9 +301,25 @@ function thresholdRange(ticks: Tick[], minutes: boolean) {
 
 // The highest threshold takes the shortest path. Each lower mark continues
 // past the preceding rows, so a wrapped name never breaks the connection.
-function ThresholdLabels({ groups, id, minutes }: {
+function ThresholdLabels({ groups, id, minutes, labels }: {
   groups: ReturnType<typeof groupTicks>; id: string; minutes: boolean
+  labels: ReturnType<typeof useGaugeLabels>
 }) {
+  const rows = useRef<HTMLSpanElement>(null)
+  const { ticks, summary, setOverflow } = labels
+  // Measure actual rendered words, including the available space after the
+  // elbow. Keep measuring while summarized so a wider card restores labels.
+  useLayoutEffect(() => {
+    const grid = rows.current
+    if (!grid) return
+    const captions = Array.from(grid.querySelectorAll<HTMLElement>('.gauge-caption'))
+    const measure = () => setOverflow(captions.some(el => el.scrollWidth > el.clientWidth))
+    measure()
+    const observer = new ResizeObserver(measure)
+    captions.forEach(el => observer.observe(el))
+    return () => observer.disconnect()
+  }, [groups, setOverflow])
+
   const single = groups.length === 1 && groups[0].ticks.length === 1
   const high = groups[0].center
   // Leave room for names when marks span the bar. Only the leaders bend,
@@ -312,29 +327,32 @@ function ThresholdLabels({ groups, id, minutes }: {
   const inset = Math.min(high, 30)
   const bend = !single && high > inset
   const rail = (center: number, index: number) => bend ? inset * (1 - index / groups.length) : center
-  return <dd className={single ? 'gauge-notes single-mark' : 'gauge-notes'} id={id}>
+  return <dd className={summary ? 'gauge-notes gauge-summary' : 'gauge-notes'} id={id}>
     <span className="visually-hidden">Automatic shutdown on battery.</span>
-    {bend && <svg className="gauge-leaders" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
-      {groups.map(({ start, center }, i) => <path key={start} vectorEffect="non-scaling-stroke"
-        d={`M${center} 0 C${center} 10 ${rail(center, i)} 10 ${rail(center, i)} 20`} />)}
-    </svg>}
-    {groups.map(({ start, center, ticks }, i) => {
-      const offset = rail(center, i)
-      const left = offset + '%'
-      return <Fragment key={start}>
-        {i > 0 && <span aria-hidden="true" className="gauge-stem" style={{ gridRow: '1 / ' + (i + 1), marginLeft: left }} />}
-        <span className="gauge-label" style={{
-          gridRow: i + 1,
-          paddingLeft: single ? 0 : inset + '%',
-          gridTemplateColumns: single ? `${center}fr auto ${100 - center}fr` : undefined,
-        }}>
-          <span className="gauge-elbow" aria-hidden="true" style={{ left, width: single ? 0 : `calc(${inset - offset}% + .65rem)` }} />
-          <span className="gauge-caption">{ticks.map(({ name, position }) => <span key={name}>
-            <bdi>{name}</bdi>{'\u00a0'}
-            <strong>{minutes ? number.format(position / 60) + '\u00a0min' : position + '%'}</strong>
-          </span>)}</span>
-        </span>
-      </Fragment>
-    })}
+    {summary && <span>{ticks.length} {ticks.length === 1 ? 'device' : 'devices'} · <strong>{thresholdRange(ticks, minutes)}</strong></span>}
+    {ticks.length <= maxBarDevices && <span ref={rows} className={single ? 'gauge-rows single-mark' : 'gauge-rows'} aria-hidden={summary}>
+      {bend && <svg className="gauge-leaders" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+        {groups.map(({ start, center }, i) => <path key={start} vectorEffect="non-scaling-stroke"
+          d={`M${center} 0 C${center} 10 ${rail(center, i)} 10 ${rail(center, i)} 20`} />)}
+      </svg>}
+      {groups.map(({ start, center, ticks }, i) => {
+        const offset = rail(center, i)
+        const left = offset + '%'
+        return <Fragment key={start}>
+          {i > 0 && <span aria-hidden="true" className="gauge-stem" style={{ gridRow: '1 / ' + (i + 1), marginLeft: left }} />}
+          <span className="gauge-label" style={{
+            gridRow: i + 1,
+            paddingLeft: single ? 0 : inset + '%',
+            gridTemplateColumns: single ? `${center}fr auto ${100 - center}fr` : undefined,
+          }}>
+            <span className="gauge-elbow" aria-hidden="true" style={{ left, width: single ? 0 : `calc(${inset - offset}% + .65rem)` }} />
+            <span className="gauge-caption">{ticks.map(({ name, position }) => <span key={name}>
+              <bdi>{name}</bdi>{' '}
+              <strong>{minutes ? number.format(position / 60) + '\u00a0min' : position + '%'}</strong>
+            </span>)}</span>
+          </span>
+        </Fragment>
+      })}
+    </span>}
   </dd>
 }

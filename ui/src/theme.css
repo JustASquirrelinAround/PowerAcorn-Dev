@@ -628,7 +628,15 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   stroke: var(--leader);
   stroke-width: 2;
 }
-.gauge-notes:has(.gauge-leaders) { padding-top: 1.5rem }
+.gauge-rows {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: normal;
+  text-align: start;
+}
+.gauge-summary .gauge-rows { position: absolute; inset: 0; visibility: hidden; overflow: hidden; text-wrap: wrap }
+.gauge-rows:has(.gauge-leaders) { padding-top: 1.5rem }
 .gauge-stem, .gauge-elbow { border-left: 2px solid var(--leader); transform: translateX(-1px) }
 .gauge-stem, .gauge-label { grid-column: 1 }
 .gauge-label { display: grid; position: relative; padding-top: .4rem; color: var(--ink); font-weight: 550 }
@@ -639,9 +647,9 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   border-bottom: 2px solid var(--leader);
   border-bottom-left-radius: .32rem;
 }
-.gauge-caption { display: grid; grid-template-columns: minmax(0, 1fr); margin-left: .95rem }
+.gauge-caption { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); margin-left: .95rem }
 .gauge-summary { padding-top: .65rem; text-align: center; text-wrap: balance }
-.gauge-label strong, .gauge-summary strong { color: var(--trigger); font-weight: 650 }
+.gauge-label strong, .gauge-summary strong { white-space: nowrap; color: var(--trigger); font-weight: 650 }
 .single-mark .gauge-label { padding-top: .65rem }
 .single-mark .gauge-caption { grid-column: 2; margin-left: 0 }
 .single-mark .gauge-elbow { height: .55rem; border-radius: 0 }

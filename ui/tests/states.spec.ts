@@ -478,6 +478,74 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
   expect((await new AxeBuilder({ page }).include('.detail').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })
 
+test('shutdown markers wrap at spaces and keep long device names readable', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const at = (limit: number, trigger = 'runtime') => ({ enabled: true, ups: 'rack', threshold: { trigger, limit } })
+  const plans: Record<string, ReturnType<typeof at>> = {
+    'Office Workstation': at(45), 'Server Room Infrastructure': at(27), 'Dream Machine': at(5),
+  }
+  await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: plans }))
+  await signIn(page)
+  await snapshot(page, {
+    source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+    devices: [{ id: 'rack', state: 'online', flags: 'OL', runtimeSeconds: 3060, runtimeReferenceSeconds: 3060, charge: 100, loadPercent: 18 }],
+  })
+  const readings = page.getByRole('region', { name: 'Selected UPS readings' })
+  const captions = readings.locator('.gauge-caption')
+  await expect(captions).toHaveCount(3)
+  for (const width of [768, 720, 1024, 1280, 1440, 360, 320]) {
+    await setupViewport(page, width)
+    await readings.screenshot({ path: info.outputPath('long-' + width + '.png') })
+    const split = await captions.locator('bdi, strong').evaluateAll(nodes => nodes.flatMap(node => {
+      const text = node.firstChild!
+      const range = document.createRange()
+      return Array.from(text.textContent!.matchAll(/[^ ]+/g)).filter(match => {
+        range.setStart(text, match.index)
+        range.setEnd(text, match.index + match[0].length)
+        return range.getClientRects().length > 1
+      }).map(match => match[0])
+    }))
+    expect.soft(split, 'Broken words at ' + width).toEqual([])
+    await expect(captions.first()).toBeVisible()
+  }
+
+  const network = 'NetworkStorageArray01'
+  delete plans['Server Room Infrastructure']
+  plans[network] = at(27)
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await setupViewport(page, 720)
+  await refresh()
+  const section = readings.getByRole('region', { name: 'Automatic shutdown' })
+  const runtime = readings.getByRole('progressbar', { name: 'Estimated runtime' })
+  await expect(section.getByRole('listitem')).toHaveText([
+    'Office Workstation · 45 min left', network + ' · 27 min left', 'Dream Machine · 5 min left',
+  ])
+  await expect(runtime).toHaveAccessibleDescription('Automatic shutdown on battery. 3 devices · 5 to 45 min')
+  await expect(captions.first()).toBeHidden()
+  await readings.screenshot({ path: info.outputPath('unbroken-720.png') })
+
+  // Stacking the metrics on a phone gives each name more room.
+  await setupViewport(page, 440)
+  await expect(section).toHaveCount(0)
+  await expect(captions.nth(1)).toBeVisible()
+  await expect(captions.nth(1)).toHaveText(network + ' 27 min')
+  await setupViewport(page, 720)
+  await expect(section).toBeVisible()
+  delete plans[network]
+  plans.Storage = at(27)
+  await refresh()
+  await expect(section).toHaveCount(0)
+  await expect(captions.nth(1)).toHaveText('Storage 27 min')
+
+  // A single oversized charge label should leave runtime labels alone.
+  plans.NetworkStorageArrayController = at(80, 'charge')
+  await refresh()
+  await expect(section.getByRole('listitem')).toHaveText(['NetworkStorageArrayController · 80% charge'])
+  await expect(readings.getByRole('progressbar', { name: 'Battery charge' }))
+    .toHaveAccessibleDescription('Automatic shutdown on battery. 1 device · 80%')
+  await expect(captions.filter({ visible: true })).toHaveCount(3)
+})
+
 test('shutdown markers summarize crowded bars and list their exact settings', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Server rack UPS' })
   const at = (trigger: 'charge' | 'runtime', limit: number) => ({ enabled: true, ups: 'rack', threshold: { trigger, limit } })
