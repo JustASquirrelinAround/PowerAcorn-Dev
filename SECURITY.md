@@ -6,4 +6,6 @@ Include the affected commit or installed version, the impact and the steps neede
 
 Keep real equipment running. Use simulated UPS readings and test credentials. Remove passwords, tokens, keys, addresses and identifying details from any examples or screenshots. Backups and shutdown logs can include account names and command text.
 
-See the [security rules on the development branch](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/blob/work/docs/SECURITY.md) for how PowerAcorn handles shutdowns, credentials and access to the dashboard.
+For information about password storage, SSH connections, shutdown behavior, release verification and what PowerAcorn sends over the network, see the [PowerAcorn security policy](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/SECURITY.md).
+
+The [security rules on the development branch](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/blob/work/docs/SECURITY.md) are the technical requirements for how PowerAcorn handles shutdowns, credentials and access to the dashboard.
