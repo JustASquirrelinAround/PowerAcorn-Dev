@@ -4,7 +4,7 @@ PowerAcorn is a self-hosted UPS monitor for homes and small offices. It uses [Ne
 
 This repository holds the source code, tests and packaging tools. Development happens on [`work`](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/tree/work). For a ready-to-install build, see [PowerAcorn releases](https://github.com/JustASquirrelinAround/PowerAcorn/releases) and the [installation guide](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md).
 
-Build 30 uses the same signed Linux downloads on x86-64 and ARM64 across Debian and Ubuntu, Fedora and Enterprise Linux, Arch Linux, and openSUSE. See [host requirements and test coverage](docs/INSTALL.md#host-requirements) for package names and repository requirements.
+PowerAcorn uses the same signed Linux downloads on x86-64 and ARM64 across Debian and Ubuntu, Fedora and Enterprise Linux, Arch Linux, and openSUSE. See [host requirements and test coverage](docs/INSTALL.md#host-requirements) for package names and repository requirements.
 
 ## Run the demo
 

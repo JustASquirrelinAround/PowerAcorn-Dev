@@ -10,7 +10,7 @@ Changes apply immediately to this browser profile at this address, including its
 
 ## Host requirements
 
-Use a conventional, writable systemd installation on x86-64 or ARM64. Build 30 uses `uname -m` and `getconf LONG_BIT` to choose a download. Use Bash, curl, OpenSSL, awk, tar and gzip. Run as root or use an account with sudo. The installer uses the host’s repositories for missing packages.
+Use a conventional, writable systemd installation on x86-64 or ARM64. The installer uses `uname -m` and `getconf LONG_BIT` to choose a download. Use Bash, curl, OpenSSL, awk, tar and gzip. Run as root or use an account with sudo. The installer uses the host’s repositories for missing packages.
 
 | Distribution | Package manager | NUT packages | Configuration |
 | --- | --- | --- | --- |
