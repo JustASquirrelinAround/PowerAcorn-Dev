@@ -29,8 +29,13 @@ func TestShippedComponents(t *testing.T) {
 		}
 		found[part.Name] = part
 	}
+	for _, name := range []string{"react", "react-dom", "@radix-ui/react-select", "@radix-ui/themes", "@radix-ui/colors", "vite", "rolldown"} {
+		if found[name].Group != "Dashboard" {
+			t.Errorf("dashboard inventory missing %s", name)
+		}
+	}
 	if found["SQLite"].Version != sqlite || found["golang.org/x/crypto"].Version != "v0.62.0" ||
-		found["react"].Group != "Dashboard" || found["sonner"].License != "MIT" || found["@playwright/test"].Name != "" {
+		found["rollup"].Name != "" || found["sonner"].License != "MIT" || found["@playwright/test"].Name != "" {
 		t.Fatalf("unexpected inventory for SQLite %s: %v", sqlite, found)
 	}
 }

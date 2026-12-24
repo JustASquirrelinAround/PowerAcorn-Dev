@@ -97,6 +97,6 @@ The installer gets NUT from the operating system. NUT retains its own license. T
 
 ## Dependencies and releases
 
-[Dependabot](.github/dependabot.yml) checks Go modules, npm packages and GitHub Actions weekly. It groups routine minor and patch updates by ecosystem and proposes major upgrades separately. Review each pull request before merging. For a dashboard update, run `make ui` on the proposed changes, review the generated assets and inventory, and include them in the change. Check the [third-party notices](THIRD-PARTY-NOTICES.txt) whenever a dependency changes.
+[Dependabot](.github/dependabot.yml) checks Go modules, npm packages and GitHub Actions weekly. It groups routine minor and patch updates by ecosystem. Major upgrades come separately, except for Vite and its React plugin, which often need to change together. Review each pull request before merging. For a dashboard update, run `make ui` on the proposed changes, review the generated assets and inventory, and include them in the change. Check the [third-party notices](THIRD-PARTY-NOTICES.txt) whenever a dependency changes.
 
 [Release builds](docs/BUILD-BUNDLES.md#build-32-and-later) include a signed CycloneDX software bill of materials. GitHub records build provenance against the Dev source tag. See [verification instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#verify-build-provenance).
