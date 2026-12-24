@@ -16,8 +16,8 @@ architectures. Packages with identical license text share one copy below.
 5. The last section lists additional npm packages for reference.
 
 Network UPS Tools (NUT) runs separately. The installer uses the operating
-system's NUT packages. Their copyright and license files are available on
-the host under /usr/share/doc/nut-server/ and /usr/share/doc/nut-client/.
+system's NUT packages. See the distribution's package documentation
+for the copyright and license files for nut, nut-server or nut-client.
 The Linux downloads do not contain NUT, systemd, Node.js or Playwright.
 
 1. Go runtime, standard library and Go modules

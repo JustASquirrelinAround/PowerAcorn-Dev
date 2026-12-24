@@ -10,7 +10,19 @@ Changes apply immediately to this browser profile at this address, including its
 
 ## Host requirements
 
-Use a 64-bit amd64 or arm64 systemd host running Debian, Ubuntu or Raspberry Pi OS. DietPi can pass the Debian checks. A full installation on DietPi still needs verification. The installer checks the installed versions of `nut-server` and `nut-client`, or refreshes the APT index and checks candidates for missing packages. Both must be at least 2.8.0. A stock Debian 11 or Ubuntu 22.04 installation with NUT 2.7.4 needs an OS or package upgrade first. Do that separately during a maintenance window.
+Use a conventional, writable systemd installation on x86-64 or ARM64. Build 30 uses `uname -m` and `getconf LONG_BIT` to choose a download. Use Bash, curl, OpenSSL, awk, tar and gzip. Run as root or use an account with sudo. The installer uses the host’s repositories for missing packages.
+
+| Distribution | Package manager | NUT packages | Configuration |
+| --- | --- | --- | --- |
+| Debian, Ubuntu, Raspberry Pi OS, DietPi | APT | `nut-server`, `nut-client` | `/etc/nut` |
+| Fedora | DNF | `nut`, `nut-client` | `/etc/ups` |
+| RHEL, Rocky Linux, AlmaLinux | DNF | `nut`, `nut-client` | `/etc/ups` |
+| Arch Linux | Pacman | `nut` | `/etc/nut` |
+| openSUSE Leap and Tumbleweed | Zypper | `nut` | `/etc/ups` |
+
+NUT 2.8.0 or later is required. A stock Debian 11 or Ubuntu 22.04 installation with NUT 2.7.4 needs an OS or package upgrade first. On Enterprise Linux, enable [EPEL and its prerequisites](https://docs.fedoraproject.org/en-US/epel/getting-started/) if your repositories lack NUT. On Arch, complete any pending full system update before installing. PowerAcorn never enables additional repositories or refreshes the Arch package database on its own. Immutable installations such as Fedora Silverblue and openSUSE MicroOS are outside this installer’s scope.
+
+When no NUT package or configuration is present, the installer checks the newly installed RPM files against their package digests. It can disable the openSUSE sample `myups` driver and example logins or repair the NUT group on Enterprise Linux. It saves the originals under `/etc/.poweracorn-nut-original.*/original`. If NUT is already installed, review any package examples yourself before using USB setup. Existing monitors and configurations stay in place.
 
 PowerAcorn checks whether systemd can load `nut.target`, `nut-server.service`, `nut-monitor.service` and an instance of `nut-driver@.service`. These checks never start a driver or change a unit. Disabled units can pass. If a unit is masked, review why before making changes. If packages were missing, PowerAcorn checks the layout after package installation and before deploying its own services.
 
@@ -18,9 +30,11 @@ PowerAcorn checks whether systemd can load `nut.target`, `nut-server.service`, `
 | --- | --- |
 | Debian 12 amd64 | NUT 2.8.0 native protection fixture |
 | Debian 13 amd64 and arm64 | NUT 2.8.1 native protection fixture |
-| Ubuntu, Raspberry Pi OS, DietPi | Full installation and hardware validation pending |
+| Debian 13, Ubuntu 24.04, Fedora 43, Arch Linux, Rocky Linux 9, AlmaLinux 10, openSUSE Leap 16.0 and Tumbleweed | [Build 30 amd64 systemd guest checks](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/actions/runs/51471688552) passed for package layout, signed installation, update, reinstall and removal |
+| RHEL | DNF selection tested with a fixture. Enterprise Linux guests used Rocky Linux and AlmaLinux with EPEL |
+| Raspberry Pi OS, DietPi | Package selection only |
 
-The [Debian fixtures](TESTING.md) exercise native protection with a dummy UPS. Full installer and physical UPS validation remain open on all targets.
+The [Debian fixtures](TESTING.md) exercise native protection with a dummy UPS. The installer guests use a local release mirror, a simulated UPS and the runner kernel. Physical USB devices and SELinux enforcement still need separate checks.
 
 ## Install
 
@@ -36,7 +50,7 @@ For a manual installation, download the installer and matching signed archive fr
 
 ### First startup
 
-The script prompts for the administrator password without echoing it. It installs missing `nut-server` and `nut-client` packages through APT, creates the PowerAcorn service accounts, and starts the web and monitoring services. Repeat runs preserve the password and TLS identity. The initial password verifier and TLS private key are stored in `/etc/poweracorn` with root ownership and restricted access for the web service.
+The script prompts for the administrator password without echoing it. It installs missing NUT packages through the system package manager, creates the PowerAcorn service accounts, and starts the web and monitoring services. Repeat runs preserve the password and TLS identity. The initial password verifier and TLS private key are stored in `/etc/poweracorn` with root ownership and restricted access for the web service.
 
 Open one of the HTTPS addresses printed by the installer from a browser on your network. For example, if the host IP is `192.168.1.42`, open `https://192.168.1.42/`. Include `https://` when entering the address. The web service listens on TCP port 443 on all IPv4 interfaces. If the address is unreachable, check that the client can reach the host and that your firewall allows TCP port 443.
 
@@ -58,9 +72,11 @@ From a root shell, use the private helper with a root-owned private script or to
 bash install-preview.sh --password-stdin < /run/secrets/poweracorn-initial
 ```
 
-For a locally verified bundle directory, use the development checkout’s `install-bundle.sh` with the same option before the directory and trusted public key. The option sets the APT frontend to noninteractive. It cannot be combined with `--verify-only`. On upgrades the existing account retains its password. Keep passwords out of shell arguments, environment variables, scripts and logs. The source installer still prompts on the terminal.
+For a locally verified bundle directory, use the development checkout’s `install-bundle.sh` with the same option before the directory and trusted public key. On Debian-based systems this also selects the noninteractive APT frontend. It cannot be combined with `--verify-only`. On upgrades the existing account retains its password. Keep passwords out of shell arguments, environment variables, scripts and logs. The source installer still prompts on the terminal.
 
 ## Check access from another device
+
+On SELinux hosts, keep enforcement enabled. PowerAcorn uses `restorecon` from `policycoreutils` for its binary and units. If access is denied, check `sudo ausearch -m AVC -ts recent` and the service journal.
 
 The installer reports active UFW and firewalld services when their tools are available. It never changes firewall rules. A successful local HTTPS check does not establish that a remote device can connect. Check routing and the firewall on the server and restrict access to your trusted subnet. Review `sudo ufw status verbose` or `sudo firewall-cmd --get-active-zones`. For example, if your trusted subnet is `192.168.1.0/24`, an administrator using UFW can allow just that source with `sudo ufw allow from 192.168.1.0/24 to any port 443 proto tcp`. With firewalld, first verify which sources the chosen zone covers before allowing HTTPS.
 
@@ -172,7 +188,7 @@ If the USB HID driver reports a permission error, open **Fix USB permissions** i
 If `usbhid-ups` uses a full CPU core after setup, record the driver package version and check the journal for repeated USB errors or reload messages. If you already rebooted, query the previous boot if its journal was retained.
 
 ```sh
-dpkg-query -W nut-server
+upsd -V
 sudo journalctl -b -1 -u 'nut-driver@*.service' -u nut-server.service -n 100 --no-pager
 ```
 
@@ -190,7 +206,7 @@ Changes require utility power on every UPS, the original managed configuration, 
 
 Troubleshooting also shows the NUT server’s boot setting and the active and boot states for recognized PowerAcorn USB driver units. A distribution may start a driver through the NUT enumerator. Verify operation after a planned reboot before relying on it.
 
-After a new verified USB setup, **Troubleshooting → Details → Service health → Managed NUT files** compares `ups.conf` and `nut.conf` with the files saved at setup. Select **Refresh service status** to check again. UPS setup also identifies changes. Inspect the listed files under `/etc/nut` on the host. Changes can include comments, permissions or ownership. PowerAcorn leaves external changes in place and blocks Start over when a saved comparison fails.
+After a new verified USB setup, **Troubleshooting → Details → Service health → Managed NUT files** compares `ups.conf` and `nut.conf` with the files saved at setup. Select **Refresh service status** to check again. UPS setup also identifies changes. Inspect the listed files under `/etc/nut` or `/etc/ups` as shown in the host requirements. Changes can include comments, permissions or ownership. PowerAcorn leaves external changes in place and blocks Start over when a saved comparison fails.
 
 **No saved comparison** is expected for existing installations upgraded from older builds and for imported UPSes. You can keep monitoring. There is no need to reset the UPS to upgrade. A file match does not verify native shutdown protection.
 

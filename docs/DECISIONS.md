@@ -294,3 +294,11 @@ Keep host changes local. The browser can check releases and match backup records
 ## Build 28 · Dashboard notices and local upgrades
 
 Let the installed web service check for releases once a day, with an opt-out for offline networks. Leave the installation decision and root privileges on the server. This keeps a compromised dashboard session from installing software. The server command reuses the signed installer and stops if it cannot confirm utility power, so it does not deliberately restart monitoring during an outage.
+
+## Build 30 · Linux distribution support
+
+Keep one signed archive per CPU architecture. The public installer, private helper and installed updater all select the same payload. Only the signed root installer selects OS packages. It uses explicit OS identifiers so an unrelated derivative cannot accidentally get a different distribution’s NUT settings.
+
+Use the packaged NUT services and user accounts. Bind the setup service to the system’s NUT directory and credential group. Preserve the supplied shutdown command and reject unrecognized monitor directives. Special handling of RPM examples applies only to newly installed, unchanged files when neither NUT nor its configuration was present. Save a private copy first. Upgrades never run this step.
+
+Keep the LAN firewall, SELinux policy and repository selection under the owner’s control. The installer reports issues and leaves these policies in place.

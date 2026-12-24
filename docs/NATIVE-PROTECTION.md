@@ -2,6 +2,8 @@
 
 PowerAcorn’s USB wizard checks that NUT can read the UPS. The Linux host needs its own NUT monitor, `upsmon`, to respond to critical power conditions. Keep that path independent of PowerAcorn, SSH, email and the dashboard.
 
+The commands below use `/etc/nut`. On Fedora, Enterprise Linux and openSUSE use `/etc/ups` instead.
+
 This walkthrough is for a single Linux host with a single power supply backed by one local UPS. For multiple supplies, remote clients, shared UPSes or existing primary monitors, review the topology with the person responsible for NUT. A list of devices in PowerAcorn cannot tell you which outlets feed the host.
 
 ## Turn on server protection in the browser
@@ -12,7 +14,7 @@ When the wizard confirms readings, follow the server protection link to **Shutdo
 2. Confirm the single supply, absence of another primary and that all equipment on these outlets can safely lose power. After host shutdown the UPS may cut output to every load. Automatic restart depends on UPS and firmware settings. Enter the administrator password and select **Enable server protection**. Enabling this permits native NUT to shut down the Linux host during a critical power event. The installer and USB wizard never enable it automatically.
 3. In **Troubleshooting → Details → Server protection**, check the host supply, monitor state, login count and startup at boot. Check the server and drivers under **Service health**. Verify again after the next planned maintenance reboot. A login count alone cannot identify a client or prove safe shutdown.
 
-The helper accepts a verified PowerAcorn USB configuration with its original backup, local NUT 2.8, supported systemd units, package-default Debian monitor directives, no custom server accounts or listeners, and root-owned `root:nut` credential files at mode `0640`. It preserves the distribution shutdown command and flag. It appends a random local primary account and one monitor line, reloads the server, starts the monitor and enables startup. It never stops an active monitor. On an interrupted change, reopen the same step and confirm the original supply. If files changed, preserve the private backup in `/var/lib/poweracorn-setup` and review the installation locally.
+The helper accepts a verified PowerAcorn USB configuration with its original backup, local NUT 2.8, supported systemd units, reviewed package-default monitor directives, no custom server accounts or listeners, and credential files owned by `root:nut` (or `root:upsd` for openSUSE) at mode `0640`. It preserves the distribution shutdown command and flag. It appends a random local primary account and one monitor line, reloads the server, starts the monitor and enables startup. It never stops an active monitor. On an interrupted change, reopen the same step and confirm the original supply. If files changed, preserve the private backup in `/var/lib/poweracorn-setup` and review the installation locally.
 
 For custom settings, a working monitor, multiple supplies or other NUT versions, use the manual review below. Never add a duplicate primary.
 

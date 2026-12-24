@@ -2,7 +2,7 @@
 
 ## Deployment
 
-PowerAcorn runs as a set of systemd services on a Linux host. The [installer](INSTALL.md#host-requirements) targets 64-bit x86 and ARM systems running Debian, Ubuntu or Raspberry Pi OS. DietPi uses the Debian checks when it identifies as Debian. The installer uses APT for missing NUT packages and checks for NUT 2.8.0 or later and compatible service units.
+PowerAcorn runs as systemd services on 64-bit x86 or ARM Linux. Each signed archive contains the same installer for all [target distributions](INSTALL.md#host-requirements). It selects the native package manager and NUT layout from the OS identifier. Only the setup service gets write access to the selected NUT directory. The update command verifies the same archive and uses installed dependencies without changing repositories or upgrading NUT.
 
 Vite builds the React and TypeScript dashboard into `internal/web/dist`. Go embeds those files in the executable. The installed server needs neither Node.js nor a desktop environment.
 
