@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import type { Plugin } from 'vite'
 
-// Count the modules Rollup actually ships. The lockfile alone includes the
+// Count the modules Rolldown actually ships. The lockfile alone includes the
 // test runner, platform-specific tools and unused parts of the Radix barrel.
 export function dashboardInventory(): Plugin {
   return {
@@ -11,7 +11,7 @@ export function dashboardInventory(): Plugin {
     generateBundle(_, output) {
       const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'))
       // CSS imports get flattened, and generated helpers have virtual IDs.
-      const roots = new Set(['@radix-ui/themes', '@radix-ui/colors', 'vite', 'rollup'].map(name => 'node_modules/' + name))
+      const roots = new Set(['@radix-ui/themes', '@radix-ui/colors', 'vite', 'rolldown'].map(name => 'node_modules/' + name))
       for (const chunk of Object.values(output)) {
         if (chunk.type !== 'chunk') continue
         for (const [id, mod] of Object.entries(chunk.modules)) {

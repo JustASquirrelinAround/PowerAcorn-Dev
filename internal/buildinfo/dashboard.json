@@ -230,11 +230,6 @@
     "license": "MIT"
   },
   {
-    "name": "radix-ui",
-    "version": "1.8.4",
-    "license": "MIT"
-  },
-  {
     "name": "react",
     "version": "19.3.1",
     "license": "MIT"
@@ -260,8 +255,8 @@
     "license": "MIT"
   },
   {
-    "name": "rollup",
-    "version": "4.69.0",
+    "name": "rolldown",
+    "version": "1.5.1",
     "license": "MIT"
   },
   {
@@ -291,7 +286,7 @@
   },
   {
     "name": "vite",
-    "version": "7.3.8",
+    "version": "8.4.4",
     "license": "MIT"
   }
 ]
