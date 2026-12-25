@@ -538,9 +538,11 @@ test('shutdown markers wrap at spaces and keep long device names readable', asyn
   await expect(captions.nth(1)).toHaveText('Storage 27 min')
 
   // A single oversized charge label should leave runtime labels alone.
-  plans.NetworkStorageArrayController = at(80, 'charge')
+  // Use a name wider than the whole charge column, even with the narrower Nunito Sans glyphs.
+  const controller = 'ServerRoomNetworkStorageArrayController01'
+  plans[controller] = at(80, 'charge')
   await refresh()
-  await expect(section.getByRole('listitem')).toHaveText(['NetworkStorageArrayController · 80% charge'])
+  await expect(section.getByRole('listitem')).toHaveText([controller + ' · 80% charge'])
   await expect(readings.getByRole('progressbar', { name: 'Battery charge' }))
     .toHaveAccessibleDescription('Automatic shutdown on battery. 1 device · 80%')
   await expect(captions.filter({ visible: true })).toHaveCount(3)
