@@ -34,7 +34,8 @@ func TestShippedComponents(t *testing.T) {
 			t.Errorf("dashboard inventory missing %s", name)
 		}
 	}
-	if found["SQLite"].Version != sqlite || found["golang.org/x/crypto"].Version != "v0.62.0" ||
+	if found["@fontsource-variable/nunito-sans"].License != "OFL-1.1" ||
+		found["SQLite"].Version != sqlite || found["golang.org/x/crypto"].Version != "v0.62.0" ||
 		found["rollup"].Name != "" || found["sonner"].License != "MIT" || found["@playwright/test"].Name != "" {
 		t.Fatalf("unexpected inventory for SQLite %s: %v", sqlite, found)
 	}

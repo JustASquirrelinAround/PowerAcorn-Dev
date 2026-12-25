@@ -64,6 +64,9 @@ func (s *Server) HTTPMonitor(address string) (http.Handler, error) {
 			http.ServeFileFS(w, r, files, "theme.js")
 		case "/signin.css":
 			http.ServeFileFS(w, r, files, "signin.css")
+		case "/nunito-sans-latin.woff2":
+			w.Header().Set("Content-Type", "font/woff2")
+			http.ServeFileFS(w, r, files, "nunito-sans-latin.woff2")
 		case "/favicon.png":
 			http.ServeFileFS(w, r, files, "favicon.png")
 		case guestSnapshotPath, guestEventsPath:

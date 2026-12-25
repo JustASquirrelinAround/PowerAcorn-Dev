@@ -18,7 +18,7 @@ PowerAcorn must have its own recognizable visual identity, designed around UPS o
 - Choose layout based on the operator's task. Prioritize power state, data freshness, battery runtime and pending actions. Use tables, compact status rows, charts or panels where each serves a purpose.
 - Build consistent responsive layouts for desktop, tablet and phone, with light and dark themes, accessible contrast, visible keyboard focus and reduced-motion support. Never rely on color alone for critical state.
 - Design loading, empty, offline, stale, error, permission-denied and recovery states intentionally. Clearly distinguish simulation from live equipment. Do not trade operational clarity or safety for originality.
-- Use local assets and fonts where practical; avoid unnecessary external requests or heavy visual dependencies.
+- Serve Nunito Sans locally on the website, sign-in page and dashboard. Use the variable Latin font with a system fallback, tabular numerals for changing readings and monospace for commands and identifiers. The dashboard must work without an internet connection.
 
 ## Product language
 Write like a human maintaining a professional Linux administration tool. Use short, natural, specific wording in navigation, labels, setup instructions, notifications, confirmations, errors, documentation and installer output. Avoid AI-style filler, marketing hype, buzzwords, excessive adjectives, repetitive explanations, unnecessary em dashes, forced enthusiasm, emojis and vague reassurance. Do not describe functionality as seamless, effortless, intelligent or powerful without a concrete reason. Prefer established NUT and Linux terminology where accurate, explaining unfamiliar concepts only when useful.

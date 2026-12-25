@@ -11,7 +11,7 @@
   --gray-6: var(--line);
   --accent-3: var(--select);
   --accent-11: var(--accent);
-  --default-font-family: system-ui, sans-serif;
+  --default-font-family: 'Nunito Sans', system-ui, sans-serif;
 }
 .rt-Button.action {
   background: var(--accent-3);
@@ -649,7 +649,7 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 }
 .gauge-caption { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); margin-left: .95rem }
 .gauge-summary { padding-top: .65rem; text-align: center; text-wrap: balance }
-.gauge-label strong, .gauge-summary strong { white-space: nowrap; color: var(--trigger); font-weight: 650 }
+.gauge-label strong, .gauge-summary strong { white-space: nowrap; color: var(--trigger); font-weight: 740 }
 .single-mark .gauge-label { padding-top: .65rem }
 .single-mark .gauge-caption { grid-column: 2; margin-left: 0 }
 .single-mark .gauge-elbow { height: .55rem; border-radius: 0 }

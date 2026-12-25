@@ -14,6 +14,12 @@ test('sign-in explains an invalid access code and accepts a corrected entry', as
   const favicon = await page.request.get('/favicon.png')
   expect(favicon.ok()).toBe(true)
   expect(favicon.headers()['content-type']).toBe('image/png')
+  // The sign-in page must be able to fetch the embedded font before authentication.
+  const fonts = await page.evaluate(async () => {
+    const faces = await document.fonts.load('825 24px "Nunito Sans"')
+    return faces.map(face => face.status)
+  })
+  expect(fonts).toEqual(['loaded'])
   await page.getByLabel('Access code').fill('wrong')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toContainText('The access code is incorrect, expired, or already used')

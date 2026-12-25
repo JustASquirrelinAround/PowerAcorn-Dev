@@ -660,6 +660,9 @@ test('the HTTP monitor renders live readings without a sign-in action', async ({
   await page.route(`${origin}/favicon.png`, async route => {
     await route.fulfill({ contentType: 'image/png', body: await readFile(new URL('favicon.png', assets)) })
   })
+  await page.route(`${origin}/nunito-sans-latin.woff2`, async route => {
+    await route.fulfill({ contentType: 'font/woff2', body: await readFile(new URL('nunito-sans-latin.woff2', assets)) })
+  })
   await page.route(`${origin}/signin.css`, async route => {
     await route.fulfill({ contentType: 'text/css', body: await readFile(new URL('signin.css', assets)) })
   })

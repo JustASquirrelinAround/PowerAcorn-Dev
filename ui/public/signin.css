@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('nunito-sans-latin.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
   --shell: min(88rem, 94%);
@@ -17,7 +24,7 @@
   --error-line: light-dark(#a63931, #f39289);
   color: var(--ink);
   background: var(--bg);
-  font: 100%/1.45 system-ui, sans-serif;
+  font: 450 100%/1.45 'Nunito Sans', system-ui, sans-serif;
 }
 :root[data-theme="light"] { color-scheme: light }
 :root[data-theme="dark"] { color-scheme: dark }
@@ -27,7 +34,8 @@ input, textarea { caret-color: var(--accent) }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 a, button { text-underline-offset: .18em }
 button, summary, label { overflow-wrap: anywhere }
-h2 { font-size: 1.15rem; line-height: 1.3; letter-spacing: -.015em; overflow-wrap: anywhere }
+h3 { font-weight: 740 }
+h2 { font-weight: 780; font-size: 1.15rem; line-height: 1.3; letter-spacing: -.015em; overflow-wrap: anywhere }
 p { text-wrap: pretty; overflow-wrap: anywhere }
 body, h1, h2, p, dl, dd { margin: 0 }
 button, input { font: inherit }
@@ -35,7 +43,7 @@ button, input, select { touch-action: manipulation }
 .mast { background: var(--mast); color: #f0faf6; border-bottom: 2px solid #5dbb97 }
 .mast > div, main { width: var(--shell); margin-inline: auto }
 .mast > div { display: flex; align-items: center; justify-content: space-between; min-height: 4rem }
-.mast strong { display: flex; align-items: center; gap: .8rem; font-size: 1.35rem; letter-spacing: -.035em }
+.mast strong { display: flex; align-items: center; gap: .8rem; font-size: 1.35rem; font-weight: 825; letter-spacing: -.04em }
 .mast strong::before { content: ''; display: block; width: 1rem; height: 1rem; border: 3px solid #8cedc8; border-top-color: transparent; border-radius: 50% }
 .mast strong { position: relative }
 .mast strong::after { content: ''; position: absolute; left: .59rem; height: .72rem; width: 3px; background: #8cedc8; top: calc(50% - .76rem); border-radius: 2px }
@@ -43,7 +51,7 @@ button, input, select { touch-action: manipulation }
 main { padding-block: clamp(2rem, 5vw, 4.5rem) }
 .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-bottom: 1.25rem }
 .heading .action { margin-top: 0 }
-h1 { font-size: clamp(1.65rem, 3vw, 2.15rem); line-height: 1.2; letter-spacing: -.035em; text-wrap: balance }
+h1 { font-weight: 825; font-size: clamp(1.65rem, 3vw, 2.15rem); line-height: 1.2; letter-spacing: -.035em; text-wrap: balance }
 .metadata { display: grid; justify-items: end; gap: .25rem; color: var(--muted); font-size: .85rem }
 .status { font-weight: 650; color: var(--ink) }
 .status::before { content: ''; display: inline-block; width: .55rem; height: .55rem; margin-right: .5rem; border-radius: 50%; border: 1px solid currentColor }
@@ -81,7 +89,10 @@ code { font-family: ui-monospace, monospace }
 .metrics > div + div { border-left: 1px solid var(--line) }
 dt { color: var(--muted); font-size: .88rem; font-weight: 550 }
 dd { font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums }
-.metrics dd { font-size: clamp(1.3rem, 5.5cqi, 2.2rem); letter-spacing: -.03em; overflow-wrap: anywhere }
+.metadata { font-variant-numeric: tabular-nums }
+.metrics dt, .reading-groups dt { font-weight: 575 }
+.reading-groups dd { font-weight: 685 }
+.metrics dd { font-weight: 790; font-size: clamp(1.3rem, 5.5cqi, 2.2rem); letter-spacing: -.03em; overflow-wrap: anywhere }
 .metrics .unreported { font-size: clamp(1rem, 4cqi, 1.5rem); color: var(--muted); letter-spacing: 0; font-weight: 550; line-height: 1.85 }
 .gauge { height: .55rem; background: var(--line); border-radius: .12rem; overflow: hidden; max-width: 19rem; margin-top: .7rem }
 .reading-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1.25rem 0; padding-block: 1.15rem; border-top: 1px solid var(--line) }

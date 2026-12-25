@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { dashboardInventory } from './inventory.ts'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -7,6 +8,14 @@ export default defineConfig({
   optimizeDeps: { exclude: ['sonner', 'radix-ui', '@radix-ui/themes'] },
   plugins: [react(), dashboardInventory(), {
     name: 'poweracorn-external-css',
+    // The standalone sign-in page and the React app share signin.css.
+    buildStart() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'nunito-sans-latin.woff2',
+        source: readFileSync('node_modules/@fontsource-variable/nunito-sans/files/nunito-sans-latin-wght-normal.woff2'),
+      })
+    },
     enforce: 'pre',
     transform(source, id) {
       // Keep Radix's scroll lock counter and event guards. The static stylesheet

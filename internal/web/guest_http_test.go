@@ -41,6 +41,7 @@ func TestHTTPMonitorExposesOnlyGuestReadings(t *testing.T) {
 		{"GET", ip + ":80", "/", "100.64.0.1:1234", 200, `data-mode="http-monitor" data-version="` + buildinfo.Version() + `"`},
 		{"GET", ip, "/favicon.png", lan, 200, ""},
 		{"GET", ip, "/signin.css", lan, 200, ".mast"},
+		{"GET", ip, "/nunito-sans-latin.woff2", lan, 200, "wOF2"},
 		{"GET", ip, "/theme.js", lan, 200, "poweracorn.theme"},
 		{"GET", ip, guestSnapshotPath, lan, 200, `"output.voltage":120.5`},
 		{"POST", ip, guestSnapshotPath, lan, 405, ""},
