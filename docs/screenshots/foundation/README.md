@@ -1,6 +1,6 @@
-# Foundation screenshots
+# Foundation screenshots (archive)
 
-See the [current page review](../visual-review/README.md) for all installed pages. This folder also retains screenshots from earlier development passes.
+These screenshots record early development work. See the [current dashboard gallery](../current/README.md) for the latest examples.
 
 The expanded monitor shows grouped input, output, and battery readings, with NUT codes explained under **NUT status details**. See [desktop in light mode](desktop-expanded-monitor.png) and [phone in dark mode](phone-expanded-monitor.png) with test readings.
 The [first UPS screen](first-ups-setup.png) shows what to do before the installed monitor receives readings.
@@ -11,7 +11,7 @@ Existing local devices can be selected in [Add a UPS → Remember these UPS devi
 The installed History page shows retained power events and CSV export controls in a [desktop table](desktop-power-history.png) and a [phone list](phone-power-history.png).
 The React review also includes the [monitor on a phone in dark mode](phone-dark.png) and [stale readings on a tablet](tablet-stale.png).
 
-For the current menus and editors, see the [installed dashboard](../visual-review/README.md).
+See also the [earlier menu and editor reviews](../visual-review/README.md).
 
 ## Responsive review
 

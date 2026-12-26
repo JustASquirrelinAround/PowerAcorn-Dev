@@ -10,6 +10,32 @@ Run `cd ui && npm run test:e2e -- -g "runtime reference|shutdown markers|guest m
 
 After `make build`, run `cd ui && npm run test:e2e -- -g "date and time|installed page layout|battery review estimate"`. Fixtures exercise both setup routes, clock and date choices, local midnight, leap days west of UTC, storage failures, tab synchronization and the Preferences layout down to 320 px.
 
+## Refresh the screenshots
+
+Run these commands from PowerAcorn-Dev with Node 24. Playwright uses the embedded dashboard in `internal/web/dist`. Run `make ui` first if you changed the UI and still need to rebuild those files.
+
+```sh
+cd ui
+npm ci --ignore-scripts
+npx playwright install chromium
+node tests/screenshots.ts
+```
+
+For later runs with the same dependencies, use `node ui/tests/screenshots.ts` from the repository root. To use a local Chrome or Chromium, skip the browser install and set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolute path. An optional argument selects a different staging directory.
+
+The script uses a fixed clock, US English and the Chicago time zone. It reads the build label from `packaging/sequence` and `packaging/preview/source`. The data in `ui/tests/screenshotData.ts` goes through the same simulated stream as the browser tests. The script intercepts dashboard requests, rejects writes and unexpected endpoints, checks the font and waits for the selected chart reading. It never needs a running installation, credentials or hardware.
+
+Review the images under `bin/screenshots/` before copying them into the matching checkouts.
+
+| Directory in the staging area | What to check |
+| --- | --- |
+| `PowerAcorn-Dev/docs/screenshots/current/` | Compare the desktop, tablet and phone images with the [gallery index](screenshots/current/README.md). Keep earlier build reviews intact. |
+| `PowerAcorn/screenshots/` | The website and README share these files. Check both themes, tablet and phone splits, zoom, captions and full-size links. |
+| `PowerAcorn/site/` | Check the project link preview at 1200 × 630. |
+| `justasquirrelinaround.com/assets/` | Check the rack screen and its link preview. To capture the latter, keep a checkout named `justasquirrelinaround.com` beside PowerAcorn-Dev. The preview uses the new monitor image directly. |
+
+Check the image dimensions against each site's HTML and CSS. If a screenshot changes shape, update its dimensions and review the layout again. The command only generates files. Review, commit and publish each affected repository separately.
+
 ## Required safety scenarios
 
 - Use fresh local battery polls for each supported threshold. Reject missing measurements, contradictory flags, lost communication, stale data, simulation and restarts alone.
@@ -74,7 +100,7 @@ The Playwright test named `battery dialog stays centered` checks both viewport a
 
 The first USB setup test checks the collapsed Advanced connection check arrow at rest before taking screenshots at 1280, 768 and 360 pixels. Returning import tests keep the first visit editable and skip saved formats on later visits.
 
-The installed page layout test uses fixture data across the dashboard, including both Shutdown tabs and UPS setup flows. It checks the page title, heading, console, horizontal overflow, masthead edges and top alignment of adjacent panels. Run it with `cd ui && npx playwright test -g "installed page layout"` after `make build`. It checks 320, 360, 768 and 1280 CSS pixels and captures the three larger widths under `ui/test-results`. Compare with the [review screenshots](screenshots/visual-review/README.md). The outage test also checks that the administrator can reach shutdown diagnostics while measurements are unavailable.
+The installed page layout test uses fixture data across the dashboard, including both Shutdown tabs and UPS setup flows. It checks the page title, heading, console, horizontal overflow, masthead edges and top alignment of adjacent panels. Run it with `cd ui && npx playwright test -g "installed page layout"` after `make build`. It checks 320, 360, 768 and 1280 CSS pixels and captures the three larger widths under `ui/test-results`. Compare with the [current dashboard gallery](screenshots/current/README.md). The outage test also checks that the administrator can reach shutdown diagnostics while measurements are unavailable.
 
 The Playwright suite builds and starts the real HTTPS demo, signs in with its disposable access code, and checks the monitor through a complete outage and recovery. It exercises the six destinations, session filters, CSV export and local preferences without contacting management endpoints. Deterministic browser fixtures cover stale and malformed readings, an interrupted stream, permission denial, session expiry, and the USB setup review, rollback feedback and retry. Setup fixtures do not reach the privileged helper. The Go tests cover its configuration and authorization behavior separately. Interrupted setup fixtures cover both file writes, already-running verified setups, changed files, unknown and active service states, and password confirmation. Troubleshooting tests cover a missing setup service alongside available automation data. Journal tests verify retry and successful opening after an initial failure.
 

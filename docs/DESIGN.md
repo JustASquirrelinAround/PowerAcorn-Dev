@@ -110,7 +110,7 @@ On settings pages, align headings, card edges and related actions within each ro
 
 Use outlined buttons for secondary actions, including downloads. Keep links for ordinary destinations. Make the name and its outlined **Edit** label a single button. Keep adjacent controls centered and allow groups to wrap on narrow screens.
 
-Align the masthead with the edges of the page, use the same content inset for headings and record columns, and align adjacent settings panels by their top edges. Keep labels with their values when a table becomes a list. Use **Go to** for compact navigation. The [visual review](screenshots/visual-review/README.md) covers all installed pages.
+Align the masthead with the edges of the page, use the same content inset for headings and record columns, and align adjacent settings panels by their top edges. Keep labels with their values when a table becomes a list. Use **Go to** for compact navigation. See the [current dashboard gallery](screenshots/current/README.md) for examples at three widths.
 
 In Readings, label the selected measurement, units, sample dots and grid values. Draw lines only between consecutive intervals. Show the saved value and local timestamp on hover or tap. Provide one keyboard stop for the chart with arrow keys, Home, End and Escape. Keep the selected point visible and the tooltip within the plot.
 

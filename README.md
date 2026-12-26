@@ -83,7 +83,7 @@ Don't run real shutdown commands or UPS hardware changes on a development machin
 ## Further reading
 
 - [Architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md) and [interface guidelines](docs/DESIGN.md)
-- [Requirements](docs/REQUIREMENTS.md), [roadmap](docs/ROADMAP.md) and [dashboard screenshots](docs/screenshots/visual-review/README.md)
+- [Requirements](docs/REQUIREMENTS.md), [roadmap](docs/ROADMAP.md) and [dashboard screenshots](docs/screenshots/current/README.md)
 - [First UPS setup](docs/QUICKSTART.md), [installation details](docs/INSTALL.md) and [native server protection](docs/NATIVE-PROTECTION.md)
 - [Building signed releases](docs/BUILD-BUNDLES.md) and [reporting a security issue](SECURITY.md)
 

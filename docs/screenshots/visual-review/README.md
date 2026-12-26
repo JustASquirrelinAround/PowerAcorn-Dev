@@ -1,4 +1,6 @@
-# PowerAcorn page review
+# PowerAcorn page review (archive)
+
+These examples preserve the layout and behavior under review in earlier builds. See the [current dashboard gallery](../current/README.md) for the latest examples.
 
 These Chromium screenshots use the embedded PowerAcorn interface with test UPS readings, simulated service responses and local timestamps. The sign-in examples render the installed HTML template and stylesheet. No hardware was connected.
 
