@@ -47,7 +47,7 @@ New Windows setups force apps to close so a prompt about unsaved work can’t ho
 
 ### Hardware checks
 
-The maintainer reported a successful manual SSH shutdown on a UniFi NAS and a successful SSH login on a Dream Machine SE running UniFi OS 6.0.19. Those are separate results. Neither confirms an automatic outage and recovery cycle. Treat device guides as suggestions until you’ve checked the exact hardware and software. See [known limits](docs/INSTALL.md#known-limits) and the [release checks](docs/ROADMAP.md#release-gates).
+Check the [hardware reports and device guides](docs/COMPATIBILITY.md) for results by model. Use the [1.0 testing checklist](docs/TESTING-1.0.md) to record candidate results, including a full outage and recovery. See [known limits](docs/INSTALL.md#known-limits) and the [release gates](docs/ROADMAP.md#release-gates).
 
 ## Where to start in the code
 

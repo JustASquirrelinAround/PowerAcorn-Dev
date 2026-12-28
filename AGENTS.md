@@ -16,7 +16,18 @@ Before adding any security control, identify the realistic home LAN attack it st
 
 ## Product experience
 
-Use one Off/On switch, Test connection (login and read-only permission queries, never run the shutdown command) and Preview (local explanation) per SSH device. Keep Test shutdown separate. Only an installed administrator confirming the password for this one action can send the saved command during verified utility power. Never retry a manual test or change automatic protection as a side effect. Offer editable Synology, UniFi and generic Linux presets. No signed operator grants, witnesses, generations, device or firmware gates, fixed trigger, mode selector, rehearsal tools, background rehearsal watches, maintenance controls, redundant supplies, estimates or power-on plans. Allow informational ping checks for enabled SSH devices, with infrequent TCP fallback. Yield to shutdown attempts and retries. Network status never authorizes a command. Recommend “turn on when power returns” on the device. For uncertain delivery log “Shutdown sent, couldn't confirm” and continue. Never block the next outage.
+Use one Off/On switch, Test connection (login and read-only permission queries, never run the shutdown command) and Preview (local explanation) per SSH device. Keep Test shutdown separate. Only an installed administrator confirming the password for this one action can send the saved command during verified utility power. Never retry a manual test or change automatic protection as a side effect. Offer editable Synology, UniFi and generic Linux presets. No signed operator grants, witnesses, generations, device or firmware gates, fixed trigger, mode selector, rehearsal tools or background rehearsals, maintenance controls, redundant supplies, estimates or power-on plans. Recommend “turn on when power returns” on the device. For uncertain delivery log “Shutdown sent, couldn't confirm” and continue. Never block the next outage.
+
+## Decisions to preserve in future reviews
+
+These choices reflect the home and small-office workflow. Check for regressions against them. Reopen a decision when there is new evidence or the owner changes direction.
+
+- Keep the five-step SSH setup. Show device instructions inside SSH connection, expanded for a new login and collapsed on edit. Confirm a new device password locally to catch typos before a network attempt. Keep Show passwords and immediate match feedback. Login verification checks the account. Review checks permission. Neither sends a shutdown command.
+- Keep background reachability for enabled SSH devices so people can see what came back after an outage. These are informational checks, separate from rehearsals. Ping first. Limit SSH port checks on utility power and suspend them on battery until that device has dispatched for this outage. Yield to shutdown attempts and retries. A skipped check proves nothing. Network status never authorizes, cancels or confirms a shutdown.
+- Treat presets as editable guides. Record actual models, versions and results in [hardware reports](docs/COMPATIBILITY.md). Distinguish login, manual power-off and automatic recovery. Do not infer compatibility from a suggested command.
+- Keep the initial browser instructions short. The installer checks local HTTPS readiness. Users do not have to compare a certificate code. Preserve release signature verification and SSH host key checks.
+- Keep the faster UI-only push checks. Full Foundation runs the entire browser suite on backend, installer, workflow and release changes. Check both jobs before reporting a coverage gap.
+- Keep the PowerAcorn License. The preview version stays in place until the owner approves a stable candidate. Follow the [1.0 testing checklist](docs/TESTING-1.0.md) and [stable packaging steps](docs/BUILD-BUNDLES.md#stable-release-checklist).
 
 ## Engineering workflow
 

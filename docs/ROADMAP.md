@@ -2,6 +2,12 @@
 
 PowerAcorn is in public beta. The first stable release covers monitoring, native NUT protection for the server, SSH shutdown for other devices and email alerts on a private network. See [known limits](INSTALL.md#known-limits) and the [published release history](https://github.com/JustASquirrelinAround/PowerAcorn/releases) for what ships today.
 
+## Build 43
+
+- Keep SSH port checks out of the way during an outage. Show when a protected device last replied between checks.
+- Put the device guide and SSH login together in a five-step setup. Keep keyboard focus on the destination without outlining the whole dashboard.
+- Track [hardware reports](COMPATIBILITY.md) and record [1.0 test results](TESTING-1.0.md) separately from automated checks.
+
 ## Build 42
 
 - Make password recovery and interrupted USB setup easier to find. Show which UPS the server uses when viewing a different UPS.
@@ -11,7 +17,7 @@ PowerAcorn is in public beta. The first stable release covers monitoring, native
 
 ## Release gates
 
-Before publishing 1.0.0, record the build, hardware model, firmware or OS, and outcome for each applicable check. A login result, a manual shutdown and an automatic outage are different tests.
+Use the [1.0 testing checklist](TESTING-1.0.md). Before publishing 1.0.0, record the build, hardware model, firmware or OS, and outcome for each applicable check. A login result, a manual shutdown and an automatic outage are different tests.
 
 - [ ] Run the [Linux installer matrix](TESTING.md#linux-installer-guests), independent NUT guests and rollback checks on the release candidate. Resolve critical safety, security and accessibility failures.
 - [ ] Verify installation and restart on a physical ARM64 Raspberry Pi. Check the USB driver after a reboot.
@@ -20,7 +26,7 @@ Before publishing 1.0.0, record the build, hardware model, firmware or OS, and o
 - [ ] Validate SSH shutdown on the intended UniFi console, Synology NAS and Linux computer. Check Windows privileges and forced app closure and macOS sudo before claiming support. Keep unverified combinations labeled as guides.
 - [ ] Follow the [stable packaging checklist](BUILD-BUNDLES.md#stable-release-checklist). Verify both platforms, signatures, SBOM, provenance and the default switch to stable updates. Obtain owner approval before publication. Keep the [PowerAcorn License](../LICENSE).
 
-The maintainer confirmed a manual SSH shutdown on a UniFi NAS and a successful login on a Dream Machine SE running UniFi OS 6.0.19. Neither result completes the outage test.
+See [physical hardware results](COMPATIBILITY.md#hardware-reports) for the scope of each report.
 
 ## Later
 

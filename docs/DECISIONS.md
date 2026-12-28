@@ -1,6 +1,14 @@
 # Architecture decisions
 
-The baseline guides development. The Foundation decisions below describe the current implementation.
+For current behavior, start with the [five rules](SECURITY.md#five-rules), [outage logic](ARCHITECTURE.md#outage-state-machine) and [device availability](ARCHITECTURE.md#device-availability). The [earlier design history](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/blob/0f6fd5c32848e0506924839656833671de877690/docs/DECISIONS.md) retains the retired rehearsal, host approval and single-console designs.
+
+## Build 43 · Device status and setup
+
+A computer may block ping and still accept SSH. Keep probing enabled devices because people need to know which ones came back after an outage. Leave the port clear for the real shutdown until each device has dispatched. Resume checks on utility power even after a short outage. A scheduled wait supplies no new evidence. Report the age of the last successful reply without counting it as current or extending the deadline for recovery alerts.
+
+Move preparation into the SSH connection step so someone who already enabled SSH can collapse the instructions and enter the login. Keep password confirmation to catch mistakes before contacting equipment. A successful login, permission to run a command and observed shutdown are separate results. Record them separately in [hardware reports](COMPATIBILITY.md).
+
+## Technology choices
 
 | Decision | Rationale |
 |---|---|
@@ -10,14 +18,14 @@ The baseline guides development. The Foundation decisions below describe the cur
 | Native install, no required Docker | systemd, USB, package and host power integration |
 | React/TypeScript + embedded assets | Single frontend with no runtime Node |
 | SQLite pure-Go preferred | Lightweight local storage, simple deployment |
-| Three service roles | Separate web exposure, automation secrets and root operations |
+| Separate services | Isolate dashboard access, automation secrets, SMTP delivery and privileged setup |
 | Native NUT retains authority | Protection independent of PowerAcorn |
 | SSH separate from shutdown hooks | Reboots must never trigger remote shutdown |
 | Fresh OB evidence and durable ledger | Avoid stale/duplicate/uncertain commands |
 | Field encryption by default | Protect credentials without native DB encryption dependency |
 | Self-signed HTTPS by default | Works on a private network without DNS or a cloud account |
 | Signed releases | Privileged update supply-chain risk |
-| Recovery opt-in | Avoid unexpected energization |
+| Device-managed startup | PowerAcorn never cycles UPS outlets |
 | Multiple UPS data model early | Avoid single-device architectural assumptions |
 
 ## Foundation implementation decisions
@@ -26,22 +34,19 @@ The baseline guides development. The Foundation decisions below describe the cur
 - Use an in-memory byte stream for the simulated upsd exchange. A complete, bounded poll publishes one multi-device snapshot. An exact driver error on a per-device request marks only that UPS unavailable. Invalid framing or loss of the NUT connection invalidates the whole exchange. Keep integer battery fields compatible with existing integrations by rounding valid decimal charge and runtime down to whole units.
 - Preserve reported power and bounded status modifiers for the monitor. Setup verification, timing, and policy checks use a strict flag allowlist. The history journal records UPS entries appearing in or leaving NUT’s list only between consecutive successful polls.
 - Use Linux Unix-domain sequenced packets for the first IPC contract. Message boundaries and kernel peer credentials allow a single fixed request and bounded JSON response without a general-purpose RPC router. This makes Linux a compile-time requirement.
-- Limit privileged operations to first USB setup, discovery and resetting an eligible monitoring-only setup. The dedicated setup service uses its own socket and validates, backs up, verifies, and rolls back changes.
-- Use an ephemeral localhost certificate, expiring one-use file-delivered code and in-memory read-only session for the simulator. Ending the web process invalidates its certificate identity for the next run and revokes its session. Durable identity, administrative roles and secret storage need separate implementation before installation on managed hosts.
-- Commit the Vite output alongside React/TypeScript source so a native build needs only Go. CI rebuilds assets from the npm lockfile and checks for drift. The Go module targets 1.26 or later. React and Playwright run on development machines, and the installed Go service serves static assets.
+- The dedicated setup service uses its own socket and validates, backs up, verifies, and rolls back changes.
+- Use an ephemeral localhost certificate, expiring one-use file-delivered code and in-memory read-only session for the simulator. Ending the web process invalidates its certificate identity for the next run and revokes its session.
+- Commit the Vite output alongside React/TypeScript source so a native build needs only Go. CI rebuilds assets from the npm lockfile and checks for drift. Use the minimum Go version in [go.mod](../go.mod). React and Playwright run on development machines, and the installed Go service serves static assets.
 
-- Model future workflows with typed browser fixtures, isolated from the authenticated read-only telemetry API. This allows review of failure states, role permissions and configuration changes before any operational adapters exist. Preview actions are ephemeral.
 - Store UPS display names by NUT identifier in `/var/lib/poweracorn-web/ups-names.json`. The web service owns this bounded, atomically updated file. Display names can be changed after setup without renaming a driver section or disturbing existing NUT clients. The authenticated installed dashboard exposes live inventory and diagnostics independently of telemetry availability, with separate fixture pages in the demo.
 - Generate the first UPS identifier at apply time using two random words and an eight-digit number. Reserve it by exclusively creating a root-owned pre-setup backup directory and keep that reservation across resets. A start-over operation restores exact original configuration bytes after checking the current files, including legacy setups whose `poweracorn` section can be reproduced from a matching pre-setup backup. This avoids runtime identifier changes for existing NUT clients.
 - Extend the read-only snapshot with optional values keyed by allowlisted NUT variable names. Use the existing polling exchange so each panel represents the same sample. Keep watts and volt-amperes distinct, display ratings separately from current power, and omit optional values the driver does not report or that fail validation.
 - Import existing local UPSes from the running NUT inventory. Confirm the selection against a digest of current device identities and hardware labels, then persist those labels through the existing web state boundary. Live readings remain an independent source of power state. Editing imported NUT configuration files is a separate Foundation deliverable.
 - Store the first durable power-event journal in automation-owned SQLite using `ncruces/go-sqlite3` and its embedded SQLite engine. This keeps native amd64 and arm64 builds free of CGO and shared database access. Version the schema and bound retention by event count and age. The journal compares consecutive verified observations and exposes them through a fixed read-only IPC query.
 - Estimate battery review dates in the browser from the installed calendar day and a user-selected interval. The three-year starting point assumes lead-acid chemistry. A NUT model or chemistry string cannot identify a replacement pack’s rated life. Persist only the dates the operator saves, keeping existing records, backups and the checklist compatible.
-- Keep operator-authored service dates, device mappings, draft policy settings, and recent alert filters in a bounded web-owned document with revision checks. Drafts have a closed schema with no arming or execution fields. Use the same validated schema for settings changes and the versioned backup. Issue one expiring, read-only integration token with a separately stored digest.
+- Keep operator-authored service dates, device mappings, shutdown settings, and recent alert filters in a bounded web-owned document with revision checks. The automatic switch is separate from the exported settings. Use the same validated schema for settings changes and the versioned backup. Issue one expiring, read-only integration token with a separately stored digest.
 - Add an installed guest monitor with its own read-only snapshot projection and stream budget. Keep the full telemetry interfaces authenticated so guest access can grow independently of administrative data. Use a private web-owned Argon2id verifier for password changes. The original installer verifier seeds existing deployments, and password changes need neither root access nor a service restart.
-- Extend the closed shutdown policy schema with one trigger per UPS. Existing runtime-only records and backups retain their behavior. Backups with new trigger types require a build that supports those types. Measure stable utility time in the poller so recovery checks use consecutive samples from the same source and survive browser reloads. Keep this interval in process and use it only for read-only checks at this stage.
 
-- Split SSH identity verification from remote authentication and command dispatch. Only an exact, root-approved private IPv4 endpoint and its independently obtained fingerprint reach automation. This keeps the browser test useful without granting the web boundary a general-purpose network or command interface. Draft commands can be saved and backed up but never run by the check.
 - Renew the installed self-signed certificate during an installer rerun if its expiry is within 30 days or has passed. Preserve the existing key and administrator credential.
 - Serve installed dashboards on standard HTTPS port 443 so the URL needs only the host IP. Grant the systemd web unit the bind capability and keep its dedicated user. Check for an occupied port before replacing the current services. The development simulator uses its existing loopback listener.
 - Add an opt-in HTTP listener for read-only LAN and Tailscale monitoring when clients cannot trust the installed certificate. Bind one explicit address and use a separate allowlist router. Manage it in the HTTPS System page and store the selected address independently of operations backups. A saved address or explicit off selection takes precedence over the legacy host file. Binding or persistence failures preserve the previous listener.
@@ -49,13 +54,6 @@ The baseline guides development. The Foundation decisions below describe the cur
 - Identify the installed build by its version and running executable digest. Resolve the Linux executable through `/proc/self/exe` so replacing the installed path cannot misidentify the running image. This supports preview builds even when a version string is shared across several builds.
 - Keep administrator sessions in a bounded process-local table with an idle timeout and a separate absolute deadline. Browser telemetry does not extend idle time. Bound password-verification workloads independently for sign-in and authenticated confirmation. Keep workspace navigation in validated URL fragments so the guest server and authorization surface can continue to use a single page route.
 - Retain the last verified power sample for each listed UPS across reading gaps. Persist the last verified and first changed times when power is verified again. Give outages a recorder-local identifier and record minimums on power events. Keep this historical evidence outside all action and timing decisions.
-
-- Generate a distinct Ed25519 enrollment per approved SSH endpoint, account and pinned host identity. Keep an AES-256-GCM key document in automation state and provision its master key separately with root ownership. Keep credentials out of operations backups. Use the administrator session for creation and a separate password check for removal. Retain a mapping until its key is removed. Use authentication-only checks and a restricted public key entry so enrollment does not depend on any shutdown or shell adapter.
-
-- Offer password login as an independent credential for equipment without key enrollment. Use the same SSH master key with a separate purpose, authenticated binding, fixed-size padded password and a revision derived from randomized ciphertext. Require a matching revision for login, removal and replacement. Authenticate only on explicit request, require actual password use, and never retry with another method or run a command.
-- Keep device guides in the editor. Only the reviewed optional draft is saved. Never infer a device family from an existing command or replace an edited command without confirmation. Guides confer no privilege or firmware compatibility.
-
-- Check Linux sudo policy with a separate purpose-bound SSH key. The generated OpenSSH restriction lists the exact saved command with noninteractive sudo. The client sends only an inert request and compares the bounded output to the saved command. The existing login key cannot open a diagnostic session. A listing does not establish passwordless execution permission.
 
 - Record first-time USB setup intent before writing NUT settings. Recovery preserves a setup with verified readings or restores the previous files when relevant services are confirmed inactive and all reviewed files match. Keep interrupted setup recovery separate from Start over and expose both journal and service status in signed-in Diagnostics.
 - Retry opening the power-event journal in the automation service independently of telemetry. Connection status and successful readings do not imply that history is recording.
@@ -65,12 +63,10 @@ The baseline guides development. The Foundation decisions below describe the cur
 
 - Check the dashboard locally over HTTPS using the installed certificate before reporting success. Show the addresses and explain the browser warning in one sentence. Comparing a long fingerprint is difficult on phones. The local check confirms service readiness but cannot authenticate a connection from another device, so keep setup on a trusted network.
 - Use a dedicated systemd timer for certificate checks so address changes and renewal do not require another installation. The web service follows same-key renewals and preserves its last usable identity on reload errors. Keep the private key under host control.
-- Compare native primary rules and service enablement as separate pieces of evidence. An active unit cannot establish that a host has usable emergency protection. Keep automatic primary setup gated on isolated lifecycle tests.
-- Limit initial email to a fixed local relay over verified implicit TLS. The host controls the envelope and certificate name. This supports notification testing without creating a general network client or taking custody of mail passwords. Use a durable claim before submission and stop on an ambiguous outcome to reduce duplicates.
-- Keep inventory removal separate from NUT configuration, identity labels and linked policies. Require review of the exact record and password confirmation. Use event minimums for outage comparisons and keep planning estimates local to the policy dialog.
+- Keep inventory removal separate from NUT configuration, identity labels and linked policies. Require review of the exact record and password confirmation.
 
 - Keep password recovery on the host terminal. Direct edits to a running web service’s verifier could leave sessions active or a cached password usable. A narrow root-authenticated local socket lets the web account handle persistence and revocation together. An unavailable web service must be repaired first.
-- Limit the first USB transaction to four units within the existing helper deadline. All devices share configuration files and a NUT server, so setup, rollback and Start over act on the whole group. Extending an existing installation needs a separate change review and remains pending.
+- Limit the first USB transaction to four units within the existing helper deadline. All devices share configuration files and a NUT server, so setup, rollback and Start over act on the whole group. Adding a UPS later requires a separate change review.
 - Show Linux ports to distinguish matching models during selection. A port can change after reconnecting, so NUT uses a validated serial match for those units. The helper binds vendor, product, port and serial into a truncated HMAC-SHA256 selection token with an ephemeral key. Restarting the helper invalidates those selections. Require another scan after a change and block ambiguous sets.
 
 ## Remote SMTP and operational recovery
@@ -79,25 +75,17 @@ The baseline guides development. The Foundation decisions below describe the cur
 
 - Extend the initial loopback-only mail decision with a separate unprivileged SMTP transport. Keep automation’s network policy and the host-managed loopback option intact. The transport has outbound IPv4 access but no direct web interface or stored key access. Limit destinations to SMTP ports, check every DNS answer and verify the original TLS name. A request for an active saved profile cannot substitute a new host or recipient.
 - Use an authenticated, encrypted route with a dedicated key in the automation service. Use the installed administrator session and a same-origin request to authorize SMTP edits and removal. A person with access to that session can redirect or stop alerts. Record changes in security activity and keep an explicit disable confirmation. Require fresh SMTP credentials for every authenticated edit so a saved password can never follow an edited endpoint. Serialize mutation with active submissions and cancel pending jobs in the same transaction as the change. This also cancels pending work on a filter-only edit.
-- Collect five-minute point samples separately from power events. Limit retention to one day and avoid recording synthetic data during communication gaps. Export all available measurements for one selected UPS.
 - Replace each installer-managed executable and unit via a sibling temporary file. Keep a private copy of previous files until service and HTTPS checks pass. Limit automatic rollback to known files and PowerAcorn service changes. Package management, credential provisioning and host NUT settings have separate lifecycles.
-- Store optional device and host shutdown time estimates with disarmed drafts. Keep runtime comparisons advisory. Driver startup status comes from read-only queries for recognized USB sections. Native monitor configuration and dispatch remain gated by the isolated safety suite.
 
 ## Native setup, device management and host trust
 
 - Make system shutdown an explicit, resumable step on both new and existing installations. USB connection alone cannot establish which supply powers the host. Use one confirmed local primary, retain the distribution’s emergency path and never infer redundant supplies from the monitored device list. The isolated two-boot recorder test covers the supported Debian fixture. Custom NUT settings and active protection remain outside automatic editing.
 - Enable native units through systemd with SysV synchronization disabled in the helper. The legacy startup tool may require unrelated filesystem access. Keep the helper’s existing protection against writes outside its approved directories. Report startup state for monitoring-only setup.
-- Keep SSH grants separate from the manually managed policy. An approval binds a private endpoint and a fingerprint. A manual file always takes precedence. Imported dedicated Ed25519 seeds use the existing vault, with no export or overwrite operation.
 - Allow one optional remote UPS through systemd credentials and mutual TLS. Keep the remote participant outside native host protection and local setup. Polling uses no NUT monitor login, so a read-only dashboard cannot delay the primary’s shutdown synchronization.
-- Treat extra shutdown targets as a shared disarmed trigger. Dependencies, scheduling and action authorization still need the separate safety design.
 
 ## Licensing
 
 The owner approved free installation and use, including commercial use and internal builds from source. JustASquirrelinAround retains ownership. Redistribution requires prior written permission, even for unchanged copies supplied free of charge. Include the [PowerAcorn license](../LICENSE) and [third-party notices](../THIRD-PARTY-NOTICES.txt) with each release. Further license changes require owner approval.
-
-## Open decisions
-
-Future privileged IPC contracts, distro minimums, packaging, service sandbox profiles, backup format, custom certificate trust workflow and update signing key management require implementation decisions and tests. ARMv7, Rocky/Alma, TPM, local CA, advanced integrations and device-specific commands are not guaranteed. Full DB encryption deferred. Document new decisions with context, alternatives and consequences.
 
 ## Second audit follow-up
 
@@ -114,7 +102,6 @@ Future privileged IPC contracts, distro minimums, packaging, service sandbox pro
 - Preserve `before-usb-*` identifier reservations and `before-change-*` and `before-reset-*` backups. They prevent identifier reuse and support manual recovery. A retention policy that accounts for references and recovery is still needed. Limit automatic cleanup to validated staging and retire the generated native token after durably archiving the journal.
 - Refine the earlier reporting rule. Across ambiguous fresh readings compare the last unambiguous reported power, including explicit faults and voltage regulation. Continue to require stricter evidence across communication failures. Neither historical evidence nor grouped power events are eligible for shutdown decisions.
 - Use the exact validated system hostname and interface addresses in the installed certificate. Keep the existing IPv4 listener unless the operator elects to expose HTTPS over IPv6 as well.
-- Keep the native setup helper's ownership operations available to preserve NUT file metadata. Other services additionally deny the systemd privileged syscall group. Keep MemoryDenyWriteExecute unchanged pending installed service testing.
 - Distribute development snapshots by immutable revisions and sign both the archive payloads and a checksum manifest. The preview key is disposable. A release still needs separately established signing trust and a deployment process independent of the branch.
 
 ## Shared editors and save feedback
@@ -131,118 +118,38 @@ Future privileged IPC contracts, distro minimums, packaging, service sandbox pro
 
 ## Guided setup and SSH trust
 
-- Allow an administrator to save an SSH mapping without supplying a fingerprint. An empty fingerprint means setup is incomplete. It never authorizes a connection, an approval or a credential operation. Keep the strict account check in the web service and the automation service.
-- Accept an independently obtained OpenSSH public host key in the browser. Hash the decoded wire-format key with Web Crypto. Only the SHA-256 fingerprint belongs in the saved settings. Do not discover or trust keys over the network.
+- Trust the first SSH host key on a known network. Save the fingerprint with the device and block subsequent changes before sending credentials. See [device setup](SECURITY.md#five-rules).
 - Reuse a stepped React form for long editors. Keep normal field values mounted for Back, validate each step and clear confirmations or credentials when their context changes.
 - Separate server shutdown evidence from UPS telemetry. Read existing administrator diagnostics on demand and at one-minute intervals, independent of the live stream. Never infer protection from a power reading. Keep the public monitor free of configuration and status requests.
-- Default new SSH devices to password login. Reuse a confirmed, exact trusted record or parse a trusted terminal result locally. Accepting whatever key appears on a first connection would expose the password to impersonation. A change of identity still requires independent verification.
-- Keep approval and password storage separate in the services. One explicit confirmation can cover both for initial password setup. Only automation handles the encrypted credential, and a separate user action starts a login test.
 
-- Read effective SSH permission each time a verified device opens. A browser can close between verification and approval, so setup state cannot stand in for permission. Keep password entry mounted while users expand advanced tools.
-- Use the active administrator session throughout SSH setup. A separate five-minute timer interrupted enrollment and prompted users for a second password while entering device credentials. Accept the increased risk from unattended sessions described in SECURITY.md. Keep separate password checks for revocation, deletion, API token changes, restore, administrator password changes and native NUT protection changes.
+- Use the active administrator session throughout SSH setup. A separate five-minute timer interrupted enrollment and prompted users for a second password while entering device credentials. Accept the increased risk from unattended sessions described in SECURITY.md. Keep the confirmation rules in [Security](SECURITY.md#five-rules).
 - Show a read-only SSH login report based on local outcomes. Login verification needs no terminal or exit command. Select the method during the original handshake to avoid a second connection and extra confirmation for devices with keyboard-interactive login. Prefer direct password login when available. Otherwise accept a single hidden password prompt. A failed attempt ends the test.
 
-## Record shutdown decisions before qualifying hardware
+## Native clients and release signing
 
-- Use one evaluator for synthetic and observed outages. Keep simulation free of SSH, command runners and live controls. A configured SSH step models success. Incomplete setup or an independent native client blocks later steps because there is no reliable completion signal.
-- Keep the saved target first and preserve the order of additional targets. This supports putting a router last without inferring network topology from a device name. More general dependencies remain future work.
-- By default require reported runtime above the entire group estimate plus host reserve at each check. New runtime triggers default to eight minutes. Existing limits and the three-minute work and two-minute reserve defaults remain intact.
-- Leave recovery to the operator. A UPS may cycle outlets and a console may boot on restored input. Neither behavior is universal, and a second outlet cycle can interrupt running equipment.
-
-## Keep test mode independent of maintenance and arming
-
-Put test mode in the automation journal so all administrators see the same state after a restart. A browser preference cannot enforce an installation-wide setting. Use separate revisions for settings, test mode and rehearsal progress. Make temporary enrollment explicit. Reject it if the mode changed while the page was open.
-
-Keep synthetic data in memory and continue monitoring the actual UPS. Suppress new background rehearsal emails by default while testing. A genuine outage still needs alerts and independent native protection. Never turn a rehearsal into an armed policy on exit.
-
-## Fifth audit decisions
-
-- Keep completed rehearsal steps through gaps. Recheck fresh evidence before continuing. Require explicit opt-in for a short or unknown budget and record the warning. Preserve the reported host reserve. FSD alone cannot authorize a remote action.
-- Use the distribution’s native secondary role for compatible clients. Require optional LAN listener support so loss of that address does not prevent local upsd startup. Stage changes for a maintenance window. Keep Test mode persistent and separate from native shutdown.
-- Separate the rehearsal journal from the future dispatch ledger. A simulated step has no adapter capability. An uncertain result consumes its idempotency key until separately reconciled.
+- Use the distribution’s native secondary role for compatible clients. Require optional LAN listener support so loss of that address does not prevent local upsd startup. Stage changes for a maintenance window.
 - Sign the build generation, source revision and binary hash with the payload. Keep preview signing outside Git and CI. Rebuild from detached signatures in Actions to avoid adding a new pair of archives to Git with each source change.
 
-## Preview 4
+## Browser preferences and network quotas
 
 - Group IPv6 request quotas by /64 so a client rotating privacy addresses cannot obtain a fresh sign-in budget. Keep the full TCP address for incident review. IPv4 clients retain individual quotas.
 - Store display formats alongside browser preferences. A shared appliance can serve operators in different regions. No time or date setting participates in a policy, notification, server clock or backup. The browser keeps calendar-only service records independent of time zones.
-
-## Automation modes and interactive examples
-
-- Only Test mode allows background watches. Move existing persistent watches into Test mode on upgrade, preserving email behavior and progress. End all watches atomically on return to Monitoring only. Retain history and leave native protection independent.
-- Keep interactive examples in the web process. The browser holds virtual time and the controls. Reuse the Go rule evaluator and bound each request. Never let a browser submit a decision to the automation service.
-- Keep Live mode unavailable. Before any future action the automation authority must supply an approved plan and consecutive fresh local evidence. Bind identity, command, credential, order, policy and mode generation together. Require a new outage after approval. Only test doubles exercise the dispatch boundary.
 
 ## Installed navigation and saved links
 
 The installed dashboard groups work by task. Each Shutdown tab, UPS setup flow and settings page has a stable hash independent of its label. The router replaces old bookmarks in place so Back and Forward keep their normal meaning. Both former System and Integrations links open Sharing and access. The standalone demo keeps its sample routes. Guest and HTTP monitor sessions cannot enter management pages through a hash.
 
-Battery dates join the UPS list by NUT identifier, including saved records when readings disappear. The revisioned settings editor remains separate from live telemetry and hardware inventory. A failed settings request must leave readings available. Only Order and tests edits automation mode. The monitor and Troubleshooting share the same service checks for automatic shutdown. Neither a plan nor a successful status check demonstrates a safe physical shutdown.
+Battery dates join the UPS list by NUT identifier, including saved records when readings disappear. The revisioned settings editor remains separate from live telemetry and hardware inventory. A failed settings request must leave readings available. The monitor and Troubleshooting share the same service checks for automatic shutdown. Neither a plan nor a successful status check demonstrates a safe physical shutdown.
 
-## Rehearsal dependencies, history and recovery
+## Stored readings, native protection and addresses
 
-- Keep each policy a linear sequence. A second supply means either can sustain the complete group. Require both local observations and enough runtime on each for a shutdown rehearsal. Keep the power-on walkthrough in the browser. Live dispatch rejects paired plans.
-- Use different public keys for approval and independent completion. Persist a claim before the fake transport and bind the outcome to that claim. Never infer success from a disconnect. Keep key provisioning and live actions outside the installed path pending qualification.
 - Keep five-minute sampling for one day by default. Make longer storage opt-in. Preserve real observations and gaps instead of interpolating averages. Protect shortening with administrator confirmation and a conditional update.
 - Restrict removal of a managed native primary to a previously retired monitor. Never stop or disable native emergency protection from the dashboard. Preserve the original backup for local recovery.
 - Filter temporary, tentative, deprecated and failed IPv6 addresses using Linux interface flags when selecting certificate names. A rotating client address or temporary host address should not require trusting a new certificate.
 
-## Background recovery and master keys
+## Master keys
 
-- Keep the manual power-on walkthrough in the browser. Allow a separate, explicitly selected Test mode continuation only after an entire modeled shutdown. A gap after the first power-on step ends the attempt. No network adapter receives these decisions.
-- Store the start time for new Test mode sessions. Remind the operator after a day and never change modes based on a time limit.
 - Rotate one master key at a time during offline maintenance. Use a root-owned staged key and the unprivileged automation account for the data migration. Keep existing ciphertext bindings and withhold the affected store if recovery is pending. No NUT service participates.
-
-## Qualify the outage controller outside the installed service
-
-- Keep release builds and rehearsal packages independent of `internal/dispatch`. Local builds and signed bundle assembly check both Linux architectures for direct and transitive imports. Tests passing never enable a service or change the selected automation mode.
-- Consume a signed generation for one outage while utility power is stable. Preserve each attempt before requesting anything. On restart, halt active cycles and allow independent reconciliation only. Requiring a new decision avoids resuming an old command after an update or extended loss of readings.
-- Validate explicit dependency edges against the reviewed order. Use serial execution and stop the remaining sequence on failure. Reverse provider dependencies on recovery. Require fresh proof even for equipment expected to return automatically. Never cycle outlets to recover a device.
-- Test SSH negotiation and the fixed request over a private Unix socket pair. Restrict Wake-on-LAN to an in-memory frame recorder. Keep production credentials, signing keys, networking and device-specific completion evidence outside this harness.
-
-## Qualify service integration and independent power evidence
-
-- Use a Linux qualification build in the existing two-boot Debian harness. Start the packaged systemd web and automation units and use the actual monitor, journal and web account. The normal build has an empty attachment function. The release dependency check rejects the qualification build. There is no runtime toggle.
-- Separate SSH acceptance, device power state and application readiness. For equipment with an independent management controller, use two authenticated Redfish ComputerSystem reads. A matching power state says nothing about application readiness or why power changed. SSH disconnects, ping failures and elapsed time cannot establish that the device powered down.
-- Keep signing keys and read-only management credentials out of the web and automation accounts. The guest operator issues a one-use approval. The observer signs only the challenge for the reviewed system. Nothing in this test establishes support for a specific commercial device.
-
-## Pass 6 safety and setup decisions
-
-- Keep warning flags visible during verified battery operation. A battery replacement warning alone cannot establish utility stability. Forced shutdown stays under native NUT control. It cannot trigger a remote action.
-- Keep live execution outside installed builds. A delayed login can span one provably consecutive battery poll. Re-evaluate the entire gate and fail closed on uncertainty. A signed abandonment ends a blocked claim as failed. Never infer completion from silence or retry after restart.
-- Preserve manual Test mode for existing users. Make the 24-hour limit explicit and expire to Monitoring only. Background watches explain where the controller would stop.
-- Keep session-based SSH setup and explicit host verification. A just-verified host can preselect the approval checkbox in that flow. Require fresh administrator confirmation for removal and revocation. A session cannot arm a plan. Independent authorization remains a production gate.
-- Separate the cable and outlet acknowledgements. Check the installed NUT listener capability before requesting a sharing credential. Keep vendor examples unqualified until tested on hardware.
-
-## Remote shutdown delivery and release boundary
-
-- Use the real SSH client and a bounded IPv4 TCP connection for delivery. Exercise the entire request against servers that only compare protocol packets. No guest fixture may start a shell, run the received text or contact a LAN.
-- Convert the canonical administrator backup to an unsigned candidate. Only fixed command profiles, verified SSH accounts and single local supplies qualify. Require separate credential revisions, per-device management identities and an independent signature. Keep the operator key and device observation key separate.
-- Tie each approval to an automation process as well as a persistent generation. Discard unused permission on restart. Allow reconciliation against the original signed plan without reopening an SSH credential.
-- Keep login tests, sudo listing and shutdown keys separate. The new dispatch key stays in the encrypted automation vault under a purpose-specific binding. Re-encryption changes the approval revision. A password-based plan explicitly binds one encrypted password revision. Neither method falls back to the other.
-- Keep the adapter out of release builds. A simulated SSH success and two independently observed simulated power states establish protocol behavior only. Test power loss, service interruption and actual firmware behavior on separately authorized isolated equipment before proposing activation.
-
-## Attended console qualification
-
-A gateway may be the only route to its own management address. Losing that route tells us nothing about its power state. Separate a supervised, single-device inspection from the automatic plan that requires a management controller for every target.
-
-The inspection is a signed qualification input, never inferred from a command, vendor name or missing management endpoint. It binds the operator-reported UDM-SE model and UniFi OS version to one reviewed host, command, credential revision and process. It requires one minute on battery, a known budget with at least two minutes reserved for the host, and a grant of at most ten minutes. These are conservative trial limits. The trial excludes other devices, recovery, secondary supplies, automatic confirmation and retries. A pending request halts the cycle and blocks a new generation. Signed abandonment records failure.
-
-The existing disconnected guest still accepts only its two fixed recorders. Unit tests exercise the separate inspection path over a socket pair. Shipping a supervised trial needs an independently reviewed deployment path and explicit operator authorization. This decision does not enable a networked service.
-
-## Installed operator bridge for attended delivery
-
-This supersedes the earlier build-wide prohibition on linking dispatch for one attended UDM SE procedure. The explicit owner request enables a real request in the installed build after host approval. The general automation, automatic recovery and Redfish fixture remain isolated. Shipping a binary, importing settings, starting a service and selecting a mode never arm equipment. The independent operator is the root terminal on the installed host. It approves only the saved pinned target and fixed command. The web account can cancel and cannot authorize. The installed path shares the tested ledger, controller, transport and evidence checks with the disconnected guest. This procedure was retired in [Build 11](INSTALL.md#remote-device-shutdown).
-
-## Web switch for an attended shutdown
-
-Keep host authorization separate from the administrator's on/off switch. With `live approve` the operator signs the same one-outage plan and explicitly opts into a hold controlled by authenticated administrators. The switch starts off and exists only for that controller. It cannot sign, enroll or restart a plan. A new hold invalidates stale browser confirmations. An outage while held, switching off during an outage, a reboot, or explicit revocation consumes the opportunity. This preserves the original deadline and independent NUT protection.
-
-## Persistent single-console web authorization
-
-Dev Build 10 supersedes the terminal delegation and ten-minute window for the web switch. Administrators need to leave protection enabled across sign-outs and restarts. The installed HTTPS service now authorizes activation after a fresh password check. This removes the independent root approval boundary for this profile. A compromise of the web service therefore carries additional risk. Retain the separate SSH pin, service-owned vault, control revision, constrained command and independent automation validation. Legacy temporary grants stay separate.
-
-Persist only the reviewed selection. Every generation must establish utility first, then see a new outage. An interruption cannot resume a timer. Off and relevant settings changes revoke the selection before unsent delivery. No automatic retries, recovery or inferred completion are permitted. Every accepted or uncertain submission blocks the next one pending physical inspection and a password-confirmed review. The switch can remain on during this block. Installation, import, backup restore and simulation grant no authority.
 
 ## Home and small-office shutdown (Dev Build 11)
 
@@ -252,7 +159,7 @@ For each proposed security control, identify a realistic LAN attack and weigh th
 
 ## Connection reliability and device edits (Dev Build 12)
 
-Allow two more SSH logins after connection failures. Wait 25 seconds after each failure and recheck power, continuity and the threshold. A lost reply after submitting a command could mean that the device already stopped. Keep the durable attempt until verified utility power returns. Reset observed minutes on a broken reading sequence to avoid combining two outages. Preserve elapsed time through an application restart when the next readings confirm battery operation.
+Allow two more SSH logins after connection failures. Wait 25 seconds after each failure and recheck power, continuity and the threshold. A lost reply after submitting a command could mean that the device already stopped. Keep the durable attempt until verified utility power returns.
 
 Use read-only sudo policy and executable queries for Test connection. Some systems allow listing without authenticating, require a terminal, or restrict shutdown in other ways. Report uncertainty and avoid claiming that the device shut down. Offer the saved password on request for sudo over the existing encrypted connection. Use a prompt to avoid sending a password to the target program when sudo skips authentication.
 
@@ -332,7 +239,7 @@ A typo in the SSH password could leave an apparently configured device unreachab
 
 ## Build 40 · Checking the plan before an outage
 
-Keep the six steps and browser-side password confirmation. A successful login alone cannot tell us whether sudo or Windows will allow shutdown. Review checks the chosen command on the pinned device with the same read-only queries as Test connection. PowerAcorn can save an unconfirmed plan with shutdown off. A changed fingerprint blocks the login. A real test still requires a separate administrator confirmation.
+Keep browser-side password confirmation. A successful login alone cannot tell us whether sudo or Windows will allow shutdown. Review checks the chosen command on the pinned device with the same read-only queries as Test connection. PowerAcorn can save an unconfirmed plan with shutdown off. A changed fingerprint blocks the login. A real test still requires a separate administrator confirmation.
 
 For unattended Windows computers, a save prompt can outlast the battery. Start OS shutdown immediately and explicitly request forced app closure with `/f`. Warn about losing unsaved work and keep existing commands unchanged. Synology and macOS suggest password-assisted sudo. Merge the duplicate systemd guide into Generic Linux.
 
