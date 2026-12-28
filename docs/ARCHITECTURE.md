@@ -142,9 +142,9 @@ The setup helper accepts one reviewed polling interval per edit. It verifies the
 
 ## Release checks and installation
 
-The installed web service stores the daily check preference, last attempt and last successful public result in its private `update-check.json`. Browser tabs read this cache and never start background GitHub requests. A failed check leaves monitoring and the previous result available. The demo does not check GitHub.
+The installed web service stores the daily check preference, beta preference, last attempt and last successful public result in its private `update-check.json`. Switching between stable and beta updates clears the previous result. A response for a different setting cannot refill the cache. Browser tabs read this cache and never start background GitHub requests. A failed check leaves monitoring and the previous result available. The demo does not check GitHub.
 
-The CLI shares release selection with the web service but fetches fresh metadata independently. The automation socket admits a root peer only for the read-only `update-power.v1` query. The CLI verifies the automation UID and requires fresh online NUT readings before and after staging. The signed installer checks again under its install lock and before deployment. See [upgrade recovery](INSTALL.md#upgrade-recovery) for rollback limits.
+The CLI reads the same beta preference through the bounded web state reader and fetches fresh release metadata independently. It never uses a cached tag or download URL to install software. Both paths exclude drafts and treat either a preview tag or the GitHub prerelease flag as a beta. The version comparison prevents a downgrade after leaving the beta. The automation socket admits a root peer only for the read-only `update-power.v1` query. The CLI verifies the automation UID and requires fresh online NUT readings before and after staging. The signed installer checks again under its install lock and before deployment. See [upgrade recovery](INSTALL.md#upgrade-recovery) for rollback limits.
 
 ## Device availability
 

@@ -70,7 +70,9 @@ bash -n ../PowerAcorn/install.sh
 tests/packaging/preview.sh
 ```
 
-Review and commit the generated file in PowerAcorn. The generator shares release parsing and signed download verification with `install-preview.sh`. It omits token handling and never selects drafts. The GitHub releases list includes prereleases, which the GitHub latest-release endpoint skips. The installer prefers published stable releases, otherwise it chooses a published preview. Publication time and then release ID determine the newest within each group.
+Review and commit the generated file in PowerAcorn. The generator shares release parsing and signed download verification with `install-preview.sh`. It omits token handling and never selects drafts. The GitHub releases list includes prereleases, which the GitHub latest-release endpoint skips. The installer prefers published stable releases, otherwise it chooses a published preview. This is the bootstrap installer. For installed systems use `poweracorn -up` to honor the choice in **Settings → About**.
+
+When preparing 1.0.0, replace the preview version in the bundle builder, SBOM, tests and provenance workflow with the stable version. A GitHub tag alone does not change the version embedded in the binary. Keep increasing the signed build number. For later betas, use the next target version, for example `v1.0.1-preview.45` after `v1.0.0`, so the update sorts after the installed version. Publication time and then release ID determine the newest within each group.
 
 The installer pins the signing key, verifies the checksum list and both selected files, and requires Build 26 or newer. A preview tag’s build number must match its signed generation. The existing signed installer verifies the payload and enforces the installed generation during deployment. Publishing a new version needs no change to the public command. After publication, run the [verification-only command](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#install-or-update-with-one-command) without credentials.
 

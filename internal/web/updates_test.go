@@ -119,3 +119,108 @@ func TestUpdateSchedule(t *testing.T) {
 		t.Fatal(calls, s.updates.status)
 	}
 }
+
+func TestBetaPreferenceAcrossOnePointZero(t *testing.T) {
+	dir := t.TempDir()
+	check := func(current string, beta bool) {
+		t.Helper()
+		got, err := BetaUpdates(dir, current)
+		if err != nil || got != beta {
+			t.Fatalf("%s: CLI beta = %t, want %t (%v)", current, got, beta, err)
+		}
+		status, err := readUpdates(dir, current)
+		if err != nil || status.Beta != beta {
+			t.Fatal(current, status, err)
+		}
+	}
+	check("0.1.0-preview.41+abc", true)
+	check("1.0.0-preview.42", true)
+	check("1.0.0", false)
+	check("1.1.0-preview.50", false)
+	if err := writeState(dir, updateFile, map[string]any{"automatic": false, "tag": "v1.1.0-preview.50", "newer": true}); err != nil {
+		t.Fatal(err)
+	}
+	check("0.1.0-preview.41", true)
+	check("1.0.0", false)
+	early, err := readUpdates(dir, "0.1.0-preview.41")
+	if err != nil || early.Automatic || !early.Newer {
+		t.Fatal(early, err)
+	}
+	if err := writeState(dir, updateFile, savedUpdates{early, true}); err != nil {
+		t.Fatal(err)
+	}
+	check("1.0.0+abc", false)
+	check("1.0.1", false)
+	stable, err := readUpdates(dir, "1.0.0")
+	if err != nil || stable.Automatic || stable.Newer || stable.Tag != "" {
+		t.Fatal(stable, err)
+	}
+	stable.setBeta(true)
+	if err := writeState(dir, updateFile, savedUpdates{stable, false}); err != nil {
+		t.Fatal(err)
+	}
+	check("1.0.0+abc", true)
+	check("1.0.1-preview.50", true)
+	check("1.0.1", true)
+}
+
+func TestChangeBetaUpdates(t *testing.T) {
+	s, c := installedFixture(t, &monitor.Snapshot{})
+	s.loadUpdates()
+	origin := "https://" + Host
+	change := func(settings map[string]bool) {
+		t.Helper()
+		w := operationsRequest(t, s, c, "POST", updateStatusPath, origin, settings)
+		if w.Code != 200 {
+			t.Fatal(w.Body)
+		}
+	}
+	const onlyBetas = `[{"tag_name":"v0.1.0-preview.44","prerelease":true}]`
+	body := onlyBetas
+	var duringCheck func()
+	s.releaseTransport = releaseFixture(func(r *http.Request) (*http.Response, error) {
+		if duringCheck != nil {
+			duringCheck()
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	now := time.Now().UTC()
+	s.checkIfDue(t.Context(), now)
+	if !s.updates.status.Newer {
+		t.Fatal("expected a preview")
+	}
+	change(map[string]bool{"beta": false})
+	s.loadUpdates()
+	if status := s.updates.status; !status.Automatic || status.Beta || status.Newer || status.Tag != "" || !status.Checked.IsZero() {
+		t.Fatal("unexpected retained beta result", status)
+	}
+	s.checkIfDue(t.Context(), now)
+	if status := s.updates.status; status.Tag != "" || status.Failed || status.Checked.IsZero() {
+		t.Fatal("only previews should be a successful check", status)
+	}
+	body = `[{"tag_name":"v1.2.0-preview.44","prerelease":true},{"tag_name":"v1.0.0"}]`
+	check := func() int { return operationsRequest(t, s, c, "POST", updatesPath, origin, map[string]string{}).Code }
+	change(map[string]bool{"automatic": false})
+	if check() != 200 || s.updates.status.Tag != "v1.0.0" {
+		t.Fatal(s.updates.status)
+	}
+	change(map[string]bool{"beta": true})
+	s.loadUpdates()
+	// A pre-1.0 installation must take the stable transition first.
+	if s.updates.status.Automatic || check() != 200 || s.updates.status.Tag != "v1.0.0" {
+		t.Fatal(s.updates.status)
+	}
+	body = onlyBetas
+	if check() != 200 || s.updates.status.Tag != "v0.1.0-preview.44" {
+		t.Fatal(s.updates.status)
+	}
+	duringCheck = func() { change(map[string]bool{"beta": false}) }
+	if check() != http.StatusConflict || s.updates.status.Newer {
+		t.Fatal("stale manual result")
+	}
+	change(map[string]bool{"automatic": true, "beta": true})
+	s.checkIfDue(t.Context(), now)
+	if s.updates.status.Newer || s.updates.status.Beta {
+		t.Fatal("stale scheduled result")
+	}
+}

@@ -34,6 +34,8 @@ import (
 	"poweracorn/internal/web"
 )
 
+const webStateDir = "/var/lib/poweracorn-web"
+
 func uid(name string) (uint32, error) {
 	u, err := user.Lookup(name)
 	if err != nil {
@@ -81,7 +83,7 @@ func dashboard(ctx context.Context, installed bool, read func(context.Context) (
 	var file string
 	var err error
 	if installed {
-		handler, cert, fingerprint, err = web.Installed("/etc/poweracorn", "/var/lib/poweracorn-web", read, recent, health, sshAccess)
+		handler, cert, fingerprint, err = web.Installed("/etc/poweracorn", webStateDir, read, recent, health, sshAccess)
 		if err != nil {
 			return err
 		}

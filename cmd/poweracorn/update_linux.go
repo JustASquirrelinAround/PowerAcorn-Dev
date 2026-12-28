@@ -16,6 +16,7 @@ import (
 	"poweracorn/internal/ipc"
 	"poweracorn/internal/monitor"
 	"poweracorn/internal/updates"
+	"poweracorn/internal/web"
 )
 
 func checkUpdatePower(ctx context.Context) error {
@@ -61,7 +62,14 @@ func updateInstalled(ctx context.Context) error {
 	if _, err := os.Stat("/etc/poweracorn-generation"); err != nil || strings.Contains(current, "-dev") {
 		return errors.New("use the public installer first. This command updates signed installations")
 	}
-	u := updater{check: func(ctx context.Context) (updates.Release, error) { return updates.Check(ctx, nil, current, "") }, power: checkUpdatePower, stage: updates.Stage, install: installUpdate}
+	beta, err := web.BetaUpdates(webStateDir, current)
+	if err != nil {
+		return errors.New("could not read update settings. Check Settings → About before updating")
+	}
+	u := updater{
+		check: func(ctx context.Context) (updates.Release, error) { return updates.Check(ctx, nil, current, beta, "") },
+		power: checkUpdatePower, stage: updates.Stage, install: installUpdate,
+	}
 	return u.run(ctx, current, os.Stdout)
 }
 
@@ -70,6 +78,10 @@ func (u updater) run(ctx context.Context, current string, out io.Writer) error {
 	release, err := u.check(ctx)
 	if err != nil {
 		return err
+	}
+	if release.Tag == "" {
+		fmt.Fprintln(out, "No stable release is available yet. You can include beta versions in Settings → About.")
+		return nil
 	}
 	if !updates.Newer(current, release.Tag) {
 		fmt.Fprintln(out, "PowerAcorn is up to date.")

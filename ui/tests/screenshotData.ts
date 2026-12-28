@@ -62,7 +62,7 @@ export function responses(version: string, revision: string): Record<string, unk
     } },
     'notifications/mail': { state: 'disabled', revision: '1' },
     'integration-token': { active: false },
-    'system/update-status': { automatic: true },
+    'system/update-status': { automatic: true, beta: version.startsWith('0.') },
     'system/http-monitor': { address: '', state: 'off', revision: 0 },
     'system/monitor-access': { requireSignIn: false, revision: 0 },
     'system/build': { version, revision, architecture: 'linux/amd64', distribution: 'Debian GNU/Linux 13', toolchain: 'go1.27.5' },

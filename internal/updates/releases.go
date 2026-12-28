@@ -44,28 +44,42 @@ func parts(tag string) []int {
 
 func Newer(current, tag string) bool {
 	base, _, _ := strings.Cut(current, "+")
-	if !strings.Contains(base, "-") && strings.Contains(tag, "-") {
-		return false
-	}
 	return slices.Compare(parts(tag), parts("v"+base)) > 0
 }
 
-func Latest(current string, releases []Release) Release {
-	base, _, _ := strings.Cut(current, "+")
-	var best Release
-	var rank []int
+// BeforeV1 identifies installs that have not yet switched to stable defaults.
+func BeforeV1(current string) bool {
+	return strings.HasPrefix(current, "0.") || strings.HasPrefix(current, "1.0.0-preview.")
+}
+
+// Latest applies the server's preference before comparing version numbers.
+// Treat either a preview tag or GitHub's prerelease flag as a beta.
+func Latest(current string, beta bool, releases []Release) Release {
+	var best, stable Release
+	var rank, stableRank []int
 	for _, r := range releases {
-		if r.Draft || (!strings.Contains(base, "-") && (r.Preview || strings.Contains(r.Tag, "-"))) {
+		if r.Draft {
 			continue
 		}
-		if v := parts(r.Tag); slices.Compare(v, rank) > 0 {
+		v := parts(r.Tag)
+		if slices.Compare(v, rank) > 0 {
 			rank, best = v, r
 		}
+		if !r.Preview && !strings.Contains(r.Tag, "-") && slices.Compare(v, stableRank) > 0 {
+			stableRank, stable = v, r
+		}
+	}
+	// An inherited beta preference must not skip the transition to stable
+	// when an administrator updates after the next beta has shipped.
+	if !beta || (BeforeV1(current) && len(stableRank) > 0 && stableRank[0] >= 1) {
+		return stable
 	}
 	return best
 }
 
-func Check(ctx context.Context, transport http.RoundTripper, current, token string) (Release, error) {
+// Check returns an empty release without an error when only betas are published
+// and the administrator wants stable releases.
+func Check(ctx context.Context, transport http.RoundTripper, current string, beta bool, token string) (Release, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ReleasesURL, nil)
 	if err != nil {
 		return Release{}, err
@@ -88,8 +102,8 @@ func Check(ctx context.Context, transport http.RoundTripper, current, token stri
 	if err != nil || resp.StatusCode != 200 || json.Unmarshal(data, &list) != nil {
 		return Release{}, errors.New("could not read the GitHub release list")
 	}
-	best := Latest(current, list)
-	if best.Tag == "" {
+	best := Latest(current, beta, list)
+	if best.Tag == "" && (beta || Latest(current, true, list).Tag == "") {
 		return Release{}, errors.New("no compatible PowerAcorn releases found")
 	}
 	return best, nil

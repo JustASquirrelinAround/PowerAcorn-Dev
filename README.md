@@ -61,7 +61,7 @@ The maintainer reported a successful manual SSH shutdown on a UniFi NAS and a su
 
 ## Updates
 
-Installed builds check GitHub daily. Administrators can turn this off in **Settings → About**. The web service only reports available versions. On signed installations from Build 28 onward, use `sudo poweracorn -up` on the server. The CLI and dashboard share version selection in [internal/updates](internal/updates). See [updates and recovery](docs/INSTALL.md#updates-and-removal).
+Installed builds check GitHub daily. Administrators can change daily checks and **Include beta versions** independently in **Settings → About**. Build 41 includes betas by default. Upgrading to 1.0.0 switches to stable releases until you opt back in. The web service only reports available versions. On signed installations from Build 28 onward, use `sudo poweracorn -up` on the server. The CLI and dashboard share version selection in [internal/updates](internal/updates). See [updates and recovery](docs/INSTALL.md#updates-and-removal).
 
 ## Change the dashboard
 

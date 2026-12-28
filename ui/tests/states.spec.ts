@@ -123,7 +123,7 @@ async function installedProfile(page: Page, names: Record<string, string>, versi
   await page.route('**/api/v1/access/sessions', route => route.fulfill({ json: [] }))
   await page.route('**/api/v1/system/http-monitor', route => route.fulfill({ json: { address: '', state: 'off', revision: 0 } }))
   await page.route('**/api/v1/system/monitor-access', route => route.fulfill({ json: { requireSignIn: false, revision: 0 } }))
-  await page.route('**/api/v1/system/update-status', route => route.fulfill({ json: { automatic: true } }))
+  await page.route('**/api/v1/system/update-status', route => route.fulfill({ json: { automatic: true, beta: true } }))
   await page.route('**/api/v1/system/build', route => route.fulfill({ json: {
     version: '0.1.0-preview.24+0123456789ab', architecture: 'linux/amd64', toolchain: 'go1.27.4', sha256: 'ac'.repeat(32),
   } }))
@@ -3982,14 +3982,15 @@ test('failed immediate access changes keep the confirmed switch position', async
 
 test('daily update badge, server command and preference work on desktop and phone', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Rack UPS' })
-  let automatic = true
+  const preferences = { automatic: true, beta: true }
   const release = { tag: 'v0.1.0-preview.29', newer: true,
     notes: '## Battery health\n\nThe monitor shows the date of your last battery check.' }
+  const status = () => ({ ...preferences, ...(preferences.beta ? release : { newer: false }) })
   await page.route('**/api/v1/system/update-status', route => {
-    if (route.request().method() === 'POST') automatic = route.request().postDataJSON().automatic
-    return route.fulfill({ json: { automatic, ...release } })
+    if (route.request().method() === 'POST') Object.assign(preferences, route.request().postDataJSON())
+    return route.fulfill({ json: status() })
   })
-  await page.route('**/api/v1/system/updates', route => route.fulfill({ json: { automatic, ...release } }))
+  await page.route('**/api/v1/system/updates', route => route.fulfill({ json: status() }))
   await page.context().grantPermissions(['clipboard-read','clipboard-write'])
   await signIn(page)
   const dialog = page.getByRole('dialog', { name: 'Update available' })
@@ -4015,6 +4016,21 @@ test('daily update badge, server command and preference work on desktop and phon
   await daily.click()
   await expect(daily).not.toBeChecked()
   await expect(page.getByText('Daily checks turned off.')).toBeVisible()
+  const beta = page.getByRole('switch', { name: 'Include beta versions', exact: true })
+  await expect(beta).toBeChecked()
+  await page.getByRole('region', { name: 'Installed build' }).screenshot({ path: info.outputPath('beta-desktop.png') })
+  await setupViewport(page, 360)
+  await beta.focus()
+  await page.keyboard.press('Space')
+  await expect(beta).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Update available' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByText('No stable release is available yet.')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('region', { name: 'Installed build' }).screenshot({ path: info.outputPath('beta-mobile.png') })
+  await beta.click()
+  await expect(beta).toBeChecked()
+  await expect(daily).not.toBeChecked()
   await page.getByRole('button', { name: 'Check for updates' }).click()
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')

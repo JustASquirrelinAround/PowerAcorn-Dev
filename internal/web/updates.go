@@ -28,9 +28,49 @@ type updateResult struct {
 
 type updateStatus struct {
 	Automatic bool      `json:"automatic"`
+	Beta      bool      `json:"beta"`
 	Checked   time.Time `json:"checkedAt,omitzero"`
 	Failed    bool      `json:"failed,omitempty"`
 	updateResult
+}
+
+// Scope the saved choice to the pre-1.0 period or the stable era. Old files
+// predate the switch. The first stable upgrade discards the inherited opt-in,
+// even when the CLI runs before the web service or the user skips 1.0.0.
+type savedUpdates struct {
+	updateStatus
+	BeforeV1 bool `json:"beforeV1"`
+}
+
+func (s *updateStatus) setBeta(beta bool) {
+	s.Beta = beta
+	s.Checked = time.Time{}
+	s.Failed = false
+	s.updateResult = updateResult{}
+}
+
+func readUpdates(dir, current string) (updateStatus, error) {
+	early := updates.BeforeV1(current)
+	saved := savedUpdates{updateStatus: updateStatus{Automatic: true, Beta: early}, BeforeV1: true}
+	if err := readState(dir, updateFile, &saved); err != nil {
+		return updateStatus{}, err
+	}
+	if saved.BeforeV1 != early {
+		saved.setBeta(early)
+	}
+	saved.Newer = updates.Newer(current, saved.Tag)
+	return saved.updateStatus, nil
+}
+
+// BetaUpdates shares the dashboard preference with the installed updater.
+// The CLI always obtains release metadata directly from GitHub.
+func BetaUpdates(dir, current string) (bool, error) {
+	status, err := readUpdates(dir, current)
+	return status.Beta, err
+}
+
+func (s *Server) saveUpdates(status updateStatus) error {
+	return writeState(s.passwordDir, updateFile, savedUpdates{status, updates.BeforeV1(buildinfo.Version())})
 }
 
 type updateChecks struct {
@@ -48,12 +88,10 @@ func resultFor(release updates.Release) updateResult {
 }
 
 func (s *Server) loadUpdates() {
-	status := updateStatus{Automatic: true}
-	if err := readState(s.passwordDir, updateFile, &status); err != nil {
+	status, err := readUpdates(s.passwordDir, buildinfo.Version())
+	if err != nil {
 		log.Print("Cannot read update preferences. Automatic checks are disabled.")
-		status = updateStatus{}
 	}
-	status.Newer = updates.Newer(buildinfo.Version(), status.Tag)
 	s.updates.status = status
 }
 
@@ -75,19 +113,19 @@ func (s *Server) RunUpdateChecks(ctx context.Context) {
 func (s *Server) checkIfDue(ctx context.Context, now time.Time) {
 	u := &s.updates
 	u.mu.Lock()
-	last := u.status.Checked
+	last, beta := u.status.Checked, u.status.Beta
 	due := u.status.Automatic && (last.IsZero() || now.Before(last) || now.Sub(last) >= 24*time.Hour)
 	u.mu.Unlock()
 	if !due {
 		return
 	}
-	release, err := updates.Check(ctx, s.releaseTransport, buildinfo.Version(), "")
+	release, err := updates.Check(ctx, s.releaseTransport, buildinfo.Version(), beta, "")
 	if ctx.Err() != nil {
 		return
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if !u.status.Automatic || u.status.Checked != last {
+	if !u.status.Automatic || u.status.Checked != last || u.status.Beta != beta {
 		return
 	}
 	s.recordCheck(now, release, err)
@@ -100,7 +138,7 @@ func (s *Server) recordCheck(now time.Time, release updates.Release, err error) 
 	if err == nil {
 		status.updateResult = resultFor(release)
 	}
-	if writeState(s.passwordDir, updateFile, status) != nil {
+	if s.saveUpdates(*status) != nil {
 		log.Print("Could not save update check result.")
 	}
 }
@@ -118,18 +156,24 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		var change struct {
 			Automatic *bool `json:"automatic"`
+			Beta      *bool `json:"beta"`
 		}
 		if !requestJSON(w, r, 512, &change) {
 			return
 		}
-		if change.Automatic == nil {
+		if change.Automatic == nil && change.Beta == nil {
 			problem(w, "Choose whether to check for updates.", 400)
 			return
 		}
 		u.mu.Lock()
 		next := u.status
-		next.Automatic = *change.Automatic
-		if writeState(s.passwordDir, updateFile, next) != nil {
+		if change.Automatic != nil {
+			next.Automatic = *change.Automatic
+		}
+		if change.Beta != nil && next.Beta != *change.Beta {
+			next.setBeta(*change.Beta)
+		}
+		if s.saveUpdates(next) != nil {
 			u.mu.Unlock()
 			problem(w, "Could not save the update preference.", 503)
 			return
@@ -166,7 +210,11 @@ func (s *Server) checkUpdates(w http.ResponseWriter, r *http.Request) {
 		problem(w, "Check the GitHub token for spaces or extra characters.", 400)
 		return
 	}
-	release, err := updates.Check(r.Context(), s.releaseTransport, buildinfo.Version(), input.Token)
+	u := &s.updates
+	u.mu.Lock()
+	beta := u.status.Beta
+	u.mu.Unlock()
+	release, err := updates.Check(r.Context(), s.releaseTransport, buildinfo.Version(), beta, input.Token)
 	if errors.Is(err, updates.ErrPrivate) {
 		writeJSON(w, map[string]bool{"private": true})
 		return
@@ -175,13 +223,20 @@ func (s *Server) checkUpdates(w http.ResponseWriter, r *http.Request) {
 		problem(w, "Could not check GitHub for updates. Try again later.", 502)
 		return
 	}
-	if input.Token == "" {
-		s.updates.mu.Lock()
-		s.recordCheck(time.Now().UTC(), release, nil)
-		status := s.updates.status
-		s.updates.mu.Unlock()
-		writeJSON(w, status)
+	u.mu.Lock()
+	if beta != u.status.Beta {
+		u.mu.Unlock()
+		problem(w, "Update settings changed. Check again.", http.StatusConflict)
 		return
 	}
-	writeJSON(w, resultFor(release))
+	if input.Token == "" {
+		s.recordCheck(time.Now().UTC(), release, nil)
+	}
+	status := u.status
+	u.mu.Unlock()
+	if input.Token != "" {
+		writeJSON(w, resultFor(release))
+		return
+	}
+	writeJSON(w, status)
 }

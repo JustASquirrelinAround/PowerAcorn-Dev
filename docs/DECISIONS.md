@@ -336,3 +336,9 @@ Keep the six steps and browser-side password confirmation. A successful login al
 For unattended Windows computers, a save prompt can outlast the battery. Start OS shutdown immediately and explicitly request forced app closure with `/f`. Warn about losing unsaved work and keep existing commands unchanged. Synology and macOS suggest password-assisted sudo. Merge the duplicate systemd guide into Generic Linux.
 
 Keep last-reply information on utility power. Back off port connections even after success because devices that block ping can log every unauthenticated connection. Prioritize sending the shutdown command over collecting network status. Keep recovery checks running for late alerts.
+
+## Build 41 · Beta updates
+
+During the initial beta, existing installations should keep getting updates. The server saves the beta switch with a marker indicating whether the decision was made before 1.0. Older files belong to that period. A pre-1.0 installation prefers the first available stable series over later previews. On entering the stable series, ignore the old beta choice and its cached result while preserving the daily check setting. This works even if the CLI runs before the web service starts. A new opt-in survives restarts, later betas and stable upgrades.
+
+Changing channels never installs software. Turning off betas on a preview leaves the existing build in place until a newer stable release is available.

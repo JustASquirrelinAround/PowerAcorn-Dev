@@ -20,20 +20,36 @@ import (
 func TestLatest(t *testing.T) {
 	releases := []Release{{Tag: "v1.0.0"}, {Tag: "v1.1.0-preview.9", Preview: true}, {Tag: "v1.1.0-preview.22", Preview: true}, {Tag: "v2.0.0", Draft: true}, {Tag: "untrusted"}}
 	for _, tc := range []struct {
+		beta         bool
 		current, tag string
 		newer        bool
 	}{
-		{"1.0.0+abcdef", "v1.0.0", false},
-		{"1.1.0-preview.10+abcd", "v1.1.0-preview.22", true},
-		{"1.1.0-preview.23", "v1.1.0-preview.22", false},
+		{true, "0.1.0-preview.41+abc", "v1.0.0", true},
+		{false, "1.0.0+abcdef", "v1.0.0", false},
+		{true, "1.1.0-preview.10+abcd", "v1.1.0-preview.22", true},
+		{true, "1.1.0-preview.23", "v1.1.0-preview.22", false},
+		{true, "1.0.0", "v1.1.0-preview.22", true},
+		{false, "1.1.0-preview.10", "v1.0.0", false},
 	} {
-		tag := Latest(tc.current, releases).Tag
+		tag := Latest(tc.current, tc.beta, releases).Tag
 		if tag != tc.tag || Newer(tc.current, tag) != tc.newer {
 			t.Errorf("%s: got %s", tc.current, tag)
 		}
 	}
-	if !Newer("1.0.0-preview.99", "v1.0.0") || Newer("1.0.0", "v2.0.0-preview.1") {
+	if !Newer("1.0.0-preview.99", "v1.0.0") || Newer("1.0.0", "v1.0.0-preview.1") {
 		t.Fatal("stable release ordering")
+	}
+}
+
+func TestStableOnly(t *testing.T) {
+	betas := []Release{{Tag: "v1.1.0-preview.42"}, {Tag: "v2.0.0", Preview: true}, {Tag: "v3.0.0", Draft: true}}
+	if r := Latest("1.0.0", false, betas); r.Tag != "" {
+		t.Fatal("stable-only selector accepted a beta", r)
+	}
+	for _, beta := range []bool{false, true} {
+		if r := Latest("1.0.0-preview.99", beta, []Release{{Tag: "v1.0.0"}, {Tag: "v1.0.0-preview.99", Preview: true}}); r.Tag != "v1.0.0" {
+			t.Fatal("stable must supersede its previews", r)
+		}
 	}
 }
 

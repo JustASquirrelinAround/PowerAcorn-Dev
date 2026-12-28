@@ -52,6 +52,8 @@ Installed automation supports a browser-managed remote SMTP relay with required 
 
 ## 0.3 Reliability
 
+Build 41 adds a server-wide beta preference under **Settings → About**. The first stable upgrade switches beta updates off. Before releasing 1.0.0, check the version embedded in both signed packages, the release tag and the software inventory against the stable version.
+
 Verify upgrades from older builds, a week of monitoring, history retention and backup restore. Interrupt setup in isolated Debian, Ubuntu and Fedora installations. Check service startup, automated certificate renewal, local password recovery and key rotation.
 
 ## 1.0 Stable

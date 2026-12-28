@@ -9,7 +9,7 @@ import { Toggle } from './Fields'
 const statusPath = '/api/v1/system/update-status'
 const releases = 'https://github.com/JustASquirrelinAround/PowerAcorn/releases'
 type Release = { tag: string; notes?: string; newer: boolean }
-type Status = Partial<Release> & { automatic: boolean; checkedAt?: string; failed?: boolean }
+type Status = Partial<Release> & { automatic: boolean; beta: boolean; checkedAt?: string; failed?: boolean }
 type Reply = (Release & Partial<Status> & { private?: false }) | { private: true }
 
 export function useUpdates(live: boolean) {
@@ -42,15 +42,18 @@ export function useUpdates(live: boolean) {
     }
   }, [live, refresh])
 
-  async function save(automatic: boolean) {
+  async function save(setting: 'automatic' | 'beta', enabled: boolean) {
     if (busy) return
     setBusy(true)
     setError('')
     setMessage('')
     const failure = 'Could not save the update preference.'
     try {
-      setStatus(await jsonRequest<Status>(statusPath, failure, jsonBody({ automatic })))
-      setMessage(automatic ? 'Daily checks turned on.' : 'Daily checks turned off.')
+      setStatus(await jsonRequest<Status>(statusPath, failure, jsonBody({ [setting]: enabled })))
+      if (setting === 'beta') {
+        setDialog(undefined)
+        setMessage(enabled ? 'Updates now include beta versions.' : 'Only stable releases will be offered.')
+      } else setMessage(enabled ? 'Daily checks turned on.' : 'Daily checks turned off.')
     } catch (reason) { setError(requestMessage(reason, failure)) }
     finally { setBusy(false) }
   }
@@ -65,9 +68,9 @@ export function useUpdates(live: boolean) {
       const next = await jsonRequest<Reply>('/api/v1/system/updates', failure, jsonBody({ token }))
       setPrivateCheck(Boolean(next.private))
       if (!next.private) {
-        if (next.automatic !== undefined) setStatus({ ...next, automatic: next.automatic })
+        if (next.automatic !== undefined && next.beta !== undefined) setStatus({ ...next, automatic: next.automatic, beta: next.beta })
         if (next.newer) setDialog(next)
-        else setMessage('PowerAcorn is up to date.')
+        else setMessage(next.tag ? 'PowerAcorn is up to date.' : 'No stable release is available yet.')
       }
     } catch (reason) { setError(requestMessage(reason, failure)) }
     finally { setBusy(false) }
@@ -92,10 +95,21 @@ export function UpdateSettings({ updates }: { updates: Updates }) {
   return <>
     {status ? <>
       <label className="import-device">
-        <Toggle checked={status.automatic} disabled={busy} onCheckedChange={value => void save(value)} />
-        Check GitHub for updates every 24 hours
+        <Toggle checked={status.automatic} disabled={busy} onCheckedChange={value => void save('automatic', value)}
+          aria-labelledby="daily-label" aria-describedby="daily-help" />
+        <span><span id="daily-label">Check GitHub for updates every 24 hours</span>
+          <small id="daily-help">You choose when to install each update.</small>
+        </span>
       </label>
-      <small>PowerAcorn only checks for new versions. You choose when to install.</small>
+      <label className="import-device">
+        <Toggle checked={status.beta} disabled={busy} onCheckedChange={value => void save('beta', value)}
+          aria-labelledby="beta-label" aria-describedby="beta-help" />
+        <span><span id="beta-label">Include beta versions</span>
+          <small id="beta-help">{status.beta
+            ? <>Beta versions may have bugs. This setting also applies to <code translate="no">poweracorn -up</code>.</>
+            : 'You’ll only get stable releases. Your installed version stays in place.'}</small>
+        </span>
+      </label>
       {status.checkedAt && <p>{status.failed ? 'Could not reach GitHub at ' : 'Last checked '}<Timestamp value={status.checkedAt} /></p>}
     </> : <button type="button" className="text-action" onClick={() => void updates.refresh()}>Reload update settings</button>}
     <div className="action-row">

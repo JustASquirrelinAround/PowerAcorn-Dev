@@ -44,6 +44,14 @@ func TestUtilityPower(t *testing.T) {
 	}
 }
 
+func TestNoStableUpdate(t *testing.T) {
+	u := updater{check: func(context.Context) (updates.Release, error) { return updates.Release{}, nil }}
+	var log bytes.Buffer
+	if err := u.run(t.Context(), "0.1.0-preview.41", &log); err != nil || !strings.Contains(log.String(), "No stable release") {
+		t.Fatal(err, log.String())
+	}
+}
+
 func TestUpdateSequence(t *testing.T) {
 	for _, tc := range []struct {
 		name, steps string
