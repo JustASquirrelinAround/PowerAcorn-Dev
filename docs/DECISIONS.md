@@ -324,3 +324,7 @@ An SSH permission check cannot tell a user whether a NAS or router will actually
 People want to know which machines to check when the lights come back. Observe enabled SSH endpoints with ping and a short TCP fallback. This needs no agent, additional account or raw socket privilege. Keep the shutdown result separate so losing the router cannot make every shutdown look successful. Keep alerts opt-in.
 
 Reuse the device editor, saved host key and password path for Windows and macOS. Windows OpenSSH can use different shells. Query the executable and the stable Windows privilege name with fixed Windows tools. On macOS use the existing sudo policy check. A setup guide needs no new privileged service.
+
+## Verify the device login before saving
+
+A typo in the SSH password could leave an apparently configured device unreachable during an outage. Test the supplied login once before choosing timing. Confirming the password is local to the browser. The SSH test creates no persistent credential or host permission. The server uses a process-local HMAC key to bind the successful result to the session, settings revision, original mapping, SSH endpoint, fingerprint, username and exact password. This lets Save reject changed details without a second login or keeping an unsaved password on the server. Keep the separate permission check after command selection.

@@ -30,6 +30,7 @@ type KeyAction string
 const SudoKeyPurpose = "sudo-list"
 
 const (
+	TestLogin       KeyAction = "test-login"
 	Discover        KeyAction = "discover"
 	Discovered      Result    = "discovered"
 	KeyImport       KeyAction = "import"
@@ -198,6 +199,14 @@ func (v *Vault) Handle(ctx context.Context, request KeyRequest) KeyReply {
 	}
 	if request.Action == Discover {
 		return discover(ctx, request.Account)
+	}
+	if request.Action == TestLogin {
+		// First use has no saved grant yet. Respect an explicit host policy.
+		// Only the supplied secret may be tried, never a stored credential.
+		if allowed, manual := HostApprovals().Access(request.Target); manual && !allowed {
+			return result(Denied)
+		}
+		return passwordLogin(ctx, request.Account, request.Secret)
 	}
 	if v.seal == nil {
 		return result(VaultUnavailable)

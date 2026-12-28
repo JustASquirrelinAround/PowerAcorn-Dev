@@ -15,7 +15,7 @@ Choose a date format and a 12-hour or 24-hour clock during USB setup or your fir
 
 Open **UPS monitor → Setup checklist** to see what’s done. Select a row to finish setup or review it. **Hide checklist** removes it from this browser. To bring it back, turn on **Setup checklist** in **Settings → Preferences**.
 
-To protect a router, NAS or computer, go to **Shutdown → Other devices → Add device**. [Choose a preset and threshold](INSTALL.md#remote-device-shutdown), save the SSH password and run **Test connection**. Check the command and timing in **Preview**. Turn **Automatic shutdown** on and enter the PowerAcorn administrator password once. Check that the switch shows **On**. For automatic startup, set **Turn on when power returns** on the device itself.
+To protect a router, NAS or computer, go to **Shutdown → Other devices → Add device**. [Choose a preset](INSTALL.md#remote-device-shutdown), enter the SSH password twice and wait for the login check. Choose the shutdown threshold, save the device and run **Test connection**. Check the command and timing in **Preview**. Turn **Automatic shutdown** on and enter the PowerAcorn administrator password once. Check that the switch shows **On**. For automatic startup, set **Turn on when power returns** on the device itself.
 
 Check your exact model and firmware. Some Synology DSM versions require fixed UPS names or credentials. If yours does, this sharing option cannot configure it. Even a successful permission check cannot prove a UniFi console will power off. Neither vendor has passed hardware qualification.
 

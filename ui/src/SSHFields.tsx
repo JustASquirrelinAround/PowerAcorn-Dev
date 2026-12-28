@@ -59,7 +59,7 @@ export default function SSHFields({ settings, address, onLoginChange }: {
     {settings?.fingerprint ? <Help title="Saved SSH fingerprint">
       <code className="ssh-account">{settings.fingerprint}</code>
       <input type="hidden" name="ssh-fingerprint" value={settings.fingerprint} />
-    </Help> : <small>PowerAcorn will save the device fingerprint on first connection and warn you if it changes.</small>}
+    </Help> : <small>PowerAcorn checks the SSH host key before sending your password.</small>}
   </>
 }
 

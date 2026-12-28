@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react'
 import EditDialog from './EditDialog'
 import Help from './Help'
 
+import { useSSHLoginStep } from './SSHLoginStep'
 import SSHPassword from './SSHPassword'
 import StepForm from './StepForm'
 import SSHFields, { CommandFields, GuideChoice, guideFor, PrepareSSH, type Guide } from './SSHFields'
@@ -46,6 +47,9 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const creating = configuringSSH && !record?.ssh
   const [command, setCommand] = useState('')
   const [loginChanged, setLoginChanged] = useState(false)
+  const [enteredPassword, setEnteredPassword] = useState(false)
+  const login = useSSHLoginStep(selected ?? '', revision)
+  const verify = creating || enteredPassword
   const moving = enabled && configuringSSH && loginChanged
   const confirm = moving || (enabled && record?.ssh && command.trim() && (record.ssh.shutdown !== command.trim() || record.address !== address.trim()))
 
@@ -63,6 +67,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     setFormError('')
     const saved = Object.hasOwn(settings.devices, name) ? settings.devices[name] : undefined
 
+    login.reset()
+    setEnteredPassword(false)
     setFirstUse('')
     setEnabled(on)
     setLoginChanged(false)
@@ -90,11 +96,13 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     const ssh = adapter === 'ssh' ? {
       ip: input(fields, 'ssh-ip'), port: Number(input(fields, 'ssh-port')), user: input(fields, 'ssh-user'),
       guide: input(fields, 'ssh-guide') || undefined,
-      fingerprint: input(fields, 'ssh-fingerprint'), shutdown: input(fields, 'ssh-shutdown'),
+      fingerprint: verify ? login.check?.fingerprint ?? '' : input(fields, 'ssh-fingerprint'),
+      shutdown: input(fields, 'ssh-shutdown'),
     } : undefined
     const password = fields.get('edit-password')
     const sshPassword = fields.get('edit-ssh-password')
-    for (const field of event.currentTarget.querySelectorAll<HTMLInputElement>('input[type="password"]')) field.value = ''
+    const admin = event.currentTarget.querySelector<HTMLInputElement>('#edit-password')
+    if (admin) admin.value = ''
     const threshold = ssh ? thresholdFrom(fields) : undefined
     const devices = selected ? without(settings.devices, selected) : settings.devices
     const retarget = <T extends { target: string; additional?: string[] }>(policies: Record<string, T>) => Object.fromEntries(
@@ -112,10 +120,12 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     }, receipt, ssh || record?.ssh ? {
       from: selected ?? '', to: name, password: password ? String(password) : undefined,
       sshPassword: sshPassword ? String(sshPassword) : undefined,
+      loginCheck: sshPassword ? login.check?.receipt : undefined,
       expected: input(fields, 'credential-revision') || undefined,
     } : undefined)
     if (changed) {
       if (ssh && !record?.ssh?.fingerprint) setFirstUse(name)
+      login.reset()
       setSelected(null)
     }
   }
@@ -128,14 +138,14 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
       </div>
       {firstUse && settings.devices[firstUse]?.ssh?.fingerprint && <p className="table-description" role="status">
         Saved SSH fingerprint for {firstUse} · <code className="ssh-account">{settings.devices[firstUse].ssh.fingerprint}</code>
-        <br />Choose Test connection on {firstUse} before turning on automatic shutdown.
+        <br />Use Test connection to check shutdown permissions before turning on automatic shutdown.
       </p>}
       <DeviceList key={credentialRevision} telemetry={telemetry} settings={settings} names={names} revision={revision}
         edit={edit} busy={busy} share={setSharing} />
       <p className="device-return">To restart automatically, enable “Turn on when power returns” on each device.</p>
     </section>
     {sharing && <Secondary ups={sharing} close={() => setSharing(undefined)} />}
-    {selected !== null && <EditDialog title={record ? 'Edit device' : 'Add device'} close={() => setSelected(null)} busy={busy || removing}>
+    {selected !== null && <EditDialog title={record ? 'Edit device' : 'Add device'} close={() => { login.reset(); setSelected(null) }} busy={busy || removing}>
       <StepForm onAdvance={form => {
         if (!creating) return
         const fields = new FormData(form)
@@ -144,7 +154,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
           login: input(fields, 'ssh-user') + '@' + input(fields, 'ssh-ip') + ' · Port ' + input(fields, 'ssh-port'),
           timing: condition(thresholdFrom(fields)),
         })
-      }} busy={busy || removing} onSubmit={submit} error={formError || error} steps={[
+      }} busy={busy || removing || login.pending} onSubmit={submit} error={formError || error} steps={[
         { title: 'Device and power', fields: <>
         <label htmlFor="mapping-name">Device name</label>
         <TextField.Root required maxLength={64} name="name" id="mapping-name" defaultValue={record ? selected : ''} />
@@ -163,7 +173,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
         {referenced && <small id="mapping-ups-help">Changing the UPS removes this device’s older plans.</small>}
         <label htmlFor="mapping-adapter">Connection method</label>
         <Choice id="mapping-adapter" name="adapter" value={adapter}
-          onValueChange={value => setAdapter(value === 'ssh' ? 'ssh' : 'native-nut')} aria-describedby="mapping-adapter-help">
+          onValueChange={value => { setEnteredPassword(false); setAdapter(value === 'ssh' ? 'ssh' : 'native-nut') }} aria-describedby="mapping-adapter-help">
           <Option value="native-nut">Its own NUT client</Option><Option value="ssh">SSH</Option>
         </Choice>
         <small id="mapping-adapter-help">Choose SSH to sign in to the device. If it already uses Native NUT to shut itself down, choose <strong>Its own NUT client</strong>.</small>
@@ -175,12 +185,13 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
         </> },
         ...configuringSSH ? [
           ...creating ? [{ title: 'Prepare the device', fields: <PrepareSSH preset={preset} /> }] : [],
-          { title: 'SSH connection', fields: <>
+          { title: 'SSH connection', onNext: verify ? login.test : undefined, fields: <>
             {!creating && <Help title="Device setup instructions"><PrepareSSH preset={preset} /></Help>}
             <SSHFields settings={record?.ssh} address={address.trim()} onLoginChange={setLoginChanged} />
-            <SSHPassword name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint} changed={loginChanged}
+            <SSHPassword entered={enteredPassword} onPassword={setEnteredPassword} name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint} changed={loginChanged}
               busy={busy || removing} removing={setRemoving} removed={() => { setEnabled(false); refreshCredentials(n => n + 1) }} />
           </> },
+          ...verify ? [login.step] : [],
           { title: 'Shutdown command and timing', fields: <>
             {!creating && <GuideChoice preset={preset} choose={chooseGuide} />}
             <CommandFields command={command} preset={preset} setCommand={value => { setCommand(value); setCustomized(true) }} />
@@ -200,8 +211,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               <p>{review.login}</p>
               {command.trim() ? <><code>{command}</code><p>{review.timing}</p></> : <p>No shutdown command set.</p>}
             </div>
-            <p>Saving checks the host key and stores the login. Automatic shutdown starts off.</p>
-            <p>Next, use <strong>Test connection</strong> to check the login and permissions. {command.trim() && <>To try a real power-off, save your work first and choose <strong>Test shutdown…</strong>.</>}</p>
+            <p>PowerAcorn encrypts the password when you save. Automatic shutdown starts off.</p>
+            <p>After saving, use <strong>Test connection</strong> to check shutdown permissions. {command.trim() && <>To try a real power-off, save your work first and choose <strong>Test shutdown…</strong>.</>}</p>
             {router && <p className="caution">Shutting down this device can cut off the network. Set it to shut down last.</p>}
           </> }] : [],
         ] : [],

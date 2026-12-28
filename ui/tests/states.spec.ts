@@ -8,6 +8,15 @@ async function nextStep(page: Page) {
   await page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true }).click()
 }
 
+const loginOK = { result: 'authenticated', fingerprint: 'SHA256:' + 'A'.repeat(43), loginCheck: 'fixture-receipt' }
+
+async function confirmSSH(page: Page, password: string) {
+  await page.getByLabel('Confirm SSH password').fill(password)
+  await nextStep(page)
+  await expect(page.getByRole('dialog')).toContainText('Password login verified')
+  await nextStep(page)
+}
+
 const repositoryURL = 'https://github.com/JustASquirrelinAround/PowerAcorn'
 
 async function checkRepositoryLink(page: Page) {
@@ -1731,16 +1740,27 @@ test('one device save pins the fingerprint, stores the password and restores the
   let revision = 1
   let settings = { batteries: {}, devices: {}, shutdown: {}, recovery: {}, notifications: [] }
   await installedProfile(page, { rack: 'Server rack UPS' })
+  let logins = 0
+  await page.route('**/api/v1/protected-devices/ssh-login', route => {
+    const req = route.request().postDataJSON()
+    expect(req).toMatchObject({ user: 'upsops', ip: '192.168.1.20', port: 2222, revision: String(revision),
+      sshPassword: revision === 1 ? ' fixture ' : 'new fixture' })
+    expect(req).not.toHaveProperty('shutdown')
+    expect(Object.values(req).filter(value => value === req.sshPassword)).toHaveLength(1)
+    logins++
+    if (logins === 2) expect(req.fingerprint).toBe(pin)
+    return route.fulfill({ json: logins === 1 ? { result: 'password-interrupted', fingerprint: pin } : loginOK })
+  })
   const extra: string[] = []
   page.on('request', r => { if (/ssh-identity|ssh-approval/.test(r.url())) extra.push(r.url()) })
   await page.route('**/api/v1/operations-settings', route => {
     if (route.request().method() === 'POST') {
       const update = route.request().postDataJSON()
       expect(update.revision).toBe(String(revision))
-      expect(update.edit).toEqual(revision === 1 ? { from: '', to: 'Storage', sshPassword: ' fixture ' } :
-        { from: 'Storage', to: 'Storage', sshPassword: 'new fixture', expected: 'a'.repeat(32) })
+      expect(update.edit).toEqual(revision === 1 ? { from: '', to: 'Storage', loginCheck: loginOK.loginCheck, sshPassword: ' fixture ' } :
+        { from: 'Storage', to: 'Storage', loginCheck: loginOK.loginCheck, sshPassword: 'new fixture', expected: 'a'.repeat(32) })
       expect(update.settings.devices.Storage.ssh).toEqual({
-        ip: '192.168.1.20', port: 2222, user: 'upsops', fingerprint: revision === 1 ? '' : pin,
+        ip: '192.168.1.20', port: 2222, user: 'upsops', fingerprint: pin,
         shutdown: 'sudo -S /usr/syno/sbin/synopoweroff',
       })
       update.settings.devices.Storage.ssh.fingerprint = pin
@@ -1770,6 +1790,24 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(password).toHaveAttribute('required', '')
   await captureSetup(page, info, 'ssh-login', false)
   await password.fill(' fixture ')
+  const confirm = page.getByLabel('Confirm SSH password')
+  await confirm.fill('fixture')
+  await nextStep(page)
+  await expect(confirm).toBeFocused()
+  expect(await confirm.evaluate((el: HTMLInputElement) => el.validationMessage)).toContain('don’t match')
+  expect(logins).toBe(0)
+  await confirm.fill(' fixture ')
+  await nextStep(page)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Step 4 of 6')
+  await expect(dialog).toContainText('Login not confirmed')
+  await expect(dialog.getByRole('button', { name: 'Next' })).toBeDisabled()
+  await expect(dialog).not.toContainText(' fixture ')
+  expect(revision).toBe(1)
+  await dialog.screenshot({ path: info.outputPath('login-failed.png') })
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog).toContainText('Password login verified')
+  await expect(dialog).toContainText(pin)
   await nextStep(page)
   await page.getByLabel('Use the saved SSH password for sudo').click()
   await expect(page.getByRole('dialog')).toContainText('Shutdown command and timing')
@@ -1785,7 +1823,8 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(password).toHaveValue('')
   await expect(password).not.toHaveAttribute('required', '')
   await password.fill('new fixture')
-  await nextStep(page)
+  await confirmSSH(page, 'new fixture')
+  expect(logins).toBe(3)
   await expect(guide).toContainText('Synology NAS')
   await save.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -3690,8 +3729,9 @@ test('per-device shutdown controls keep preview local and login separate from en
   await nextStep(page)
   await page.getByLabel('SSH IP address').fill('fd12::20')
   await page.getByLabel('SSH username').fill('new-login')
+  await page.route('**/api/v1/protected-devices/ssh-login', route => route.fulfill({ json: loginOK }))
   await page.getByLabel('Device SSH password').fill('new login fixture')
-  await nextStep(page)
+  await confirmSSH(page, 'new login fixture')
   await expect(page.getByLabel('Administrator password')).toBeVisible()
   await page.keyboard.press('Escape')
   expect(changes).toEqual([])
@@ -4081,11 +4121,26 @@ for (const [guide, expected, setup] of [
     await dialog.screenshot({ path: info.outputPath('prepare.png') })
     await nextStep(page)
     await dialog.getByLabel('SSH username').fill('desktop')
+    let finish!: () => void
+    const hold = new Promise<void>(resolve => { finish = resolve })
+    await page.route('**/api/v1/protected-devices/ssh-login', async route => {
+      await hold
+      await route.fulfill({ json: loginOK })
+    })
     await dialog.getByLabel('Device SSH password').fill('fixture-only')
+    await dialog.getByLabel('Confirm SSH password').fill('fixture-only')
+    await nextStep(page)
+    await expect(dialog).toContainText('Step 4 of 6')
+    await expect(dialog).toContainText('Checking SSH login')
+    await expect(dialog.getByRole('button', { name: 'Next' })).toBeDisabled()
+    finish()
+    await expect(dialog).toContainText('Password login verified')
+    await dialog.screenshot({ path: info.outputPath('verified.png') })
     await nextStep(page)
     await expect(dialog.getByLabel('Shutdown command', { exact: true })).toHaveValue(expected)
     await nextStep(page)
     await expect(dialog).toContainText('Review and save')
+    await expect(dialog).toContainText('Step 6 of 6')
     await expect(dialog).toContainText('desktop@192.168.1.25')
     await expect(dialog).toContainText(expected)
     await expect(dialog).not.toContainText('fixture-only')

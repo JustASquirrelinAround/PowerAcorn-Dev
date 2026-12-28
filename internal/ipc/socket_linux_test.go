@@ -377,3 +377,41 @@ func TestUpdatePowerPeer(t *testing.T) {
 		t.Fatal("non-web client granted regular API access")
 	}
 }
+
+func TestSSHSetupCanDiscoverThenLogInOnce(t *testing.T) {
+	uid := uint32(os.Getuid())
+	const pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	request := sshcheck.KeyRequest{Account: sshcheck.Account{Target: sshcheck.Target{Endpoint: "192.168.1.20:22"}, User: "ups"}, Action: sshcheck.Discover}
+	path := start(t, uid, monitor.Snapshot{}, nil, nil, func(_ context.Context, q sshcheck.KeyRequest) sshcheck.KeyReply {
+		if q.Action == sshcheck.Discover {
+			return sshcheck.KeyReply{Result: sshcheck.Discovered, Fingerprint: pin}
+		}
+		if q.Action != sshcheck.TestLogin || string(q.Secret) != " fixture " || q.Fingerprint != pin {
+			t.Error("unexpected draft request")
+		}
+		return sshcheck.KeyReply{Result: sshcheck.Authenticated}
+	})
+	check := func(want sshcheck.Result) {
+		t.Helper()
+		reply, err := SSHKey(t.Context(), path, uid, request)
+		if err != nil || reply.Result != want {
+			t.Fatal(err, reply.Result)
+		}
+	}
+	check(sshcheck.Discovered)
+	request.Fingerprint = pin
+	request.Action = sshcheck.TestLogin
+	request.Purpose = sshcheck.PasswordPurpose
+	request.Secret = []byte(" fixture ")
+	check(sshcheck.Authenticated)
+	check(sshcheck.Busy)
+	request.Draft = "/sbin/poweroff"
+	if request.Valid() {
+		t.Fatal("accepted a command")
+	}
+	request.Draft = ""
+	request.Fingerprint = ""
+	if request.Valid() {
+		t.Fatal("accepted an unpinned login")
+	}
+}

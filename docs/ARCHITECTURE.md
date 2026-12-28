@@ -43,9 +43,11 @@ The admin HTTPS route `/api/v1/protected-devices/shutdown` reads status and chan
 
 The status response includes each enabled plan’s UPS identifier and threshold from the automation service alongside the switch state and result. It excludes the SSH account and command. The signed-in monitor refreshes status every ten seconds while visible and on return to the tab. It filters the response to the selected local UPS and clears the markers if status is unavailable. Guest, HTTP and demo monitors never request the plan list. Reading status cannot start a connection or change an outage decision.
 
-The device editor sends the SSH password alongside the settings update. The web service discovers a missing host fingerprint without logging in. It checks for conflicting pins before storing the encrypted credential through automation. A guide label only resolves ties when multiple presets have the same command. It never determines what runs.
+The editor posts a new SSH login to the administrator-only `/api/v1/protected-devices/ssh-login` route. Automation discovers the fingerprint without authenticating. The web service checks for conflicts with the old mapping, other devices and system records. Automation then verifies the pinned host and tries only the supplied password. Both operations share the exclusive SSH connection slot with separate cooldowns. This writes no device settings, host grants or credentials.
 
-The permission check derives the command from the saved revision and returns only a local classification. The SSH client supports RFC 1918 IPv4 and IPv6 unique local addresses. A device update replaces the enabled plan in place and invalidates pending login callbacks. Changing SSH accounts stages a separate encrypted password, checks the same host key and new login, and retires the old credential after saving if no other mapping uses it.
+A successful check returns a session-bound receipt for this exact login. Save checks it against the submitted password, account, fingerprint and settings revision before registering the endpoint and encrypting the password. A guide label only resolves ties when multiple presets have the same command. It never determines what runs.
+
+The permission check derives the command from the saved revision and returns only a local classification. The SSH client supports RFC 1918 IPv4 and IPv6 unique local addresses. A device update replaces the enabled plan in place and invalidates pending login callbacks. Changing SSH accounts requires the new login to work with the original host key before staging an encrypted password. Saving retires the old credential if no other mapping uses it.
 
 ## Files
 /usr/bin/poweracorn (one binary with distinct service modes proposed)

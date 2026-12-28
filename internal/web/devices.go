@@ -166,6 +166,7 @@ type deviceEdit struct {
 	To          string `json:"to"`
 	Password    string `json:"password,omitempty"`
 	SSHPassword string `json:"sshPassword,omitempty"`
+	LoginCheck  string `json:"loginCheck,omitempty"`
 	Expected    string `json:"expected,omitempty"`
 	move        *sshMove
 }

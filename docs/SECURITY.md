@@ -26,6 +26,8 @@ Require the current administrator password on every test. This keeps someone at 
 
 ## Checking permissions
 
+For a new or replacement SSH password, compare both entries in the browser. Only one copy goes to the login check. Verify the host key before supplying it and stop after authentication. Never open a shell or run a command during setup. Check an explicit host policy even before saving. The login result cannot authorize shutdown.
+
 Test connection uses read-only queries. For sudo, query policy for the exact saved executable and arguments. A passwordless listing alone cannot prove passwordless execution. Treat ambiguous results as unconfirmed. When the user selects `sudo -S`, answer one matching sudo prompt on the pinned SSH channel using the encrypted login credential. Never place it in command text. Discard remote output after classification.
 
 ## Deciding whether to add a control

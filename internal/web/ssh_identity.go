@@ -65,6 +65,10 @@ func (s *Server) firstFingerprint(w http.ResponseWriter, r *http.Request, device
 		return ""
 	}
 	reply, err := s.sshKey(r.Context(), sshcheck.KeyRequest{Account: device.account(), Action: sshcheck.Discover})
+	if err == nil && reply.Result == sshcheck.Busy {
+		problem(w, "Another SSH check just ran. Wait two seconds and try again.", 429)
+		return ""
+	}
 	if err != nil || reply.Result != sshcheck.Discovered || !reply.Valid() {
 		problem(w, "Could not read the device fingerprint. Check the address and SSH port, then try again.", 503)
 		return ""

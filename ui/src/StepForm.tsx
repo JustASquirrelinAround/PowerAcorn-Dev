@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom'
 import { Button } from '@radix-ui/themes'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
-type Step = { title: string; fields: ReactNode; blocked?: boolean }
+type Step = { title: string; fields: ReactNode; blocked?: boolean; onNext?: (form: HTMLFormElement) => void }
 
 export default function StepForm({ steps, busy, error, actions, onSubmit, className = '', onBack, onAdvance }: {
   steps: Step[]
@@ -41,7 +41,11 @@ export default function StepForm({ steps, busy, error, actions, onSubmit, classN
       }
     }
     if (last) onSubmit(event)
-    else { onAdvance?.(event.currentTarget); setIndex(index + 1) }
+    else {
+      current.onNext?.(event.currentTarget)
+      onAdvance?.(event.currentTarget)
+      setIndex(index + 1)
+    }
   }
 
   return <form noValidate className={'name-editor step-form ' + className} onSubmit={advance}>

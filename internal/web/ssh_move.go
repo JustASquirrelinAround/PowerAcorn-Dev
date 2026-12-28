@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
 	"net/http"
 
 	"poweracorn/internal/protection"
@@ -16,7 +17,7 @@ type sshMove struct {
 	replacing     bool
 }
 
-func (s *Server) prepareMove(w http.ResponseWriter, r *http.Request, old, next operationSettings, edit *deviceEdit) (*sshMove, bool) {
+func (s *Server) prepareMove(w http.ResponseWriter, r *http.Request, old, next operationSettings, edit *deviceEdit, revision string) (*sshMove, bool) {
 	if edit == nil || edit.SSHPassword == "" {
 		return nil, true
 	}
@@ -29,16 +30,12 @@ func (s *Server) prepareMove(w http.ResponseWriter, r *http.Request, old, next o
 		return nil, false
 	}
 	first := from == nil || from.Fingerprint == ""
-	if first {
-		// Discover without authentication. Never trust a browser-supplied
-		// fingerprint for a new credential.
-		to.Fingerprint = ""
-		to.Fingerprint = s.firstFingerprint(w, r, *to, old.Devices)
-		if to.Fingerprint == "" {
-			return nil, false
-		}
-	} else if from.Fingerprint != to.Fingerprint {
+	if !first && from.Fingerprint != to.Fingerprint {
 		problem(w, "Keep the saved fingerprint when moving a device. Add a different device separately.", 409)
+		return nil, false
+	}
+	if !to.account().Valid() || !hmac.Equal([]byte(edit.LoginCheck), []byte(loginCheck(r, revision, edit.From, to.account(), edit.SSHPassword))) {
+		problem(w, "Go back and verify the SSH login before saving.", 409)
 		return nil, false
 	}
 	same := !first && from.account() == to.account()
@@ -104,20 +101,6 @@ func (m *sshMove) start(s *Server, w http.ResponseWriter, r *http.Request, passw
 		return false
 	}
 	m.after.Expected = reply.Revision
-	if m.before.Account.User == "" {
-		return true
-	}
-	q = m.after
-	q.Action = sshcheck.KeyAuthenticate
-	reply, err = s.sshKey(r.Context(), q)
-	if err != nil || !reply.Valid() || reply.Result != sshcheck.Authenticated {
-		if reply.Result == sshcheck.Changed {
-			problem(w, "SSH fingerprint changed. The new address did not match this device. No password was sent.", 409)
-		} else {
-			problem(w, "Could not sign in with the new SSH details. The original settings are unchanged.", 409)
-		}
-		return false
-	}
 	return true
 }
 

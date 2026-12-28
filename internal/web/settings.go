@@ -383,7 +383,7 @@ func (s *Server) operationSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer lock.Close()
-	move, ok := s.prepareMove(w, r, current.Settings, update.Settings, update.Edit)
+	move, ok := s.prepareMove(w, r, current.Settings, update.Settings, update.Edit, current.Revision)
 	if !ok {
 		return
 	}

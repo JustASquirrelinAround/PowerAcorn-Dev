@@ -126,6 +126,23 @@ func TestEditingOnlyUpdatesAffectedDevices(t *testing.T) {
 	}
 }
 
+func wizardLogin(t *testing.T, s *Server, cookie *http.Cookie, edit deviceEdit, target sshSettings, want sshcheck.Result) string {
+	t.Helper()
+	state, err := s.settings.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := operationsRequest(t, s, cookie, "POST", sshLoginPath, sessionTestOrigin, map[string]any{"from": edit.From, "revision": state.Revision, "ip": target.IP, "port": target.Port, "user": target.User, "sshPassword": edit.SSHPassword})
+	var reply struct {
+		Result                  sshcheck.Result
+		LoginCheck, Fingerprint string
+	}
+	if w.Code != 200 || strings.Contains(w.Body.String(), edit.SSHPassword) || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Result != want || reply.Fingerprint != fixtureFingerprint || (reply.LoginCheck != "") != (want == sshcheck.Authenticated) {
+		t.Fatalf("unexpected login response, status %d result %s", w.Code, reply.Result)
+	}
+	return reply.LoginCheck
+}
+
 func TestActiveDeviceEdits(t *testing.T) {
 	s, cookie := installedFixture(t, &monitor.Snapshot{})
 	configureTestPassword(s, sessionFixturePassword)
@@ -187,16 +204,18 @@ func TestActiveDeviceEdits(t *testing.T) {
 		if !q.Valid() {
 			t.Fatal(q.Action)
 		}
-		if q.Purpose != sshcheck.PasswordPurpose {
+		if q.Action != sshcheck.Discover && q.Purpose != sshcheck.PasswordPurpose {
 			return sshcheck.KeyReply{Result: sshcheck.KeyMissing}, nil
 		}
 		switch q.Action {
+		case sshcheck.Discover:
+			return sshcheck.KeyReply{Result: sshcheck.Discovered, Fingerprint: fixtureFingerprint}, nil
 		case sshcheck.KeyCreate:
 			if q.Endpoint != "[fd12::2]:22" || string(q.Secret) != edit.SSHPassword {
 				t.Fatal("wrong binding")
 			}
-		case sshcheck.KeyAuthenticate:
-			if q.Fingerprint != fixtureFingerprint || q.Expected != version {
+		case sshcheck.TestLogin:
+			if q.Fingerprint != fixtureFingerprint || q.Expected != "" || string(q.Secret) != edit.SSHPassword {
 				t.Fatal("different pin or revision")
 			}
 			return sshcheck.KeyReply{Result: result}, nil
@@ -212,13 +231,16 @@ func TestActiveDeviceEdits(t *testing.T) {
 		}
 		return setup.Result{Ready: true, Issue: "created"}, nil
 	}
+	newTarget := sshSettings{IP: "FD12:0::2", User: "backup", Port: 22}
+	edit.LoginCheck = wizardLogin(t, s, cookie, edit, newTarget, sshcheck.Changed)
 	post(edit, move, 409)
-	if strings.Join(removed, ",") != "backup" || len(updates) != 3 {
+	if len(removed) != 0 || len(updates) != 3 {
 		t.Fatal(removed, updates)
 	}
 	result = sshcheck.Authenticated
+	edit.LoginCheck = wizardLogin(t, s, cookie, edit, newTarget, result)
 	post(edit, move, 200)
-	if strings.Join(removed, ",") != "backup,ups" {
+	if strings.Join(removed, ",") != "ups" {
 		t.Fatal(removed)
 	}
 	edit.Password, edit.SSHPassword = "", ""
@@ -309,6 +331,13 @@ func TestDeviceWizardCredentialLifecycle(t *testing.T) {
 		if q.Fingerprint != fixtureFingerprint || q.Purpose != sshcheck.PasswordPurpose {
 			t.Fatal("wrong binding")
 		}
+		if q.Action == sshcheck.TestLogin {
+			if string(q.Secret) != " fixture-only " || q.Draft != "" {
+				t.Fatal("wrong login input")
+			}
+			steps = append(steps, "login")
+			return sshcheck.KeyReply{Result: sshcheck.Authenticated}, nil
+		}
 		if q.Action == sshcheck.KeyCreate {
 			steps = append(steps, "create")
 			if reject {
@@ -347,9 +376,22 @@ func TestDeviceWizardCredentialLifecycle(t *testing.T) {
 	}
 	device := protectedDevice{Adapter: "ssh", Address: "nas.lan", UPS: "rack", SSH: &sshSettings{IP: "192.168.1.20", Port: 22, User: "ups", Shutdown: "/sbin/poweroff", Fingerprint: other, Guide: "QNAP NAS · QTS"}}
 	edit := deviceEdit{To: "NAS", SSHPassword: " fixture-only "}
-	save(edit, device, 409, "discover,approve-ssh,create,revoke-ssh")
+	save(edit, device, 409, "")
+	edit.LoginCheck = wizardLogin(t, s, cookie, edit, *device.SSH, sshcheck.Authenticated)
+	if strings.Join(steps, ",") != "discover,login" {
+		t.Fatal(steps)
+	}
+	save(edit, device, 409, "") // browser-supplied pin differs
+	device.SSH.Fingerprint = fixtureFingerprint
+	altered := edit
+	altered.SSHPassword = "changed"
+	save(altered, device, 409, "")
+	device.SSH.User = "another"
+	save(edit, device, 409, "")
+	device.SSH.User = "ups"
+	save(edit, device, 409, "approve-ssh,create,revoke-ssh")
 	reject = false
-	save(edit, device, 200, "discover,approve-ssh,create")
+	save(edit, device, 200, "approve-ssh,create")
 	state, err := s.settings.load()
 	if err != nil || state.Settings.Devices["NAS"].SSH.Fingerprint != fixtureFingerprint || state.Settings.Devices["NAS"].SSH.Guide != device.SSH.Guide {
 		t.Fatal("wrong saved fingerprint")
@@ -357,6 +399,8 @@ func TestDeviceWizardCredentialLifecycle(t *testing.T) {
 	device.SSH.Fingerprint = fixtureFingerprint
 	edit.From = "NAS"
 	edit.Expected = rotated
+	save(edit, device, 409, "") // previous settings revision
+	edit.LoginCheck = wizardLogin(t, s, cookie, edit, *device.SSH, sshcheck.Authenticated)
 	save(edit, device, 409, "approve-ssh,status,revoke-ssh")
 	edit.Expected = original
 	save(edit, device, 200, "approve-ssh,status,create")
@@ -364,10 +408,14 @@ func TestDeviceWizardCredentialLifecycle(t *testing.T) {
 		t.Fatal("password not replaced")
 	}
 	edit.SSHPassword = "invalid\nsecret"
-	save(edit, device, 400, "")
+	save(edit, device, 409, "")
 	pin = other
 	device.SSH.User = "another"
-	save(deviceEdit{To: "Other", SSHPassword: " fixture-only "}, device, 409, "discover")
+	state, _ = s.settings.load()
+	w := operationsRequest(t, s, cookie, "POST", sshLoginPath, sessionTestOrigin, map[string]any{"revision": state.Revision, "ip": device.SSH.IP, "port": 22, "user": "someone", "sshPassword": "different"})
+	if w.Code != 409 || strings.Join(steps, ",") != "discover" {
+		t.Fatal("sent password after saved key changed", w.Code, steps)
+	}
 }
 
 func TestManualShutdownRequiresCurrentAdminAndSavedDevice(t *testing.T) {
@@ -442,5 +490,50 @@ func TestManualShutdownRequiresCurrentAdminAndSavedDevice(t *testing.T) {
 	events, err := s.readAudit()
 	if err != nil || len(events) < 3 || events[len(events)-1].Success || events[len(events)-1].Action != protection.TestShutdown || !events[len(events)-3].Success {
 		t.Fatal("test outcomes missing from security activity")
+	}
+}
+
+func TestUnsavedLoginRequiresAdminAndCurrentSettings(t *testing.T) {
+	s, cookie := installedFixture(t, &monitor.Snapshot{})
+	state, err := s.settings.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{"ip": "192.168.1.12", "port": 22, "user": "ups", "revision": state.Revision, "sshPassword": " fixture-only "}
+	calls := 0
+	s.sshKey = func(_ context.Context, q sshcheck.KeyRequest) (sshcheck.KeyReply, error) {
+		calls++
+		if q.Action == sshcheck.Discover {
+			return sshcheck.KeyReply{Result: sshcheck.Discovered, Fingerprint: fixtureFingerprint}, nil
+		}
+		if q.Action != sshcheck.TestLogin || q.Draft != "" || string(q.Secret) != " fixture-only " || q.Fingerprint != fixtureFingerprint {
+			t.Fatal("unexpected login")
+		}
+		return sshcheck.KeyReply{Result: sshcheck.PasswordInterrupted}, nil
+	}
+	post := func(session *http.Cookie, origin string, code, n int) {
+		t.Helper()
+		w := operationsRequest(t, s, session, "POST", sshLoginPath, origin, body)
+		if w.Code != code || calls != n || strings.Contains(w.Body.String(), "fixture-only") || strings.Contains(w.Body.String(), "loginCheck") {
+			t.Fatal(w.Code, calls)
+		}
+	}
+	post(nil, sessionTestOrigin, 401, 0)
+	post(cookie, "https://invalid.example", 403, 0)
+	body["revision"] = "stale"
+	post(cookie, sessionTestOrigin, 409, 0)
+	body["revision"] = state.Revision
+	body["ip"] = "127.0.0.1"
+	post(cookie, sessionTestOrigin, 400, 0)
+	body["ip"] = "192.168.1.12"
+	body["shutdown"] = "/sbin/poweroff"
+	post(cookie, sessionTestOrigin, 400, 0)
+	delete(body, "shutdown")
+	post(cookie, sessionTestOrigin, 200, 2)
+	body["fingerprint"] = "SHA256:" + strings.Repeat("B", 42) + "A"
+	post(cookie, sessionTestOrigin, 409, 3)
+	after, err := s.settings.load()
+	if err != nil || after.Revision != state.Revision {
+		t.Fatal("draft was persisted")
 	}
 }

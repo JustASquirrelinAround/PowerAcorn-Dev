@@ -30,6 +30,9 @@ func (r KeyRequest) validPasswordAction() bool {
 	if r.Draft != "" {
 		return false
 	}
+	if r.Action == TestLogin {
+		return r.Expected == "" && validSecret(r.Secret)
+	}
 	if r.Action == KeyCreate {
 		return validSecret(r.Secret) && (r.Expected == "" || validPasswordRevision(r.Expected))
 	}

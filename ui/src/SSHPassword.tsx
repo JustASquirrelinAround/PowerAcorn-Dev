@@ -1,5 +1,5 @@
 import { Button, TextField } from '@radix-ui/themes'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { jsonBody, jsonRequest, requestMessage } from './api'
 import Help from './Help'
 
@@ -9,8 +9,9 @@ type Credential = { result: string; revision?: string; fingerprint?: string }
 
 // Existing test keys cannot be used for shutdown. Keep removal available to
 // upgrades so credentials never have to be abandoned to delete a device.
-export default function SSHPassword({ name, revision, pinned, changed, busy, removing, removed }: {
+export default function SSHPassword({ name, revision, pinned, changed, busy, removing, removed, entered, onPassword }: {
   name: string; revision: string; pinned: boolean; changed: boolean; busy: boolean
+  entered: boolean; onPassword: (entered: boolean) => void
   removing: (value: boolean) => void; removed: () => void
 }) {
   const [saved, setSaved] = useState<string>()
@@ -58,14 +59,28 @@ export default function SSHPassword({ name, revision, pinned, changed, busy, rem
     finally { removing(false) }
   }
 
+  const password = useRef<HTMLInputElement>(null)
+  const confirmation = useRef<HTMLInputElement>(null)
   const keep = !changed && saved
+  function validate() {
+    const value = password.current?.value ?? ''
+    const repeat = confirmation.current
+    onPassword(value !== '')
+    repeat?.setCustomValidity(repeat.value && repeat.value !== value ? 'The passwords don’t match. Enter the same password twice.' : '')
+  }
   return <>
     <label htmlFor="edit-ssh-password">Device SSH password</label>
-    <TextField.Root type="password" name="edit-ssh-password" id="edit-ssh-password" required={!keep}
+    <TextField.Root type="password" ref={password} onInput={validate} name="edit-ssh-password" id="edit-ssh-password" required={!keep}
       maxLength={256} autoComplete="new-password" aria-describedby="password-help" />
     <small id="password-help">{keep ? 'Leave blank to keep the saved password.' : changed ?
       'Enter the password for this login. PowerAcorn will check the saved fingerprint before signing in.' :
       'Use the password for this device. PowerAcorn stores it encrypted.'}</small>
+    {(!keep || entered) && <>
+      <label htmlFor="confirm-ssh-password">Confirm SSH password</label>
+      <TextField.Root type="password" ref={confirmation} id="confirm-ssh-password" required maxLength={256}
+        autoComplete="new-password" onInput={validate} aria-describedby="ssh-login-help" />
+      <small id="ssh-login-help">Next, PowerAcorn will sign in and disconnect without running any commands.</small>
+    </>}
     {keep && <input type="hidden" name="credential-revision" value={keep} />}
     {keep && <Help title="Remove saved password">
       <p>Removing this password turns off automatic shutdown for devices using this login.</p>

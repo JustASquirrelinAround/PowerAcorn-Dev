@@ -253,6 +253,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case sshLoginPath:
+		s.testSSHLogin(w, r)
+		return
 	case sshIdentityPath:
 		s.suggestSSHIdentity(w, r)
 		return

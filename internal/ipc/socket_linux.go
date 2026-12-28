@@ -72,7 +72,7 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 	slots := make(chan struct{}, 8)
 	connectionCheck := make(chan struct{}, 1)
 	keyStatus := make(chan struct{}, 1)
-	var lastCheck time.Time
+	var lastCheck, lastLogin time.Time
 	for {
 		c, err := listener.AcceptUnix()
 		if err != nil {
@@ -111,6 +111,7 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 				var reply any
 				var sshOperation func(context.Context) any
 				networkCheck := false
+				previous := &lastCheck
 				slot := connectionCheck
 				var operation string
 				if bytes.HasPrefix(buf[:n], []byte(sshKeyQuery)) {
@@ -206,6 +207,12 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 					}
 					reply = sshcheck.KeyReply{Result: sshcheck.Busy}
 					networkCheck = request.Action == sshcheck.KeyAuthenticate || request.Action == sshcheck.KeyCheckCommand || request.Action == sshcheck.Discover
+					// Discovery and a login form one setup step. Give each its
+					// own cooldown under the same exclusive connection slot.
+					if request.Action == sshcheck.TestLogin {
+						networkCheck = true
+						previous = &lastLogin
+					}
 					// Key status reads one atomically published vault snapshot. It
 					// never writes keys or connects to a target.
 					if request.Action == sshcheck.KeyStatus {
@@ -218,19 +225,22 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 				if sshOperation != nil {
 					select {
 					case slot <- struct{}{}:
-						defer func() { <-slot }()
+						// The caller can issue a login as soon as it receives the
+						// discovery reply. Release the slot before writing that reply.
 						now := time.Now()
-						if !networkCheck || now.Sub(lastCheck) >= 2*time.Second {
+						if !networkCheck || now.Sub(*previous) >= 2*time.Second {
 							if networkCheck {
-								lastCheck = now
+								*previous = now
 							}
 							if c.SetWriteDeadline(now.Add(sshcheck.Timeout+time.Second)) != nil {
+								<-slot
 								return
 							}
 							request, cancel := context.WithTimeout(ctx, sshcheck.Timeout)
-							defer cancel()
 							reply = sshOperation(request)
+							cancel()
 						}
+						<-slot
 					default:
 					}
 				}

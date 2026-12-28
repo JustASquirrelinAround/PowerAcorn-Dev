@@ -9,7 +9,7 @@ const outcomes = {
   'password-not-offered': ['Login method unavailable', 'No password sent. Check which sign-in methods the device allows for this account.'],
   'additional-auth-required': ['Another sign-in step required', 'The device accepted the password as one step. PowerAcorn can’t complete multi-step login.'],
   'unsupported-prompt': ['Unexpected sign-in prompt', 'PowerAcorn stopped at a prompt it couldn’t answer. It only answers one hidden password prompt.'],
-  'password-interrupted': ['Login not confirmed', 'Check the username and saved password. If they work elsewhere, check the device’s SSH log for this connection.'],
+  'password-interrupted': ['Login not confirmed', 'Check the username and password. If they work elsewhere, check the device’s SSH log for this connection.'],
   'authentication-unconfirmed': ['Login unconfirmed', 'The device didn’t complete a verifiable password exchange. Check its SSH login settings.'],
   'authentication-timeout': ['Login timed out', 'The device didn’t finish signing in within the time limit. Check its SSH log before retrying.'],
   'host-key-mismatch': ['The host key does not match', 'No password sent. Verify the fingerprint on the device before updating this mapping.'],
