@@ -102,7 +102,7 @@ function BackupSettings({ current, inventory, navigate, restore, busy, clearFeed
       }
       if (![1, 2].includes(parsed?.version) ||
         (parsed.inventory != null && (!Array.isArray(parsed.inventory) || parsed.inventory.some(d => typeof d?.id !== 'string'))) ||
-        (parsed.names != null && (typeof parsed.names !== 'object' || Object.values(parsed.names).some(n => typeof n !== 'string'))) || !parsed.settings ||
+        (parsed.names != null && (typeof parsed.names !== 'object' || Array.isArray(parsed.names) || Object.values(parsed.names).some(n => typeof n !== 'string'))) || !parsed.settings ||
         !Array.isArray(parsed.settings.notifications) || Object.keys(parsed.settings).length !== 5 ||
         ![parsed.settings.batteries, parsed.settings.devices, parsed.settings.shutdown, parsed.settings.recovery]
           .every(section => section !== null && typeof section === 'object' && !Array.isArray(section))) {
@@ -117,7 +117,7 @@ function BackupSettings({ current, inventory, navigate, restore, busy, clearFeed
           Object.values(parsed.settings.batteries).some(d => typeof d.installed !== 'string' || typeof d.review !== 'string') ||
           Object.values(parsed.settings.shutdown).some(d =>
             (d.additional != null && !Array.isArray(d.additional)) ||
-            ['runtime' in d ? d.runtime : undefined, 'elapsed' in d ? d.elapsed : undefined, 'charge' in d ? d.charge : undefined].some(n => n != null && typeof n !== 'number'))) throw new Error()
+            Object.entries(d).some(([key, n]) => ['runtime', 'elapsed', 'charge'].includes(key) && typeof n !== 'number'))) throw new Error()
         setBackup(parsed)
       } catch { setError('Check the UPS identifiers, dates and device settings in this backup.') }
     } finally {
@@ -153,11 +153,10 @@ function BackupSettings({ current, inventory, navigate, restore, busy, clearFeed
         form.querySelector<HTMLInputElement>('#restore-operations-password')!.value = ''
         void restore(migrate(backup, mapping), password).then(restored => { if (restored) { setBackup(undefined); setOpen(false); setCompleted(true) } })
       }}>
-        <p className="caution">Restoring replaces the current operations settings with this file’s settings. Restored devices start with shutdown off. Download a backup first if you want to keep your current settings.</p>
-        {backup.version === 2 && <p>Existing UPS names and inventory on this server take priority.</p>}
-        {!!sources.length && !!destinations.length && <fieldset className="name-editor">
+        <p className="caution">Restoring replaces the current operations settings. Restored devices start with shutdown off. Download a backup first to keep a copy.</p>
+        {!!sources.length && !!destinations.length && <fieldset className="name-editor restore-mapping">
           <legend>Match UPS devices</legend>
-          <small>On a replacement server, choose the UPS that should receive each record.</small>
+          <small>Choose where to restore each record. Local UPS names and inventory take priority.</small>
           {sources.map(id => <label key={id}>{backup.names && Object.hasOwn(backup.names, id) ? backup.names[id] + ' · ' : ''}{id}
             <Choice value={mapping.get(id) ?? id} onValueChange={value => setMapping(new Map(mapping).set(id, value))}>
               <Option value={id}>Keep {id}</Option>

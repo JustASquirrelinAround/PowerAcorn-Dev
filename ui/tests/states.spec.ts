@@ -3166,7 +3166,13 @@ test('monitor distinguishes shutdown readiness from fresh readings', async ({ pa
     await expect(page.getByRole('heading', { name: 'Server protection · ' + label, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open Troubleshooting' })).toHaveCount(label === 'Unknown' || label === 'Needs review' ? 1 : 0)
     await click('UPS monitor')
-    await expect(page.getByText('Server protection · ' + label)).toBeVisible()
+    if (value && 'nativePending' in value) {
+      await expect(page.getByRole('heading', { name: 'Server protection setup didn’t finish.' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Review server protection' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Resume UPS setup' })).toHaveCount(0)
+    } else {
+      await expect(page.getByText('Server protection · ' + label)).toBeVisible()
+    }
   }
   await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { settings: { batteries: {} } } }))
   await click('Setup checklist')
@@ -4084,7 +4090,9 @@ test('Release tools and shutdown history keep admin data in the installed worksp
 test('Driver polling and UPS migration use reviewed identifiers', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Office UPS' })
   const settings = { batteries: {}, devices: {}, shutdown: {}, recovery: {}, notifications: [] }
-  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: 'one', settings } }))
+  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: 'one', settings: {
+    ...settings, devices: { Printer: { address: 'printer.lan', adapter: 'native-nut', ups: 'rack' } },
+  } } }))
   await page.route('**/api/v1/ups-setup/devices', route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { ready: true, drivers: { rack: { name: 'usbhid-ups', poll: '' } } } })
     const data = new URLSearchParams(route.request().postData()!)
@@ -4119,9 +4127,17 @@ test('Driver polling and UPS migration use reviewed identifiers', async ({ page,
   })
   await choose(page.getByRole('dialog').getByRole('combobox'), 'rack')
   await expect(page.getByText('Add Router')).toBeVisible()
+  await expect(page.locator('.restore-preview dd.caution')).toHaveText('Printer')
+  await expect(page.locator('.restore-preview')).toContainText('Office UPS · rack')
+  await expect(page.locator('.restore-preview')).toContainText('Keep local name')
   await expect(page.getByText(/router.lan · /)).toBeVisible()
   await expect(page.locator('.restore-preview time[datetime="2026-01-01"]')).toBeVisible()
   await page.screenshot({ path: info.outputPath('match-ups.png') })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.locator('.restore-preview').scrollIntoViewIfNeeded()
+  expect(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('restore-phone.png') })
   await page.getByLabel('Administrator password').fill('fixture-password')
   await page.getByRole('button', { name: 'Restore operations settings' }).click()
   await expect(page.getByText('Operations settings restored.')).toBeVisible()

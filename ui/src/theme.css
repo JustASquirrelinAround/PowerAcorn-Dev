@@ -788,7 +788,13 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 
 .server-supply, .restore-preview { overflow-wrap: anywhere }
 .restore-preview h3, .restore-checklist h3 { font-size: 1rem; margin: .6rem 0 }
-.restore-preview dl > div { display: contents }
+fieldset.restore-mapping { min-width: 0; margin-inline: 0; border: 1px solid var(--line); border-radius: .5rem; padding: .65rem .9rem .9rem }
+.restore-mapping legend { font-weight: 650; padding-inline: .35rem }
+.restore-mapping > label { display: grid; gap: .3rem; overflow-wrap: anywhere }
+.restore-preview { margin-bottom: 1rem }
+.restore-preview dl > div { margin-top: .55rem }
+.restore-preview dt { font-weight: 650; color: var(--ink) }
+.restore-preview dd { font-size: .93rem; font-weight: 400 }
 .restore-checklist { margin: 1rem 0; border-top: 1px solid var(--line); padding-top: .5rem }
 .restore-checklist ol { padding-left: 1.4rem }
 .restore-checklist li { margin-block: .65rem; line-height: 1.6 }
