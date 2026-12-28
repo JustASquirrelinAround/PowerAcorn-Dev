@@ -157,6 +157,7 @@ a { color: var(--accent) }
 
 .app-shell { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; width: var(--shell); margin: auto }
 .workspace-main { width: 100%; padding-block: 2rem; min-width: 0 }
+.workspace-main:focus { outline: none }
 .sections { padding: 2rem 1rem 2rem 0; border-right: 1px solid var(--line) }
 .full-nav { display: grid; gap: 1rem }
 .full-nav > [role=group] + [role=group] { border-top: 1px solid var(--line); padding-top: 1rem }

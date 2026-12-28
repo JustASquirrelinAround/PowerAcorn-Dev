@@ -2849,6 +2849,19 @@ test('sidebar lists six destinations and keeps the current page in compact navig
   await page.screenshot({ path: info.outputPath('choice-list.png') })
   await page.keyboard.press('Escape')
   await expect(pages).toBeFocused()
+
+  const main = page.getByRole('main')
+  for (const [width, colorScheme, destination] of [[1041, 'dark', 'Backup and restore'], [360, 'light', 'About']] as const) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.emulateMedia({ colorScheme })
+    await settings.press('ArrowDown')
+    await page.getByRole('menuitem', { name: destination }).press('Enter')
+    await expect(main.getByRole('heading', { name: destination, level: 1 })).toBeVisible()
+    await expect(main).toBeFocused()
+    await expect(main).toHaveCSS('outline-style', 'none')
+    await page.keyboard.press('Tab')
+    await expect(main.locator(':focus-visible')).toHaveCSS('outline-style', 'solid')
+  }
 })
 
 test('installed page layout stays aligned at desktop, tablet and phone widths', async ({ page, signIn }, info) => {
