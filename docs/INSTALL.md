@@ -278,7 +278,7 @@ Each SSH device has an **Automatic shutdown** switch. Use **Test connection** to
 
 1. Sign in and open **Shutdown → Other devices → Add device**. Enter a name, address and the local UPS powering it. Choose SSH and select a **Device guide**. A device running its own NUT client can use [NUT sharing](#nut-network-sharing) instead.
 2. Follow the preparation instructions for your device. Make sure SSH is on.
-3. Enter the private IPv4 or IPv6 address (for example, `192.168.1.20` or `fd12::20`), port (usually 22) and SSH username. Enter the device password twice. Both entries must match, including spaces.
+3. Enter the private IPv4 or IPv6 address (for example, `192.168.1.20` or `fd12::20`), port (usually 22) and SSH username. Enter the device password twice. Both entries must match, including spaces. Select **Show passwords** to check what you typed. **Passwords match** means the two entries are identical. PowerAcorn hides them again when you leave this step.
 4. **Verify SSH login** starts when you select **Next**. PowerAcorn checks the host fingerprint, signs in once and disconnects without running commands. Choose **Back** to correct the details or **Try again** after a connection problem. Continue once the login succeeds.
 5. Review the editable command under **Shutdown command and timing**. UniFi suggests `/sbin/poweroff`, Synology DSM suggests `sudo -n /usr/syno/sbin/synopoweroff` and generic Linux suggests `sudo -n /usr/bin/systemctl poweroff`. Verify the path and permissions on your device. Some guides use the same command. PowerAcorn remembers your selection on save. For an older entry without a saved guide, it shows the first match. Use an executable with plain arguments. Never enter passwords here.
 

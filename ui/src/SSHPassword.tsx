@@ -1,6 +1,7 @@
 import { Button, TextField } from '@radix-ui/themes'
 import { useEffect, useRef, useState } from 'react'
 import { jsonBody, jsonRequest, requestMessage } from './api'
+import { Check } from './Fields'
 import Help from './Help'
 
 const path = '/api/v1/protected-devices/ssh-key'
@@ -9,7 +10,8 @@ type Credential = { result: string; revision?: string; fingerprint?: string }
 
 // Existing test keys cannot be used for shutdown. Keep removal available to
 // upgrades so credentials never have to be abandoned to delete a device.
-export default function SSHPassword({ name, revision, pinned, changed, busy, removing, removed, entered, onPassword }: {
+export default function SSHPassword({ name, revision, pinned, changed, busy, removing, removed, entered, onPassword, visible, onVisibilityChange }: {
+  visible: boolean; onVisibilityChange: (visible: boolean) => void
   name: string; revision: string; pinned: boolean; changed: boolean; busy: boolean
   entered: boolean; onPassword: (entered: boolean) => void
   removing: (value: boolean) => void; removed: () => void
@@ -61,24 +63,38 @@ export default function SSHPassword({ name, revision, pinned, changed, busy, rem
 
   const password = useRef<HTMLInputElement>(null)
   const confirmation = useRef<HTMLInputElement>(null)
+  const [matches, setMatches] = useState<boolean>()
   const keep = !changed && saved
+  const confirming = !keep || entered
+  const inputType = visible && confirming ? 'text' : 'password'
   function validate() {
     const value = password.current?.value ?? ''
     const repeat = confirmation.current
+    const match = repeat?.value ? repeat.value === value : undefined
     onPassword(value !== '')
-    repeat?.setCustomValidity(repeat.value && repeat.value !== value ? 'The passwords don’t match. Enter the same password twice.' : '')
+    setMatches(value ? match : undefined)
+    if (!value && keep) onVisibilityChange(false)
+    repeat?.setCustomValidity(match === false ? 'The passwords don’t match. Enter the same password twice.' : '')
   }
   return <>
     <label htmlFor="edit-ssh-password">Device SSH password</label>
-    <TextField.Root type="password" ref={password} onInput={validate} name="edit-ssh-password" id="edit-ssh-password" required={!keep}
+    <TextField.Root type={inputType} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+      ref={password} onInput={validate} name="edit-ssh-password" id="edit-ssh-password" required={!keep}
       maxLength={256} autoComplete="new-password" aria-describedby="password-help" />
     <small id="password-help">{keep ? 'Leave blank to keep the saved password.' : changed ?
       'Enter the password for this login. PowerAcorn will check the saved fingerprint before signing in.' :
       'Use the password for this device. PowerAcorn stores it encrypted.'}</small>
-    {(!keep || entered) && <>
+    {confirming && <>
       <label htmlFor="confirm-ssh-password">Confirm SSH password</label>
-      <TextField.Root type="password" ref={confirmation} id="confirm-ssh-password" required maxLength={256}
-        autoComplete="new-password" onInput={validate} aria-describedby="ssh-login-help" />
+      <TextField.Root type={inputType} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        ref={confirmation} id="confirm-ssh-password" required maxLength={256}
+        autoComplete="new-password" onInput={validate} aria-describedby="ssh-match ssh-login-help" />
+      <div className="ssh-password-feedback">
+        <label className="check-label"><Check checked={visible} onCheckedChange={onVisibilityChange} /> Show passwords</label>
+        <span role="status" id="ssh-match" data-match={matches}>
+          {matches === undefined ? '' : matches ? 'Passwords match' : 'Passwords don’t match'}
+        </span>
+      </div>
       <small id="ssh-login-help">Next, PowerAcorn will sign in and disconnect without running any commands.</small>
     </>}
     {keep && <input type="hidden" name="credential-revision" value={keep} />}

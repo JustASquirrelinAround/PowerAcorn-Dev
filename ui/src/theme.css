@@ -773,6 +773,12 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 }
 .prepare-ssh ol { margin: .75rem 0; padding-left: 1.5rem }
 .prepare-ssh li { padding-left: .35rem; margin-block: .65rem }
+.ssh-password-feedback {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: .35rem .75rem; font-size: .92rem; font-weight: 600;
+}
+.ssh-password-feedback [data-match=true] { color: var(--accent) }
+.ssh-password-feedback [data-match=false] { color: var(--muted) }
 .prepare-ssh li::marker { color: var(--accent); font-weight: 750 }
 .step-fields .live-plan { overflow-wrap: anywhere }
 .protected-status ul { margin-top: .65rem }

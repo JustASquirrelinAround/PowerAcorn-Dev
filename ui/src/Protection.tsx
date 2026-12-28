@@ -47,6 +47,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const creating = configuringSSH && !record?.ssh
   const [command, setCommand] = useState('')
   const [loginChanged, setLoginChanged] = useState(false)
+  const [showPasswords, setShowPasswords] = useState(false)
   const [enteredPassword, setEnteredPassword] = useState(false)
   const login = useSSHLoginStep(selected ?? '', revision)
   const verify = creating || enteredPassword
@@ -68,6 +69,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     const saved = Object.hasOwn(settings.devices, name) ? settings.devices[name] : undefined
 
     login.reset()
+    setShowPasswords(false)
     setEnteredPassword(false)
     setFirstUse('')
     setEnabled(on)
@@ -146,7 +148,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     </section>
     {sharing && <Secondary ups={sharing} close={() => setSharing(undefined)} />}
     {selected !== null && <EditDialog title={record ? 'Edit device' : 'Add device'} close={() => { login.reset(); setSelected(null) }} busy={busy || removing}>
-      <StepForm onAdvance={form => {
+      <StepForm onBack={() => setShowPasswords(false)} onAdvance={form => {
+        setShowPasswords(false)
         if (!creating) return
         const fields = new FormData(form)
         setReview({
@@ -188,7 +191,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
           { title: 'SSH connection', onNext: verify ? login.test : undefined, fields: <>
             {!creating && <Help title="Device setup instructions"><PrepareSSH preset={preset} /></Help>}
             <SSHFields settings={record?.ssh} address={address.trim()} onLoginChange={setLoginChanged} />
-            <SSHPassword entered={enteredPassword} onPassword={setEnteredPassword} name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint} changed={loginChanged}
+            <SSHPassword visible={showPasswords} onVisibilityChange={setShowPasswords}
+              entered={enteredPassword} onPassword={setEnteredPassword} name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint} changed={loginChanged}
               busy={busy || removing} removing={setRemoving} removed={() => { setEnabled(false); refreshCredentials(n => n + 1) }} />
           </> },
           ...verify ? [login.step] : [],
