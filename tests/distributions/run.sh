@@ -6,12 +6,17 @@ set -euo pipefail
 scratch=$(mktemp -d)
 root=$scratch/guest
 mkdir "$root"
-container=$(docker create "$1" /bin/bash /fixture/prepare.sh)
-trap 'docker rm -f "$container" >/dev/null' EXIT
-docker cp tests/distributions "$container:/fixture"
-docker cp packaging/deploy.sh "$container:/fixture/"
-docker start -a "$container"
-[[ $(docker inspect -f '{{.State.ExitCode}}' "$container") == 0 ]]
+container="poweracorn-${scratch##*/}"
+cleanup() {
+    docker rm -f "$container" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+if ! timeout --kill-after=10s 3m bash tests/distributions/bootstrap.sh "$1" "$container"; then
+    echo "::warning::Guest setup for $1 failed or timed out. Retrying once in a fresh container."
+    cleanup
+    container+=-retry
+    timeout --kill-after=10s 3m bash tests/distributions/bootstrap.sh "$1" "$container"
+fi
 docker export "$container" | sudo tar -xpf - -C "$root"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/key" 2>/dev/null
 packaging/build-bundles.sh "$scratch/key" "$scratch/packages"

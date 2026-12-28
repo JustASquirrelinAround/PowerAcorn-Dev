@@ -231,7 +231,7 @@ Run `go test ./internal/updates ./internal/ipc ./internal/web ./cmd/poweracorn` 
 
 ## Linux installer guests
 
-The **Linux installers** workflow fetches native packages in disposable distribution images. It then boots each extracted filesystem under systemd-nspawn on an ephemeral GitHub runner, without an external network or hardware. It checks the actual NUT files, service permissions, signed installation, upgrade, repeat installation and removal. It compares NUT configuration, login and master key files before and after.
+The **Linux installers** workflow fetches native packages in disposable distribution images. Each distribution gets three minutes for network setup and one retry in a fresh container if setup fails or stalls. The job limit is 11 minutes. Once setup succeeds, a failed installer check fails the job without a retry. It then boots each extracted filesystem under systemd-nspawn on an ephemeral GitHub runner, without an external network or hardware. It checks the actual NUT files, service permissions, signed installation, upgrade, repeat installation and removal. It compares NUT configuration, login and master key files before and after.
 
 The upgrade test builds an earlier version from the same checkout with a temporary signer and loopback release URLs. It checks that `poweracorn -up` pauses with no UPS, then starts the read-only simulator and upgrades to the current signed fixture. The piped installer uses that same local release. The disposable signer, server and test certificates never enter published bundles.
 

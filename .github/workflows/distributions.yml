@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/distributions.yml'
       - 'tests/distributions/**'
+      - 'tests/ci/distribution-retry.sh'
       - 'packaging/*.sh'
       - 'packaging/systemd/**'
       - 'install-bundle.sh'
@@ -14,7 +15,7 @@ permissions:
 jobs:
   install:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 11
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +31,5 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends systemd-container
+          bash tests/ci/distribution-retry.sh
           bash tests/distributions/run.sh "${{ matrix.image }}"
