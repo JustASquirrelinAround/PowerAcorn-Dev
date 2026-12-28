@@ -4,29 +4,118 @@ import { useState } from 'react'
 import Help from './Help'
 import type { SSHSettings } from './operations'
 
+const linuxAccount = 'Choose a Linux account that can shut down this computer with sudo. You’ll need its username and password.'
+const linuxHelp = 'This command uses systemctl to turn off the computer. Check that your Linux version uses systemd and has systemctl in /usr/bin.'
+
 const templates = [
-  { label: 'Custom command', command: '', help: 'Select a device guide to fill in a command, or enter your own.' },
-  { label: 'Ubiquiti UniFi OS console', command: '/sbin/poweroff',
-    help: 'For consoles such as a Dream Machine. Check console SSH access in UniFi OS and verify the poweroff path on your firmware. Switches and access points use different controls.' },
-  { label: 'Synology NAS · DSM', command: 'sudo -n /usr/syno/sbin/synopoweroff',
-    help: 'Check SSH under Control Panel → Terminal & SNMP. Verify that your DSM version provides synopoweroff and that your account may use sudo.' },
-  { label: 'Generic Linux', command: 'sudo -n /usr/bin/systemctl poweroff', help: 'Choose an account with sudo permission on this machine.' },
-  { label: 'Proxmox VE', command: 'sudo -n /usr/bin/systemctl poweroff',
-    help: 'Verify guest shutdown order, cluster quorum and HA behavior before planning a node shutdown.' },
-  { label: 'TrueNAS SCALE', command: 'sudo -n /usr/bin/systemctl poweroff',
-    help: 'For Linux-based SCALE only. Check the supported shutdown method for your release and allow time for storage clients to disconnect.' },
-  { label: 'QNAP NAS · QTS', command: '/sbin/poweroff',
-    help: 'Check SSH access and the supported poweroff path on your exact QTS release. Confirm that the account can stop storage services cleanly.' },
-  { label: 'macOS', command: 'sudo -n /sbin/shutdown -h now',
-    help: 'Remote Login must be on. Leave the saved password option checked if sudo asks for your login password.' },
-  { label: 'Windows · OpenSSH', command: 'shutdown.exe /s /t 0',
-    help: 'Check OpenSSH Server and the Shut down the system user right. Use a Windows account with the required permission.' },
-  { label: 'pfSense or OPNsense', command: '/sbin/shutdown -p now',
-    help: 'Check that this firewall account opens a shell and supports this command on your release. Put the firewall last if other devices need it.' },
-  { label: 'Linux · Debian or Ubuntu', command: 'sudo -n /usr/sbin/shutdown -h now',
-    help: 'Verify the shutdown path on this host. Use Test connection after saving.' },
-  { label: 'Linux · systemd', command: 'sudo -n /usr/bin/systemctl poweroff',
-    help: 'Check the systemctl path and the account’s noninteractive sudo policy. A successful SSH login alone does not prove shutdown permission.' },
+  {
+    label: 'Custom command', command: '',
+    steps: [
+      'Open the device’s settings and look for SSH or Remote access. Turn on the SSH server and allow password sign-in.',
+      'Choose an account that can shut down the device. Have its username and password ready.',
+      'Find the shutdown command in the device manual. You’ll enter it after the login check. Running it yourself would turn off the device.',
+    ],
+    help: 'Use the shutdown command from the device manual. You can leave it blank to save the login and add the command later.',
+  },
+  {
+    label: 'Ubiquiti UniFi OS console', command: '/sbin/poweroff',
+    steps: [
+      'Sign in to UniFi OS on the console, such as a Dream Machine. Open the console settings and turn on SSH.',
+      'Set a password for console SSH. The SSH settings for switches and access points in the Network app are separate.',
+      'Use root as the SSH username and the console SSH password. Your UniFi cloud login won’t work here.',
+    ],
+    help: 'Check that your version of UniFi OS supports /sbin/poweroff. If this console is your router, schedule it to shut down last.',
+  },
+  {
+    label: 'Synology NAS · DSM', command: 'sudo -n /usr/syno/sbin/synopoweroff',
+    steps: [
+      'Sign in to DSM on the NAS. Open Control Panel → Terminal & SNMP → Terminal.',
+      'Select Enable SSH service, check the port number and select Apply.',
+      'Use the username and password of a DSM account in the administrators group.',
+    ],
+    help: 'Check that your version of DSM supports synopoweroff. If the NAS asks for your password when using sudo, select the password option below.',
+  },
+  {
+    label: 'Generic Linux', command: 'sudo -n /usr/bin/systemctl poweroff',
+    steps: [
+      'On the Linux computer, look for Secure Shell (SSH) or Remote Login in Settings. If it’s missing, follow your distribution’s instructions to install and start OpenSSH Server.',
+      linuxAccount,
+    ],
+    help: linuxHelp,
+  },
+  {
+    label: 'Proxmox VE', command: 'sudo -n /usr/bin/systemctl poweroff',
+    steps: [
+      'Open the Proxmox web interface. Select the server that runs your virtual machines and containers.',
+      'Check that SSH is running. Use the server’s IP address and a Linux account. For example, the SSH username for root@pam is root.',
+      'Check the shutdown order and time limits of your virtual machines and containers. Allow enough battery time for them to stop.',
+    ],
+    help: 'This turns off the whole Proxmox server. If it’s part of a cluster, check how losing this server affects quorum and high availability. A root login usually doesn’t need sudo.',
+  },
+  {
+    label: 'TrueNAS SCALE', command: 'sudo -n /usr/bin/systemctl poweroff',
+    steps: [
+      'In TrueNAS SCALE, open System → Services. Some versions call this System Settings → Services.',
+      'Edit SSH and allow password login for the group your account belongs to. Save, start SSH and select Start Automatically.',
+      'Use a local account with SSH access and permission to shut down the NAS with sudo.',
+    ],
+    help: 'This command is for TrueNAS SCALE. Allow computers using the NAS to close their files before the NAS shuts down.',
+  },
+  {
+    label: 'QNAP NAS · QTS', command: '/sbin/poweroff',
+    steps: [
+      'In QTS, open Control Panel → Network & File Services → Telnet / SSH.',
+      'Select Allow SSH connection, check the port number and select Apply.',
+      'Check which administrators can use SSH. Have the username and password for one of those accounts ready.',
+    ],
+    help: 'Check that your version of QTS supports /sbin/poweroff and that the account can stop the NAS safely.',
+  },
+  {
+    label: 'macOS', command: 'sudo -n /sbin/shutdown -h now',
+    steps: [
+      'On the Mac, open System Settings → General → Sharing. Turn on Remote Login.',
+      'Select the info button next to Remote Login. Under Allow access for, select Only these users and add the account PowerAcorn will use.',
+      'Use the short name shown before @ in the SSH example and the Mac login password. Choose an account that can shut down the Mac with sudo.',
+      'Keep the Mac awake so it can receive the request. If FileVault is on, someone may need to unlock the Mac after a restart.',
+    ],
+    help: 'Select the password option if sudo asks for your Mac login password. Check Energy settings if you want the Mac to start when power returns.',
+  },
+  {
+    label: 'Windows · OpenSSH', command: 'shutdown.exe /s /t 0',
+    steps: [
+      'On the PC, search Settings for Optional features. Install OpenSSH Server if needed. OpenSSH Client alone can’t accept connections.',
+      'Open the Start menu and search for Services. Select OpenSSH SSH Server, set Startup type to Automatic and start it.',
+      'In Windows Defender Firewall, allow OpenSSH Server on private networks only.',
+      'Use a local account that can shut down the PC. Enter its password instead of a Windows Hello PIN. Keep the PC awake.',
+    ],
+    help: 'Windows needs the “Shut down the system” permission. An app with unsaved work can delay shutdown. Check the PC’s BIOS or UEFI for “Restore on AC Power Loss” to restart automatically.',
+  },
+  {
+    label: 'pfSense or OPNsense', command: '/sbin/shutdown -p now',
+    steps: [
+      'In pfSense, open System → Advanced → Admin Access. In OPNsense, open System → Settings → Administration.',
+      'Find Secure Shell, enable SSH with password login and save. Keep SSH access limited to your local network.',
+      'Choose an account that can run commands and shut down the firewall. A login that only shows a menu may not work.',
+    ],
+    help: 'Check that your firewall supports this command. If other devices depend on it for network access, set the firewall to shut down last.',
+  },
+  {
+    label: 'Linux · Debian or Ubuntu', command: 'sudo -n /usr/sbin/shutdown -h now',
+    steps: [
+      'On the Debian or Ubuntu computer, check that OpenSSH Server is installed and the ssh service is running.',
+      'If the computer’s firewall blocks SSH, add a rule for the local IP address of the computer running PowerAcorn.',
+      linuxAccount,
+    ],
+    help: 'Check that the shutdown program is in /usr/sbin on this computer. After saving, use Test connection to check permission.',
+  },
+  {
+    label: 'Linux · systemd', command: 'sudo -n /usr/bin/systemctl poweroff',
+    steps: [
+      'On the Linux computer, install OpenSSH Server if needed. Start the sshd service (called ssh on some systems) and set it to start at boot.',
+      linuxAccount,
+    ],
+    help: linuxHelp,
+  },
 ]
 
 export default function SSHFields({ settings, address, onLoginChange }: {
@@ -51,15 +140,15 @@ export default function SSHFields({ settings, address, onLoginChange }: {
         <TextField.Root name="ssh-port" onChange={e => checkLogin(e.target.form)} required type="number" min="1" max="65535" defaultValue={settings?.port ?? 22} />
       </label>
     </div>
-    <small id="ssh-ip-help">Use a private IPv4 or IPv6 address, such as 192.168.1.20 or fd12::20. Leave port 22 unless you changed it on the device.</small>
+    <small id="ssh-ip-help">Use a local address like 192.168.1.20 or fd12::20. The usual SSH port is 22.</small>
     <label htmlFor="ssh-user">SSH username</label>
     <TextField.Root id="ssh-user" name="ssh-user" onChange={e => checkLogin(e.target.form)} required maxLength={64} defaultValue={settings?.user}
       aria-describedby="ssh-user-help" autoComplete="off" autoCapitalize="none" spellCheck={false} />
-    <small id="ssh-user-help">Enter the username you use to sign in to this device over SSH. Use a dedicated account if possible.</small>
+    <small id="ssh-user-help">Use the account you chose on the device.</small>
     {settings?.fingerprint ? <Help title="Saved SSH fingerprint">
       <code className="ssh-account">{settings.fingerprint}</code>
       <input type="hidden" name="ssh-fingerprint" value={settings.fingerprint} />
-    </Help> : <small>PowerAcorn checks the SSH host key before sending your password.</small>}
+    </Help> : <small>When you save, PowerAcorn remembers this device’s SSH fingerprint to recognize it next time.</small>}
   </>
 }
 
@@ -79,31 +168,16 @@ export function GuideChoice({ preset, choose }: { preset: Guide; choose: (value:
     }}>
       {templates.map(item => <Option key={item.label} value={item.label}>{item.label}</Option>)}
     </Choice>
+    <small>Choose your device for a suggested command.</small>
   </>
 }
 
 export function PrepareSSH({ preset }: { preset: Guide }) {
-  const windows = preset.label === 'Windows · OpenSSH'
-  const mac = preset.label === 'macOS'
-  const steps = windows ? [
-    'In Windows 10 or 11, search Settings for Optional features. Add OpenSSH Server if it isn’t installed. The OpenSSH Client alone won’t work.',
-    'Open Services, find OpenSSH SSH Server and set Startup type to Automatic. Start the service.',
-    'In Windows Defender Firewall, allow inbound OpenSSH Server on your private network. Keep it closed on public networks.',
-    'Choose a local account with the “Shut down the system” right. Use its account password, not a Windows Hello PIN.',
-    'Keep the PC awake during outages. For automatic startup, check Restore on AC Power Loss in BIOS or UEFI.',
-  ] : mac ? [
-    'Open System Settings → General → Sharing and turn on Remote Login.',
-    'Under Remote Login, allow only the account you’ll use. Enter its short account name and login password in the next step.',
-    'Use an account allowed to shut down with sudo. The preset uses the saved login password when sudo asks for it.',
-    'A sleeping Mac may miss the request. Check the Energy settings for automatic startup after a power failure. FileVault may require someone to unlock the Mac.',
-  ] : [
-    preset.command ? preset.help : 'Enable SSH on this device and confirm its shutdown command in the manufacturer’s documentation.',
-    'Allow SSH from the PowerAcorn server on your private network. Note the device’s IP address, SSH port and login.',
-    'Check that the account can shut down this device. Enable startup when power returns if the model supports it.',
-  ]
   return <div className="prepare-ssh">
-    <strong>{windows ? 'Windows 10 and 11' : mac ? 'Mac Remote Login' : preset.command ? preset.label : 'Custom SSH device'}</strong>
-    <ol>{steps.map(step => <li key={step}>{step}</li>)}</ol>
+    <strong>{preset.command ? preset.label : 'Custom SSH device'}</strong>
+    <ol>{preset.steps.map(step => <li key={step}>{step}</li>)}</ol>
+    <p>Have the device’s IP address and login ready. Use port 22 unless the device shows a different SSH port.</p>
+    <small>Keep SSH on your home or office network. Don’t forward the SSH port on your router.</small>
   </div>
 }
 
@@ -118,18 +192,18 @@ export function CommandFields({ command, preset, setCommand }: {
     {preset.command && preset.command !== normalized &&
       <Button variant="ghost" className="text-action ssh-account" type="button" onClick={() => {
         setCommand(preset.command)
-      }}>Use example <code translate="no">{preset.command}</code></Button>}
+      }}>Use suggested command <code translate="no">{preset.command}</code></Button>}
     <label htmlFor="ssh-shutdown">Shutdown command</label>
     <TextField.Root id="ssh-shutdown" name="ssh-shutdown" maxLength={256} value={command}
       onChange={event => { setCommand(event.target.value) }}
       placeholder="Enter a command or choose a device guide" aria-describedby="ssh-shutdown-help"
       autoComplete="off" autoCapitalize="none" spellCheck={false} />
-    <small id="ssh-shutdown-help">Enter one command, without quotes, pipes or passwords.</small>
+    <small id="ssh-shutdown-help">Enter one command. Leave out passwords, quotation marks and pipes (|).</small>
     {/^(?:\/usr\/bin\/)?sudo -[nS] /.test(command) && <>
       <label className="check-label"><Check checked={command.includes(' -S ')} onCheckedChange={usePassword => {
         setCommand(command.replace(/sudo -[nS] /, usePassword ? 'sudo -S ' : 'sudo -n '))
       }} /> Use the saved SSH password for sudo</label>
-      <small>Choose this if sudo asks for the same password. PowerAcorn sends it through encrypted SSH only when prompted. The account still needs permission to run this command.</small>
+      <small>Sudo runs the command with administrator privileges. Select this if sudo asks for your SSH password. PowerAcorn sends it over the encrypted connection only when asked.</small>
     </>}
   </>
 }

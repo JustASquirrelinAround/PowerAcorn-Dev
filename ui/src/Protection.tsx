@@ -6,13 +6,13 @@ import EditDialog from './EditDialog'
 import Help from './Help'
 
 import { useSSHLoginStep } from './SSHLoginStep'
-import SSHPassword from './SSHPassword'
+import SSHPassword, { type PasswordEntry } from './SSHPassword'
 import StepForm from './StepForm'
 import SSHFields, { CommandFields, GuideChoice, guideFor, PrepareSSH, type Guide } from './SSHFields'
 import { input, without, type SettingsEditor } from './operations'
 import { displayName, type useTelemetry } from './telemetry'
 
-import { condition, DeviceList, ThresholdFields, thresholdFor, thresholdFrom } from './DeviceShutdown'
+import { condition, DeviceList, nutClientLabel, ThresholdFields, thresholdFor, thresholdFrom } from './DeviceShutdown'
 
 function policyTargets(policy: {target: string; additional?: string[]}) {
   return [policy.target, ...policy.additional ?? []]
@@ -26,7 +26,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const [selected, setSelected] = useState<string | null>(null)
   const [powerSource, setPowerSource] = useState('')
   const [formError, setFormError] = useState('')
-  const [adapter, setAdapter] = useState<'native-nut' | 'ssh'>('native-nut')
+  const [adapter, setAdapter] = useState<'native-nut' | 'ssh'>('ssh')
 
   const [sharing, setSharing] = useState<string>()
   const [credentialRevision, refreshCredentials] = useState(0)
@@ -48,9 +48,12 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const [command, setCommand] = useState('')
   const [loginChanged, setLoginChanged] = useState(false)
   const [showPasswords, setShowPasswords] = useState(false)
-  const [enteredPassword, setEnteredPassword] = useState(false)
+  const [entry, setEntry] = useState<PasswordEntry>('empty')
+  const [savedRevision, setSavedRevision] = useState('')
+  const keep = loginChanged ? '' : savedRevision
   const login = useSSHLoginStep(selected ?? '', revision)
-  const verify = creating || enteredPassword
+  const verify = creating || entry !== 'empty'
+  const passwordReady = verify ? entry === 'match' : !!keep
   const moving = enabled && configuringSSH && loginChanged
   const confirm = moving || (enabled && record?.ssh && command.trim() && (record.ssh.shutdown !== command.trim() || record.address !== address.trim()))
 
@@ -70,7 +73,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
 
     login.reset()
     setShowPasswords(false)
-    setEnteredPassword(false)
+    setEntry('empty')
+    setSavedRevision('')
     setFirstUse('')
     setEnabled(on)
     setLoginChanged(false)
@@ -81,7 +85,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     setNetworkPreset(false)
     setAddress(saved?.address ?? '')
     setPowerSource(saved?.ups ?? ids[0])
-    setAdapter(saved?.adapter ?? 'native-nut')
+    setAdapter(saved?.adapter ?? 'ssh')
 
     setSelected(name)
   }
@@ -140,11 +144,11 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
       </div>
       {firstUse && settings.devices[firstUse]?.ssh?.fingerprint && <p className="table-description" role="status">
         Saved SSH fingerprint for {firstUse} · <code className="ssh-account">{settings.devices[firstUse].ssh.fingerprint}</code>
-        <br />Use Test connection to check shutdown permissions before turning on automatic shutdown.
+        <br />Select Test connection to check whether this account can shut down the device.
       </p>}
       <DeviceList key={credentialRevision} telemetry={telemetry} settings={settings} names={names} revision={revision}
         edit={edit} busy={busy} share={setSharing} />
-      <p className="device-return">To restart automatically, enable “Turn on when power returns” on each device.</p>
+      <p className="device-return">For automatic restarts, look for “Turn on when power returns” or “Restore on AC Power Loss” in the device’s power settings.</p>
     </section>
     {sharing && <Secondary ups={sharing} close={() => setSharing(undefined)} />}
     {selected !== null && <EditDialog title={record ? 'Edit device' : 'Add device'} close={() => { login.reset(); setSelected(null) }} busy={busy || removing}>
@@ -158,41 +162,51 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
           timing: condition(thresholdFrom(fields)),
         })
       }} busy={busy || removing || login.pending} onSubmit={submit} error={formError || error} steps={[
-        { title: 'Device and power', fields: <>
+        { title: 'Device details', fields: <>
         <label htmlFor="mapping-name">Device name</label>
-        <TextField.Root required maxLength={64} name="name" id="mapping-name" defaultValue={record ? selected : ''} />
+        <TextField.Root required maxLength={64} name="name" id="mapping-name" placeholder="Office NAS" defaultValue={record ? selected : ''} />
         {enabled && <small>Shutdown stays on when you rename this device or adjust the threshold.</small>}
         <label htmlFor="mapping-address">Host name or IP address</label>
-        <TextField.Root required maxLength={253} name="address" id="mapping-address" value={address} onChange={e => setAddress(e.target.value)}
+        <TextField.Root required maxLength={253} name="address" id="mapping-address" placeholder="192.168.1.20" aria-describedby={!record ? 'mapping-ip-help' : undefined} value={address} onChange={e => setAddress(e.target.value)}
           spellCheck={false} autoCapitalize="none" autoComplete="off" />
-        {record?.ssh && address.trim() !== record.address && <small>This address identifies the device in the list. Review the SSH IP address in the next step.</small>}
-        <label htmlFor="mapping-ups">Power source UPS</label>
+        {!record && <small id="mapping-ip-help">Check the device’s network settings or your router’s list of connected devices.</small>}
+        {record?.ssh && address.trim() !== record.address && <small>This changes the address shown in the list. Check the IP address PowerAcorn uses for SSH in the next step.</small>}
+        <label htmlFor="mapping-ups">Which UPS powers this device?</label>
         <Choice id="mapping-ups" name="ups" value={powerSource}
           onValueChange={setPowerSource}
           aria-describedby={referenced ? 'mapping-ups-help' : undefined}>
           {!ids.includes(powerSource) && <Option value={powerSource}>{displayName(powerSource, names)} (last seen)</Option>}
           {ids.map(id => <Option value={id} key={id}>{displayName(id, names)}</Option>)}
         </Choice>
-        {referenced && <small id="mapping-ups-help">Changing the UPS removes this device’s older plans.</small>}
+        {referenced && <small id="mapping-ups-help">Changing the UPS removes this device from its previous shutdown and restart plans.</small>}
         <label htmlFor="mapping-adapter">Connection method</label>
         <Choice id="mapping-adapter" name="adapter" value={adapter}
-          onValueChange={value => { setEnteredPassword(false); setAdapter(value === 'ssh' ? 'ssh' : 'native-nut') }} aria-describedby="mapping-adapter-help">
-          <Option value="native-nut">Its own NUT client</Option><Option value="ssh">SSH</Option>
+          onValueChange={value => {
+            setEntry('empty')
+            setSavedRevision('')
+            setLoginChanged(false)
+            setAdapter(value === 'ssh' ? 'ssh' : 'native-nut')
+          }} aria-describedby="mapping-adapter-help">
+          <Option value="ssh">SSH</Option>
+          <Option value="native-nut">{nutClientLabel}</Option>
         </Choice>
-        <small id="mapping-adapter-help">Choose SSH to sign in to the device. If it already uses Native NUT to shut itself down, choose <strong>Its own NUT client</strong>.</small>
+        <small id="mapping-adapter-help">{configuringSSH ?
+          'SSH lets PowerAcorn shut down this device. Use NUT if it monitors the UPS itself.' :
+          'The device uses Network UPS Tools (NUT) to decide when to shut down. Saving here only records which UPS powers it.'}</small>
         {creating && <GuideChoice preset={preset} choose={chooseGuide} />}
-        {adapter === 'native-nut' && <Help title="Connect a native NUT secondary">
-          <p>Mapping a device records its power source. The remote device needs its own NUT monitor and a separate secondary account on a trusted NUT server.</p>
-          <p>Verify the server, network protection and power outlet before using the UPS identifier <code>{powerSource}</code>. Keep the primary password on the primary host. After saving, open NUT sharing to configure this server. The client must accept a custom name and credentials.</p>
+        {!configuringSSH && <Help title="How do I connect this device to the UPS?">
+          <p>Check the device’s power settings for a network UPS or NUT client option. If it’s already connected, check that it shows the correct UPS and shutdown time.</p>
+          <p>To share <strong>{displayName(powerSource, names)}</strong> from this server, save the device and open <strong>NUT sharing</strong>. Follow the instructions to set up a separate login for the device. If it can’t use a network UPS, choose SSH instead.</p>
         </Help>}
         </> },
         ...configuringSSH ? [
           ...creating ? [{ title: 'Prepare the device', fields: <PrepareSSH preset={preset} /> }] : [],
-          { title: 'SSH connection', onNext: verify ? login.test : undefined, fields: <>
+          { title: 'SSH connection', blocked: !passwordReady, onNext: verify ? login.test : undefined, fields: <>
             {!creating && <Help title="Device setup instructions"><PrepareSSH preset={preset} /></Help>}
             <SSHFields settings={record?.ssh} address={address.trim()} onLoginChange={setLoginChanged} />
             <SSHPassword visible={showPasswords} onVisibilityChange={setShowPasswords}
-              entered={enteredPassword} onPassword={setEnteredPassword} name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint} changed={loginChanged}
+              entry={entry} onEntry={setEntry} keep={keep} onSaved={setSavedRevision}
+              name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint}
               busy={busy || removing} removing={setRemoving} removed={() => { setEnabled(false); refreshCredentials(n => n + 1) }} />
           </> },
           ...verify ? [login.step] : [],
@@ -200,13 +214,13 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
             {!creating && <GuideChoice preset={preset} choose={chooseGuide} />}
             <CommandFields command={command} preset={preset} setCommand={value => { setCommand(value); setCustomized(true) }} />
             <label className="check-label"><Check checked={router} onCheckedChange={setNetworkChoice} /> This device provides the network</label>
-            <small>Choose this for a router or switch that PowerAcorn needs to reach other devices. Check Preview for timing conflicts.</small>
+            <small>Select this for a router or switch that connects PowerAcorn to other devices. Give those devices time to shut down first.</small>
             <ThresholdFields value={thresholdFor(settings, selected)} later={!record?.threshold && !referenced && router} />
             {enabled && !command.trim() && <p className="caution">Clearing the command turns shutdown off.</p>}
             {confirm && <>
               <label htmlFor="edit-password">Administrator password</label>
               <TextField.Root type="password" name="edit-password" id="edit-password" required maxLength={256} autoComplete="current-password" />
-              <small>Confirm changes to the address, login or command.</small>
+              <small>Enter your PowerAcorn password to confirm the new address, account or command.</small>
             </>}
           </> },
           ...creating ? [{ title: 'Review and save', fields: <>
@@ -215,8 +229,9 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               <p>{review.login}</p>
               {command.trim() ? <><code>{command}</code><p>{review.timing}</p></> : <p>No shutdown command set.</p>}
             </div>
-            <p>PowerAcorn encrypts the password when you save. Automatic shutdown starts off.</p>
-            <p>After saving, use <strong>Test connection</strong> to check shutdown permissions. {command.trim() && <>To try a real power-off, save your work first and choose <strong>Test shutdown…</strong>.</>}</p>
+            <p>Saving encrypts the device password. Automatic shutdown stays off until you turn it on.</p>
+            {command.trim() ? <p>After saving, use <strong>Test connection</strong> to check whether this account can shut down the device. <strong>Test shutdown…</strong> can turn it off immediately, so save your work first.</p> :
+              <p>Add a shutdown command before you turn on automatic shutdown.</p>}
             {router && <p className="caution">Shutting down this device can cut off the network. Set it to shut down last.</p>}
           </> }] : [],
         ] : [],

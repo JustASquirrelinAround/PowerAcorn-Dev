@@ -58,9 +58,9 @@ export function useSSHLoginStep(from: string, revision: string) {
     <strong className="ssh-account">{check.label}</strong>
     {check.error ? <p role="alert" className="feedback-error">{check.error}</p> :
       <SSHLoginReport report={check.report ?? { interactive: false }} />}
-    {check.fingerprint && <small>SSH host fingerprint<br /><code className="ssh-account">{check.fingerprint}</code></small>}
+    {check.fingerprint && <small>SSH fingerprint<br /><code className="ssh-account">{check.fingerprint}</code><br />This identifies the device. If the fingerprint changes, PowerAcorn will block the login.</small>}
     {!pending && !check.receipt && <>
-      <p>Go back to edit the login or try again with the same details.</p>
+      <p>Select Back to correct the login details or Try again to use the same ones.</p>
       <Button type="button" className="action" onClick={e => { if (e.currentTarget.form) void test(e.currentTarget.form) }}>Try again</Button>
     </>}
   </>

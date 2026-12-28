@@ -6,17 +6,20 @@ import Help from './Help'
 
 const path = '/api/v1/protected-devices/ssh-key'
 const failure = 'Could not check the saved password. Reopen Edit to try again.'
+export type PasswordEntry = 'empty' | 'partial' | 'match' | 'mismatch'
 type Credential = { result: string; revision?: string; fingerprint?: string }
 
 // Existing test keys cannot be used for shutdown. Keep removal available to
 // upgrades so credentials never have to be abandoned to delete a device.
-export default function SSHPassword({ name, revision, pinned, changed, busy, removing, removed, entered, onPassword, visible, onVisibilityChange }: {
+export default function SSHPassword({
+  name, revision, pinned, keep, onSaved, busy, removing, removed, entry, onEntry, visible, onVisibilityChange,
+}: {
   visible: boolean; onVisibilityChange: (visible: boolean) => void
-  name: string; revision: string; pinned: boolean; changed: boolean; busy: boolean
-  entered: boolean; onPassword: (entered: boolean) => void
+  name: string; revision: string; pinned: boolean; busy: boolean
+  keep: string; onSaved: (revision: string) => void
+  entry: PasswordEntry; onEntry: (entry: PasswordEntry) => void
   removing: (value: boolean) => void; removed: () => void
 }) {
-  const [saved, setSaved] = useState<string>()
   const [keys, setKeys] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -29,8 +32,8 @@ export default function SSHPassword({ name, revision, pinned, changed, busy, rem
       }).then(reply => {
         if (controller.signal.aborted) return
         if (purpose === 'password') {
-          if (reply.result === 'key-missing') setSaved('')
-          else if (reply.result === 'password-ready' && reply.revision) setSaved(reply.revision)
+          if (reply.result === 'key-missing') onSaved('')
+          else if (reply.result === 'password-ready' && reply.revision) onSaved(reply.revision)
           else setError(failure)
         } else if (reply.result === 'key-ready' && reply.fingerprint) {
           const fingerprint = reply.fingerprint
@@ -39,7 +42,7 @@ export default function SSHPassword({ name, revision, pinned, changed, busy, rem
       }).catch(() => { if (!controller.signal.aborted && purpose === 'password') setError(failure) })
     }
     return () => controller.abort()
-  }, [name, revision, pinned])
+  }, [name, revision, pinned, onSaved])
 
   async function remove(purpose: string, expected: string) {
     removing(true)
@@ -50,7 +53,7 @@ export default function SSHPassword({ name, revision, pinned, changed, busy, rem
       const reply = await jsonRequest<Credential>(path, fallback, jsonBody({ name, revision, purpose, expected, action: 'remove' }))
       if (reply.result !== 'key-removed' && reply.result !== 'key-missing') throw new Error(fallback)
       if (purpose === 'password') {
-        setSaved('')
+        onSaved('')
         removed()
         setNotice('Password removed. Automatic shutdown is off.')
       } else {
@@ -63,39 +66,39 @@ export default function SSHPassword({ name, revision, pinned, changed, busy, rem
 
   const password = useRef<HTMLInputElement>(null)
   const confirmation = useRef<HTMLInputElement>(null)
-  const [matches, setMatches] = useState<boolean>()
-  const keep = !changed && saved
-  const confirming = !keep || entered
+  const confirming = !keep || entry !== 'empty'
   const inputType = visible && confirming ? 'text' : 'password'
   function validate() {
     const value = password.current?.value ?? ''
-    const repeat = confirmation.current
-    const match = repeat?.value ? repeat.value === value : undefined
-    onPassword(value !== '')
-    setMatches(value ? match : undefined)
-    if (!value && keep) onVisibilityChange(false)
-    repeat?.setCustomValidity(match === false ? 'The passwords don’t match. Enter the same password twice.' : '')
+    const repeat = confirmation.current?.value ?? ''
+    if (!value && (keep || !repeat)) {
+      onEntry('empty')
+      if (keep) onVisibilityChange(false)
+    } else if (!value || !repeat) {
+      onEntry('partial')
+    } else {
+      onEntry(value === repeat ? 'match' : 'mismatch')
+    }
   }
   return <>
     <label htmlFor="edit-ssh-password">Device SSH password</label>
     <TextField.Root type={inputType} autoCapitalize="none" autoCorrect="off" spellCheck={false}
       ref={password} onInput={validate} name="edit-ssh-password" id="edit-ssh-password" required={!keep}
       maxLength={256} autoComplete="new-password" aria-describedby="password-help" />
-    <small id="password-help">{keep ? 'Leave blank to keep the saved password.' : changed ?
-      'Enter the password for this login. PowerAcorn will check the saved fingerprint before signing in.' :
-      'Use the password for this device. PowerAcorn stores it encrypted.'}</small>
+    <small id="password-help">{keep ? 'Leave blank to keep the saved password.' :
+      'Enter the password for the account above. You’ll need to type it twice.'}</small>
     {confirming && <>
       <label htmlFor="confirm-ssh-password">Confirm SSH password</label>
       <TextField.Root type={inputType} autoCapitalize="none" autoCorrect="off" spellCheck={false}
         ref={confirmation} id="confirm-ssh-password" required maxLength={256}
-        autoComplete="new-password" onInput={validate} aria-describedby="ssh-match ssh-login-help" />
+        autoComplete="new-password" onInput={validate} aria-invalid={entry === 'mismatch'} aria-describedby="ssh-match ssh-login-help" />
       <div className="ssh-password-feedback">
         <label className="check-label"><Check checked={visible} onCheckedChange={onVisibilityChange} /> Show passwords</label>
-        <span role="status" id="ssh-match" data-match={matches}>
-          {matches === undefined ? '' : matches ? 'Passwords match' : 'Passwords don’t match'}
+        <span role="status" id="ssh-match" data-entry={entry}>
+          {entry === 'match' ? 'Passwords match' : entry === 'mismatch' ? 'Passwords don’t match' : ''}
         </span>
       </div>
-      <small id="ssh-login-help">Next, PowerAcorn will sign in and disconnect without running any commands.</small>
+      <small id="ssh-login-help">Select Next to check the login. PowerAcorn won’t run any commands.</small>
     </>}
     {keep && <input type="hidden" name="credential-revision" value={keep} />}
     {keep && <Help title="Remove saved password">

@@ -4,17 +4,17 @@ import { CheckCircledIcon, CrossCircledIcon, ExclamationTriangleIcon } from '@ra
 
 // Only local messages belong here. The device cannot supply terminal text.
 const outcomes = {
-  authenticated: ['Password login verified', 'No shell opened. No commands ran.'],
-  'public-key-only': ['This device only allows key login.', 'PowerAcorn needs password login for shutdown.'],
-  'password-not-offered': ['Login method unavailable', 'No password sent. Check which sign-in methods the device allows for this account.'],
+  authenticated: ['Password login verified', 'PowerAcorn signed in and disconnected without running any commands.'],
+  'public-key-only': ['This device only accepts SSH keys.', 'PowerAcorn needs password login for shutdown.'],
+  'password-not-offered': ['Password login unavailable', 'No password sent. Check that the device allows this account to sign in with a password over SSH.'],
   'additional-auth-required': ['Another sign-in step required', 'The device accepted the password as one step. PowerAcorn can’t complete multi-step login.'],
   'unsupported-prompt': ['Unexpected sign-in prompt', 'PowerAcorn stopped at a prompt it couldn’t answer. It only answers one hidden password prompt.'],
-  'password-interrupted': ['Login not confirmed', 'Check the username and password. If they work elsewhere, check the device’s SSH log for this connection.'],
-  'authentication-unconfirmed': ['Login unconfirmed', 'The device didn’t complete a verifiable password exchange. Check its SSH login settings.'],
-  'authentication-timeout': ['Login timed out', 'The device didn’t finish signing in within the time limit. Check its SSH log before retrying.'],
-  'host-key-mismatch': ['The host key does not match', 'No password sent. Verify the fingerprint on the device before updating this mapping.'],
-  'handshake-failed': ['SSH handshake failed', 'No password sent. Check that this port serves SSH and supports current host keys.'],
-  unreachable: ['Could not connect', 'No password sent. Check the device address, SSH port and firewall.'],
+  'password-interrupted': ['Login not confirmed', 'Check the device username and password. If they’re correct, make sure this account can sign in over SSH.'],
+  'authentication-unconfirmed': ['Login unconfirmed', 'PowerAcorn couldn’t confirm that the device accepted your password. Check the account’s SSH settings.'],
+  'authentication-timeout': ['Login timed out', 'Check that the device is awake and connected to your network, then try again.'],
+  'host-key-mismatch': ['The device’s SSH fingerprint changed', 'No password sent. Check the IP address and confirm whether the device was replaced or reset before you set it up again.'],
+  'handshake-failed': ['Couldn’t start an SSH connection', 'No password sent. Check that SSH is turned on and that the port matches the one in the device settings.'],
+  unreachable: ['Could not connect', 'No password sent. Make sure the device is awake, check its IP address and SSH port, and check whether its firewall blocks SSH.'],
 }
 const permissions = {
   allowed: 'The device reports that this account can run the saved command. No shutdown was requested.',

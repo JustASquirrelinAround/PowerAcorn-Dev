@@ -10,6 +10,7 @@ import { input, shutdownEndpoint as path, type ShutdownStates as States, type Op
 import { displayName, powerLabel, type useTelemetry, type UPSNames } from './telemetry'
 import SSHLoginReport, { loginOutcome, type LoginReport } from './SSHLoginReport'
 
+export const nutClientLabel = 'NUT – Device shuts itself down'
 const unavailable = 'Could not confirm shutdown settings. Refresh the device list.'
 const triggers = {
   charge: 'Battery charge',
@@ -51,7 +52,7 @@ export function ThresholdFields({ value, later }: { value: Threshold; later: boo
   const [limit, setLimit] = useState<string>()
   const suggested = later && trigger === 'charge' ? 10 : trigger === value.trigger ? value.limit : trigger === 'charge' ? 20 : 5
   return <>
-    <label htmlFor="device-trigger">Shut down based on</label>
+    <label htmlFor="device-trigger">When should this device shut down?</label>
     <Choice id="device-trigger" name="trigger" value={trigger} onValueChange={v => { setTrigger(v as Threshold['trigger']); setLimit(undefined) }}>
       {Object.entries(triggers).map(([key, label]) => <Option key={key} value={key}>{label}</Option>)}
     </Choice>
@@ -60,7 +61,7 @@ export function ThresholdFields({ value, later }: { value: Threshold; later: boo
       <TextField.Root id="device-limit" key={trigger} required type="number" min={1} max={trigger === 'charge' ? 100 : 120}
         name="limit" value={limit ?? suggested} onChange={event => setLimit(event.target.value)} />
     </>}
-    {trigger === 'time-on-battery' && <small>Restarts if power returns.</small>}
+    {trigger === 'time-on-battery' && <small>The timer resets when utility power returns.</small>}
   </>
 }
 
@@ -206,7 +207,7 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
           {on && state?.availability && <NetworkState value={state.availability} />}
         </div>
         <div className="device-source"><strong>{displayName(d.ups, names)}</strong>
-          <small>{d.ssh ? condition(thresholdFor(settings, name)) : d.adapter === 'ssh' ? 'Finish SSH setup' : 'Its own NUT client'}</small>
+          <small>{d.ssh ? condition(thresholdFor(settings, name)) : d.adapter === 'ssh' ? 'Finish SSH setup' : nutClientLabel}</small>
         </div>
         {d.ssh && <div className="mode-switch" data-on={on}>
           <span className="switch-label">Automatic shutdown</span>

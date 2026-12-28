@@ -777,8 +777,8 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: .35rem .75rem; font-size: .92rem; font-weight: 600;
 }
-.ssh-password-feedback [data-match=true] { color: var(--accent) }
-.ssh-password-feedback [data-match=false] { color: var(--muted) }
+.ssh-password-feedback [data-entry=match] { color: var(--accent) }
+.ssh-password-feedback [data-entry=mismatch] { color: var(--error-line) }
 .prepare-ssh li::marker { color: var(--accent); font-weight: 750 }
 .step-fields .live-plan { overflow-wrap: anywhere }
 .protected-status ul { margin-top: .65rem }
