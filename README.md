@@ -19,7 +19,7 @@ make build
 ./bin/poweracorn demo -scenario cycle
 ```
 
-Open [https://localhost:8443](https://localhost:8443/) on the same computer. The demo uses a self-signed certificate, so check that the fingerprint your browser shows matches the one in the terminal. The terminal also prints the path to a file with a one-time access code. Sign in with that code within ten minutes.
+Open [https://localhost:8443](https://localhost:8443/) on the same computer. Your browser may show a warning because the demo creates its own certificate. The terminal prints the path to a file with a one-time access code. Sign in with that code within ten minutes.
 
 The demo repeats a cycle of normal power, battery discharge, low battery, lost communication and recovery. It uses two simulated UPS units. It doesn't need root or NUT, and it never sends a shutdown command. Omit `-scenario cycle` for steady utility power. Press Ctrl+C to stop it.
 

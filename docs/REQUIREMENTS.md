@@ -3,7 +3,7 @@
 These requirements describe the release target. Implementation progress is tracked in [the roadmap](ROADMAP.md). MUST denotes safety/first-release baseline, SHOULD denotes planned functionality subject to roadmap.
 
 ## Installation and setup
-- MUST provide minimal privileged CLI installer with architecture/distro detection, service users, permissions, TLS and initial administrator password; print verified URL/fingerprint.
+- MUST provide minimal privileged CLI installer with architecture/distro detection, service users, permissions, TLS and an initial administrator password. Check the dashboard over HTTPS using the installed certificate and print the dashboard addresses when ready.
 - MUST provide browser wizard: detect existing NUT, install trusted distribution packages, discover UPS, choose driver and mode, verify communication, configure network/access, power policies and notifications. No manual config editing for supported setups.
 - MUST import without destructive overwrite; preview changes, backup, validate, rollback and detect configuration drift. Manage nut.conf, ups.conf, upsd.conf, upsd.users, upsmon.conf and upssched.conf only where needed. Preserve existing custom settings; surface unsupported options.
 - SHOULD support uninstall retaining NUT, repair, migration, diagnostics, update management and package distribution (DEB/RPM).

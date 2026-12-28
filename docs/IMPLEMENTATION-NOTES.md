@@ -84,7 +84,7 @@ Saving or disabling an SMTP route requires an active installed administrator ses
 
 The complete profile uses AES-256-GCM with a fresh random nonce, version and random revision bound as associated data. The root-owned SMTP key is separate from the SSH key. The web process receives credentials during entry and cannot retrieve them from storage. Status exposes the saved endpoint, envelope and rules to signed-in administrators. An edited route always needs fresh credentials if authentication is enabled. The outbound account receives the active credentials in a peer-checked local job. Trust that account during transmission. A compromised web process could request a new permitted route, so monitor the security log and restrict outbound traffic at the firewall as needed.
 
-The root certificate check rejects unsafe file types, links, ownership and write permissions before renewal. The web service keeps the previously loaded certificate when a replacement fails validation. The timer does not manage third-party chains or rotate keys. Verify changed fingerprints independently.
+The root certificate check rejects unsafe file types, links, ownership and write permissions before renewal. The web service keeps the previously loaded certificate when a replacement fails validation. The timer does not manage third-party chains or rotate keys.
 
 ## Native protection and later USB changes
 

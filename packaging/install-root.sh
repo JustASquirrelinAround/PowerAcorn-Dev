@@ -182,16 +182,4 @@ if [[ -e release ]]; then
     mv -T "$next_generation" "$floor"
 fi
 
-printf '\nPowerAcorn is ready.\n'
-printf 'From a phone or computer on the same network, open one of these HTTPS addresses:\n'
-printf '  https://%s/\n' "${dashboard_addresses[@]}"
-firewall_advice
-printf 'Your browser may warn you because this server signs its own certificate.\n'
-printf 'Before signing in, compare every pair of digits in the SHA-256 fingerprint with the certificate details in your browser.\n'
-fingerprint=$(openssl x509 -in /etc/poweracorn/localhost.crt -noout -sha256 -fingerprint)
-printf '  %s\n' "${fingerprint#*=}" | sed -E 's/(([0-9A-Fa-f]{2}:){3}[0-9A-Fa-f]{2}):/\1  /g'
-printf 'If your phone hides certificate details, use a desktop browser first. Stop if the fingerprints differ.\n'
-printf 'Guest readings are enabled by default on new installations. Sign in to manage this server.\n'
-printf '1. Connect the UPS data cable and open UPS devices > Add a UPS.\n'
-printf '2. Open Shutdown > This server to review automatic shutdown for this server.\n'
-printf '3. To receive email alerts, open Alerts > Set up email alerts.\n'
+show_dashboard_instructions "${dashboard_addresses[@]}"

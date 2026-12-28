@@ -75,6 +75,12 @@ firewall=active
 advice=$(firewall_advice)
 [[ $advice == *'UFW is active'* && $advice == *'Firewalld is active'* ]]
 
+instructions=$(show_dashboard_instructions 192.0.2.10 192.0.2.11)
+[[ $instructions == *'https://192.0.2.10/'* && $instructions == *'https://192.0.2.11/'* ]]
+[[ $instructions == *"$advice"* && $instructions == *'UPS devices > Add a UPS'* ]]
+[[ $instructions == *'browser may show a warning'* ]]
+[[ ! ${instructions,,} =~ fingerprint|sha-?256|desktop\ browser|([[:xdigit:]]{2}:){3} ]]
+
 # Exercise each manager without using host packages, network or systemd.
 # shellcheck disable=SC2329
 rpm() {

@@ -56,13 +56,13 @@ Open one of the HTTPS addresses printed by the installer from a browser on your 
 
 To move an existing installation from port 8443, rerun the updated installer. Use the new address for bookmarks, monitoring tools, and firewall rules. If another service already listens on TCP port 443, the installer stops before replacing PowerAcorn’s services. Free that port before retrying.
 
-The server signs its own certificate, so browsers may warn that the issuer is unknown. Compare the certificate fingerprint shown by your browser with the installer output before trusting the certificate. The installer groups the fingerprint into blocks. Ignore separators and letter case only. The page opens in read-only mode by default. Anyone who can reach this address can view current power state, battery charge, estimated runtime, load, and any voltage, current, frequency, wattage, or temperature readings the driver supplies. Entries appear as numbered UPSes. Select **Sign in** to see named devices, device details, history, and settings.
+Your browser may show a warning because PowerAcorn creates its own certificate. Only sign in on a network you trust. The page opens in read-only mode by default. Anyone who can reach this address can view current power state, battery charge, estimated runtime, load, and any voltage, current, frequency, wattage, or temperature readings the driver supplies. Entries appear as numbered UPSes. Select **Sign in** to see named devices, device details, history, and settings.
 
 Select **Theme** in the header to follow your system or choose **Light** or **Dark**. On phones, tap the monitor, sun or moon icon. The choice is local to this browser and address. HTTP and HTTPS remember separate choices. With browser storage disabled the change lasts until you reload.
 
 The self-signed certificate lasts one year. The installer enables `poweracorn-certificate.timer`. It checks about two minutes after boot and hourly for changes to the Linux host name, network IPv4 and stable global unicast IPv6 addresses, or 30 days or less of certificate validity. The web service checks for a same-key replacement each minute. It updates the accepted HTTPS addresses without signing users out. A machine without a usable network IPv4 address retains the previous certificate.
 
-**Verify the new fingerprint after renewal or an address change.** From a trusted terminal on the server, run `sudo openssl x509 -in /etc/poweracorn/localhost.crt -noout -sha256 -fingerprint`. Compare it with the browser certificate. Check `systemctl status poweracorn-certificate.timer` and `journalctl -u poweracorn-certificate.service` for problems. To check immediately after changing addresses, run `sudo systemctl start poweracorn-certificate.service` and allow a minute for the web service to load the certificate. The optional HTTP monitor stays bound to the separately selected address.
+If the certificate fails to renew, check `systemctl status poweracorn-certificate.timer` and `journalctl -u poweracorn-certificate.service` for problems. To check immediately after changing addresses, run `sudo systemctl start poweracorn-certificate.service` and allow a minute for the web service to load the certificate. The optional HTTP monitor stays bound to the separately selected address.
 
 ## Unattended installation
 
@@ -80,11 +80,9 @@ On SELinux hosts, keep enforcement enabled. PowerAcorn uses `restorecon` from `p
 
 The installer reports active UFW and firewalld services when their tools are available. It never changes firewall rules. A successful local HTTPS check does not establish that a remote device can connect. Check routing and the firewall on the server and restrict access to your trusted subnet. Review `sudo ufw status verbose` or `sudo firewall-cmd --get-active-zones`. For example, if your trusted subnet is `192.168.1.0/24`, an administrator using UFW can allow just that source with `sudo ufw allow from 192.168.1.0/24 to any port 443 proto tcp`. With firewalld, first verify which sources the chosen zone covers before allowing HTTPS.
 
-Use a trusted terminal to obtain the fingerprint. In desktop Chrome or Edge open the site controls next to the address, then the connection details and the certificate viewer. In Firefox open the padlock or warning icon, then **Connection** → **More information** → **View Certificate**. Compare the entire SHA-256 certificate fingerprint with the installer output. If your browser cannot show the fingerprint, verify on a device that can before signing in. Stop if they differ.
-
 ## Use a host name or IPv6
 
-The installed certificate includes the exact Linux host name when it is a valid DNS name. Ensure that name resolves to the server on your network. PowerAcorn does not publish DNS records or accept arbitrary aliases. A changed certificate requires another fingerprint check.
+The installed certificate includes the exact Linux host name when it is a valid DNS name. Ensure that name resolves to the server on your network. PowerAcorn does not publish DNS records or accept arbitrary aliases.
 
 HTTPS listens on IPv4 by default. Installation and renewal still need a usable IPv4 interface. On a dual-stack host, review the IPv6 firewall first. Anyone who can reach the listener can see the guest monitor unless you require sign-in. For dual-stack HTTPS, use `sudo systemctl edit poweracorn-web.service` to add this drop-in.
 
@@ -141,7 +139,7 @@ To remove the installed app, turn off automatic shutdown for each remote device 
 
 ## Upgrade recovery
 
-The installer waits for the HTTPS listener to start. A temporary connection refusal during startup is quiet if a later verified request succeeds. On failure it prints the final curl diagnostic and attempts rollback. Check `systemctl status poweracorn-web` and `journalctl -u poweracorn-web -b`. Keep certificate verification enabled.
+The installer waits for the HTTPS listener to start. A temporary connection refusal during startup is quiet if a later verified request succeeds. On failure it prints the final curl diagnostic and attempts rollback. Check `systemctl status poweracorn-web` and `journalctl -u poweracorn-web -b`.
 
 During replacement of the executable and packaged systemd units, the installer saves the previous files under a private temporary directory in `/var/lib`. It checks HTTPS using the installed certificate, waits for service sockets and rechecks unit activity before finishing. The setup helper and installer coordinate on the setup directory lock. Complete any USB recovery or interrupted system shutdown setup before upgrading. Both pending journals block deployment. On a detected failure it attempts to restore the saved files, stop newly started PowerAcorn services and restart previously running ones. It preserves the backup and prints its path if rollback cannot be confirmed. Check the affected PowerAcorn units and the installed version before retrying. File names in the backup are numbered in deployment order, starting with the executable at `0`.
 

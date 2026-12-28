@@ -206,6 +206,18 @@ firewall_advice() {
     fi
 }
 
+show_dashboard_instructions() {
+    printf '\nPowerAcorn is ready.\n'
+    printf 'Open the dashboard on a phone or computer on the same network.\n'
+    printf '  https://%s/\n' "$@"
+    printf 'Your browser may show a warning because PowerAcorn creates its own certificate.\n'
+    firewall_advice
+    printf '\nBy default, anyone on your network can view readings. Sign in to change settings.\n'
+    printf '1. Connect the UPS data cable and open UPS devices > Add a UPS.\n'
+    printf '2. Open Shutdown > This server to review automatic shutdown for this server.\n'
+    printf '3. To receive email alerts, open Alerts > Set up email alerts.\n'
+}
+
 # Keep the last pre-update configuration in a root-only archive. Live SQLite
 # history and device state stay in place and are never copied mid-transaction.
 backup_configuration() (

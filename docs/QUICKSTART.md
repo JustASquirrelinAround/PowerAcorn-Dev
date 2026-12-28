@@ -3,7 +3,7 @@
 If you want to try the dashboard without hardware, [run the demo](../README.md#run-the-demo). For a Linux server connected to a UPS, follow these steps.
 
 1. [Install the signed release](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md) and choose an administrator password. If NUT already protects this host, leave it running.
-2. Open the HTTPS address printed in the terminal. Compare the browser’s certificate fingerprint with the terminal output before signing in. If your phone hides the fingerprint, use a desktop browser. [Check access from another device](INSTALL.md#check-access-from-another-device) if the page won’t open.
+2. On a phone or computer on the same network, open the HTTPS address shown in the terminal and sign in. [Check access from another device](INSTALL.md#check-access-from-another-device) if the page won’t open.
 3. Open **UPS devices → Add a UPS**. If NUT already monitors your device, choose **Remember these UPS devices**. Otherwise, connect the USB data cable, select the UPS, give it a name and review the driver. Leave power connected. For a permissions error, follow [Fix USB permissions](INSTALL.md#first-nut-setup).
 4. Confirm the readings on **UPS monitor**. By default, anyone who can reach the dashboard can see readings. Change this in **Settings → Sharing and access**.
 5. Open **Shutdown → This server** and [check native protection](NATIVE-PROTECTION.md). On stable utility power, trace the server’s power cable to the correct UPS. Only use guided setup if the server has one supply, no other computer controls the UPS and all connected equipment can safely lose power. The UPS may cut power to every outlet after the server shuts down.
