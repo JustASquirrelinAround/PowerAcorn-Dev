@@ -36,6 +36,12 @@ Which realistic attack on a home LAN does it stop? Is that worth an extra step f
 
 See [installation and storage notes](IMPLEMENTATION-NOTES.md) for existing implementation details.
 
+## Password recovery and restore
+
+**Forgot password?** explains how a Linux administrator can [reset access locally](INSTALL.md#recover-a-forgotten-password). The browser cannot perform a forgotten-password reset. A successful reset signs out all browsers. The saved device passwords, tokens and native NUT settings stay in place.
+
+Review device addresses and thresholds before restoring settings. The server still validates the backup, checks the administrator password and turns automatic SSH shutdown off. Test each connection before switching it back on.
+
 ## Maintenance and support
 
 The installed web service checks the fixed GitHub releases endpoint over HTTPS once a day by default. GitHub sees the server's IP address. No installed version, UPS readings, settings or credentials accompany automatic checks. Only administrators can see the results, disable checks or request a manual lookup. Reject redirects and discard one-time manual tokens and private results after the request. Render release notes as plain text.

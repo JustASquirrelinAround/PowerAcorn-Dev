@@ -35,8 +35,11 @@ const passwordForm = `<!doctype html><html lang="en">
 <input id="password" type="password" name="password" required maxlength="256" autocomplete="current-password">
 <button>Sign in</button></form>
 ` + monitorReturnLink + `
-<details class="context-help"><summary>Can’t sign in?</summary><div>
-<p>The Linux administrator can run <code translate="no">sudo poweracorn reset-password</code> in a terminal on this host. This signs out every browser. The web service must be running.</p>
+<details class="context-help"><summary>Forgot password?</summary><div>
+<p>Open a terminal on the Linux server running PowerAcorn. Ask its administrator for help if you don’t have access.</p>
+<p><code translate="no">sudo poweracorn reset-password</code></p>
+<p>Already signed in as root? Run <code translate="no">poweracorn reset-password</code> instead.</p>
+<p>Enter the new password twice. This signs out every browser and keeps your UPS settings. Leave the PowerAcorn web service running.</p>
 </div></details></section></main></body></html>`
 
 type passwordRecord struct {

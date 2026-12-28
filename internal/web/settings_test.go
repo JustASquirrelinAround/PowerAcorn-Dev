@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"poweracorn/internal/monitor"
+	"poweracorn/internal/protection"
 )
 
 func operationsRequest(t *testing.T, s *Server, session *http.Cookie, method, path, origin string, data any) *httptest.ResponseRecorder {
@@ -298,5 +300,66 @@ func TestGroupDraftRejectsDuplicatesAndWrongSources(t *testing.T) {
 		if (data.validate() == nil) != test.valid {
 			t.Fatal(test.names)
 		}
+	}
+}
+
+func TestRestoreAcrossInstallations(t *testing.T) {
+	const origin = "https://" + Host
+	source, user := installedFixture(t, &monitor.Snapshot{})
+	dest, admin := installedFixture(t, &monitor.Snapshot{})
+	configureTestPassword(source, "old server passphrase")
+	configureTestPassword(dest, "replacement passphrase")
+	if err := source.names.save("rack", "Old name"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := source.inventory.save([]inventoryDevice{{ID: "rack", Model: "Old model"}, {ID: "office", Model: "Office"}}); err != nil {
+		t.Fatal(err)
+	}
+	base, err := source.settings.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.Settings.Devices["Storage"] = protectedDevice{Address: "storage.lan", UPS: "rack", Adapter: "ssh", Threshold: &protection.Threshold{Trigger: "charge", Limit: 31}}
+	base.Settings.Batteries["office"] = batteryRecord{Installed: "2025-01-01"}
+	base.Settings.Notifications = []string{"on_battery"}
+	if w := operationsRequest(t, source, user, "POST", settingsPath, origin, base); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	b := operationsRequest(t, source, user, "GET", backupPath, origin, nil)
+	if b.Code != 200 || strings.Contains(b.Body.String(), "passphrase") {
+		t.Fatal("export", b.Code)
+	}
+	if err := dest.names.save("rack", "Local rack"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dest.inventory.save([]inventoryDevice{{ID: "rack", Model: "Local model"}}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := dest.settings.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resets := 0
+	dest.DeviceControl = func(_ context.Context, r protection.Request) (protection.Status, error) {
+		if r.Action != "reset" {
+			t.Fatalf("unexpected action: %s", r.Action)
+		}
+		resets++
+		return protection.Status{}, nil
+	}
+	input := map[string]any{"revision": current.Revision, "backup": json.RawMessage(b.Body.Bytes()), "password": "replacement passphrase"}
+	if w := operationsRequest(t, dest, admin, "POST", restorePath, origin, input); w.Code != 200 || resets != 1 {
+		t.Fatal(w.Code, w.Body, resets)
+	}
+	reloaded, err := dest.settings.load()
+	if err != nil || reloaded.Settings.Devices["Storage"].Threshold == nil || reloaded.Settings.Devices["Storage"].Threshold.Limit != 31 || reloaded.Settings.Batteries["office"].Installed != "2025-01-01" || len(reloaded.Settings.Notifications) != 1 {
+		t.Fatal(reloaded, err)
+	}
+	merged, err := dest.exportSettings(reloaded.Settings)
+	if err != nil || merged.Names["rack"] != "Local rack" || len(merged.Inventory) != 2 || (merged.Inventory[0].Model != "Local model" && merged.Inventory[1].Model != "Local model") {
+		t.Fatal(merged, err)
+	}
+	if !dest.password.verify("replacement passphrase") {
+		t.Fatal("changed destination credentials")
 	}
 }

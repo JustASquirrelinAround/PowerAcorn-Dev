@@ -1,5 +1,6 @@
 import { Button, Spinner, TextField } from '@radix-ui/themes'
 import { Check, Choice, Option } from './Fields'
+import { RestoreChecklist, RestorePreview } from './RestorePreview'
 import Confirmation from './Confirmation'
 import { Timestamp } from './DateTime'
 import MailDelivery from './MailDelivery'
@@ -70,8 +71,9 @@ function Notifications({ settings, save, busy, names, ids, clearFeedback, error:
   </>
 }
 
-function BackupSettings({ restore, busy, clearFeedback, saveError, destinations, names }: { destinations: string[]; names: UPSNames; saveError: string; clearFeedback: () => void; restore: (backup: Backup, password: string) => Promise<boolean>; busy: boolean }) {
+function BackupSettings({ current, inventory, navigate, restore, busy, clearFeedback, saveError, destinations, names }: { current: SettingsEditor['settings']; inventory: InventoryDevice[]; navigate: (section: string) => void; destinations: string[]; names: UPSNames; saveError: string; clearFeedback: () => void; restore: (backup: Backup, password: string) => Promise<boolean>; busy: boolean }) {
   const [open, setOpen] = useState(false)
+  const [completed, setCompleted] = useState(false)
   const [backup, setBackup] = useState<Backup>()
   const [mapping, setMapping] = useState(new Map<string, string>())
   const sources = backup ? backupSources(backup) : []
@@ -108,9 +110,16 @@ function BackupSettings({ restore, busy, clearFeedback, saveError, destinations,
         return
       }
       try {
-        if (backupSources(parsed).some(id => !id || typeof id !== 'string')) throw new Error()
+        if (backupSources(parsed).some(id => !id || typeof id !== 'string') ||
+          parsed.settings.notifications.some(value => typeof value !== 'string') ||
+          Object.values(parsed.settings.devices).some(d => typeof d.address !== 'string' || !['ssh', 'native-nut'].includes(d.adapter) ||
+            (d.threshold && typeof d.threshold.limit !== 'number')) ||
+          Object.values(parsed.settings.batteries).some(d => typeof d.installed !== 'string' || typeof d.review !== 'string') ||
+          Object.values(parsed.settings.shutdown).some(d =>
+            (d.additional != null && !Array.isArray(d.additional)) ||
+            ['runtime' in d ? d.runtime : undefined, 'elapsed' in d ? d.elapsed : undefined, 'charge' in d ? d.charge : undefined].some(n => n != null && typeof n !== 'number'))) throw new Error()
         setBackup(parsed)
-      } catch { setError('Check the UPS identifiers in this backup.') }
+      } catch { setError('Check the UPS identifiers, dates and device settings in this backup.') }
     } finally {
       setReading(false)
     }
@@ -123,6 +132,7 @@ function BackupSettings({ restore, busy, clearFeedback, saveError, destinations,
       <a href={settingsEndpoint + '/backup'} download="poweracorn-operations.json">Download settings backup</a>
       <Button className="secondary-action" disabled={busy} onClick={() => { clearFeedback(); setOpen(true) }}>Restore from a backup</Button>
     </div>
+    {completed && <RestoreChecklist settings={current} navigate={navigate} />}
     <Help title="Backup exclusions">
       <p>Keep a separate backup of NUT driver settings. This file also leaves out event history, email server settings, passwords and API tokens. On a new server, set up your UPS first and enter device passwords again after the restore.</p>
     </Help>
@@ -139,16 +149,11 @@ function BackupSettings({ restore, busy, clearFeedback, saveError, destinations,
         event.preventDefault()
         const form = event.currentTarget
         const password = String(new FormData(form).get('password') ?? '')
-        form.reset()
         if (conflict) return
-        void restore(migrate(backup, mapping), password).then(restored => { if (restored) { setBackup(undefined); setOpen(false) } })
+        form.querySelector<HTMLInputElement>('#restore-operations-password')!.value = ''
+        void restore(migrate(backup, mapping), password).then(restored => { if (restored) { setBackup(undefined); setOpen(false); setCompleted(true) } })
       }}>
         <p className="caution">Restoring replaces the current operations settings with this file’s settings. Restored devices start with shutdown off. Download a backup first if you want to keep your current settings.</p>
-        <dl className="wizard-summary">
-          <dt>Battery records</dt><dd>{Object.keys(backup.settings.batteries ?? {}).length}</dd>
-          <dt>Devices powered by a UPS</dt><dd>{Object.keys(backup.settings.devices ?? {}).length}</dd>
-          <dt>Recent alert types</dt><dd>{backup.settings.notifications.length}</dd>
-        </dl>
         {backup.version === 2 && <p>Existing UPS names and inventory on this server take priority.</p>}
         {!!sources.length && !!destinations.length && <fieldset className="name-editor">
           <legend>Match UPS devices</legend>
@@ -161,6 +166,7 @@ function BackupSettings({ restore, busy, clearFeedback, saveError, destinations,
           </label>)}
           {conflict && <p role="alert" className="feedback-error">Choose a different destination for each UPS.</p>}
         </fieldset>}
+        {!conflict && <RestorePreview backup={migrate(backup, mapping)} current={current} names={names} inventory={inventory} />}
         <label htmlFor="restore-operations-password">Administrator password</label>
         <TextField.Root required type="password" id="restore-operations-password" name="password" maxLength={256} autoComplete="current-password" />
         <Button type="submit" className="action destructive" disabled={busy || conflict}>{busy ? 'Restoring settings…' : 'Restore operations settings'}</Button>
@@ -169,7 +175,8 @@ function BackupSettings({ restore, busy, clearFeedback, saveError, destinations,
   </section>
 }
 
-export default function Operations({ title, telemetry, names, inventory, onRestored }: {
+export default function Operations({ title, telemetry, names, inventory, onRestored, navigate }: {
+  navigate: (section: string) => void
   onRestored: () => void
   title: string; telemetry: ReturnType<typeof useTelemetry>; names: UPSNames; inventory: InventoryDevice[]
 }) {
@@ -189,7 +196,7 @@ export default function Operations({ title, telemetry, names, inventory, onResto
     {state.loading && <p role="status"><Spinner aria-hidden="true" />Loading operations settings…</p>}
     {editor && state.current && title === 'Other devices' && <ProtectedDevices {...editor} telemetry={telemetry} ids={ids} revision={state.current.revision} />}
     {editor && title === 'Alerts' && <Notifications {...editor} ids={ids} />}
-    {editor && title === 'Backup and restore' && <BackupSettings names={names} destinations={[...new Set([...lastDeviceIDs, ...inventory.map(d => d.id)])]}
+    {editor && title === 'Backup and restore' && <BackupSettings current={editor.settings} navigate={navigate} inventory={inventory} names={names} destinations={[...new Set([...lastDeviceIDs, ...inventory.map(d => d.id)])]}
       restore={async (backup, password) => {
         const ok = await state.restore(backup, password)
         if (ok) onRestored()

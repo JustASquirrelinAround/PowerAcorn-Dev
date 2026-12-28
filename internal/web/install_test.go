@@ -86,7 +86,8 @@ func TestInstalledPasswordAndIdentity(t *testing.T) {
 	}
 	if w := authenticate(server, "wrong test passphrase", "https://"+host); w.Code != 401 ||
 		!strings.Contains(w.Body.String(), "Try your current PowerAcorn administrator password.") ||
-		!strings.Contains(w.Body.String(), "Can’t sign in?") ||
+		!strings.Contains(w.Body.String(), "Forgot password?") ||
+		!strings.Contains(w.Body.String(), "signed in as root") ||
 		!strings.Contains(w.Body.String(), "sudo poweracorn reset-password") {
 		t.Fatal("failed sign-in did not show the installed password guidance", w.Code)
 	}

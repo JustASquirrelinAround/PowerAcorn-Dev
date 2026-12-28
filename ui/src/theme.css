@@ -785,3 +785,11 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .prepare-ssh li::marker { color: var(--accent); font-weight: 750 }
 .step-fields .live-plan { overflow-wrap: anywhere }
 .protected-status ul { margin-top: .65rem }
+
+.server-supply, .restore-preview { overflow-wrap: anywhere }
+.restore-preview h3, .restore-checklist h3 { font-size: 1rem; margin: .6rem 0 }
+.restore-preview dl > div { display: contents }
+.restore-checklist { margin: 1rem 0; border-top: 1px solid var(--line); padding-top: .5rem }
+.restore-checklist ol { padding-left: 1.4rem }
+.restore-checklist li { margin-block: .65rem; line-height: 1.6 }
+.restore-checklist button { margin-right: .25rem }

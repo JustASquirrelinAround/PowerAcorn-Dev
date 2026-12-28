@@ -15,6 +15,13 @@ export type ConfigurationStatus = {
   logins?: number
 }
 
+export function pendingSetup(health?: ConfigurationStatus) {
+  if (health?.resetPending) return 'The UPS reset didn’t finish.'
+  if (health?.changePending) return 'A change to your USB devices didn’t finish.'
+  if (health?.setup === 'interrupted') return 'USB setup didn’t finish.'
+  return ''
+}
+
 export function ConfigurationWarning({ health }: { health?: ConfigurationStatus }) {
   if (health?.nativePending) return <p className="caution" role="status">Server protection setup did not finish. Open Shutdown → This server and select Turn on server protection to resume verification.</p>
   if (health?.configuration === 'unknown') {

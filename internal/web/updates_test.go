@@ -224,3 +224,50 @@ func TestChangeBetaUpdates(t *testing.T) {
 		t.Fatal("stale scheduled result")
 	}
 }
+
+func TestUpgradeSelectionAcrossStableTransition(t *testing.T) {
+	dir := t.TempDir()
+	releases := []updates.Release{{Tag: "v0.1.0-preview.42", Preview: true}}
+	check := func(current, want string) {
+		t.Helper()
+		beta, err := BetaUpdates(dir, current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		selected := updates.Latest(current, beta, releases)
+		if selected.Tag != want || (want != "" && !updates.Newer(current, want)) {
+			t.Fatal(current, beta, selected, want)
+		}
+	}
+	check("0.1.0-preview.41", "v0.1.0-preview.42")
+	early, err := readUpdates(dir, "0.1.0-preview.42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	early.setBeta(false)
+	if err := writeState(dir, updateFile, savedUpdates{early, true}); err != nil {
+		t.Fatal(err)
+	}
+	check("0.1.0-preview.41", "")
+	releases = append(releases, updates.Release{Tag: "v1.0.0"}, updates.Release{Tag: "v1.0.1-preview.44", Preview: true})
+	check("0.1.0-preview.42", "v1.0.0")
+	early.setBeta(true)
+	if err := writeState(dir, updateFile, savedUpdates{early, true}); err != nil {
+		t.Fatal(err)
+	}
+	check("0.1.0-preview.42", "v1.0.0")
+	if beta, err := BetaUpdates(dir, "1.0.0"); err != nil || beta {
+		t.Fatal(beta, err)
+	}
+	stable, err := readUpdates(dir, "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stable.setBeta(true)
+	if err := writeState(dir, updateFile, savedUpdates{stable, false}); err != nil {
+		t.Fatal(err)
+	}
+	check("1.0.0", "v1.0.1-preview.44")
+	releases = append(releases, updates.Release{Tag: "v1.0.1"})
+	check("1.0.1-preview.44", "v1.0.1")
+}

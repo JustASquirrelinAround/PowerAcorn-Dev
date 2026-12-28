@@ -2,7 +2,9 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,4 +58,41 @@ func TestLocalResetRevokesAllSessionsAndRotatesVerifier(t *testing.T) {
 			t.Fatal("invalid passphrase")
 		}
 	}
+}
+
+func TestLocalResetInvalidatesBrowserCookies(t *testing.T) {
+	s, _ := installedFixture(t, &monitor.Snapshot{})
+	const old = "original fixture password"
+	const next = "new fixture password"
+	configureTestPassword(s, old)
+	login := func(password string, want int) *http.Cookie {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, installedRequest("POST", "/session", "https://"+Host, nil, url.Values{"password": {password}}))
+		if w.Code != want {
+			t.Fatal("login status", w.Code)
+		}
+		if want == 303 {
+			return w.Result().Cookies()[0]
+		}
+		return nil
+	}
+	first, second := login(old, 303), login(old, 303)
+	check := func(cookie *http.Cookie, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, installedRequest("GET", "/api/v1/snapshot", "", cookie, nil))
+		if w.Code != want {
+			t.Fatal("session status", w.Code)
+		}
+	}
+	check(first, 200)
+	check(second, 200)
+	if err := s.ResetAdministrator(ipc.Verifier(newPasswordRecord(next))); err != nil {
+		t.Fatal(err)
+	}
+	check(first, 401)
+	check(second, 401)
+	login(old, 401)
+	check(login(next, 303), 200)
 }

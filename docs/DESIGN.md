@@ -72,7 +72,7 @@ The optional HTTP monitor uses the same guest layout and retains the **Read only
 
 When several USB devices are available, the wizard places the display name beside each selected device. Matching models show the USB port. Returning from review preserves the names by device. The review explains that the group shares one setup and shows each generated NUT identifier after all readings are verified. The start-over screen identifies every affected UPS, explains the monitoring interruption and client changes, and asks for the administrator password at confirmation.
 
-The installed sign-in page puts the local reset command under **Can’t sign in?**. Security activity distinguishes a reset from the Linux host terminal from a password change in the browser.
+The installed sign-in page puts the local reset command under **Forgot password?** with commands for sudo and root. Security activity distinguishes a reset from the Linux host terminal from a password change in the browser.
 
 The header’s **Theme** menu offers **System**, **Light** and **Dark**. The icon shows the current choice and stands alone on narrow screens. A check mark identifies the selected item. System follows the OS while the page is open. The same choice applies to the sign-in form, monitor, settings, editors and notifications on that origin.
 

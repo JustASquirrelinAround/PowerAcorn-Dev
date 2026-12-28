@@ -92,32 +92,45 @@ func TestRepairLocalhostCertificate(t *testing.T) {
 	}
 }
 
-func TestRenewExpiredCertificateWithUnchangedAddress(t *testing.T) {
-	dir := t.TempDir()
-	if err := Provision(dir, "fixture administrator passphrase"); err != nil {
-		t.Fatal(err)
-	}
-	certificatePath := filepath.Join(dir, "localhost.crt")
-	keyPath := filepath.Join(dir, "localhost.key")
-	pair, err := tls.LoadX509KeyPair(certificatePath, keyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := pair.PrivateKey.(*ecdsa.PrivateKey)
-	addresses := pair.Leaf.IPAddresses
-	expired, _, err := identityWithKey(key, -time.Hour, addresses)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(certificatePath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: expired.Certificate[0]}), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if repaired, err := ConfigureWebCertificate(dir, addresses); err != nil || !repaired {
-		t.Fatalf("renewal returned %t, %v", repaired, err)
-	}
-	renewed, err := tls.LoadX509KeyPair(certificatePath, keyPath)
-	if err != nil || time.Until(renewed.Leaf.NotAfter) < 300*24*time.Hour {
-		t.Fatal("expected a renewed certificate with the same key", err)
+func TestRenewExpiredCertificate(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		changed bool
+	}{{"same IP", false}, {"new IP", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := Provision(dir, "fixture administrator passphrase"); err != nil {
+				t.Fatal(err)
+			}
+			certificatePath := filepath.Join(dir, "localhost.crt")
+			keyPath := filepath.Join(dir, "localhost.key")
+			pair, err := tls.LoadX509KeyPair(certificatePath, keyPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := pair.PrivateKey.(*ecdsa.PrivateKey)
+			addresses := []net.IP{net.IPv4(127, 0, 0, 1), net.IPv4(192, 168, 1, 23)}
+			expired, _, err := identityWithKey(key, -time.Hour, addresses)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(certificatePath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: expired.Certificate[0]}), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.changed {
+				addresses[1] = net.IPv4(192, 168, 1, 24)
+			}
+			if repaired, err := ConfigureWebCertificate(dir, addresses); err != nil || !repaired {
+				t.Fatalf("renewal returned %t, %v", repaired, err)
+			}
+			renewed, err := tls.LoadX509KeyPair(certificatePath, keyPath)
+			if err != nil || time.Until(renewed.Leaf.NotAfter) < 300*24*time.Hour {
+				t.Fatal("expected a renewed certificate with the same key", err)
+			}
+			if renewed.Leaf.VerifyHostname(addresses[1].String()) != nil || (tc.changed && renewed.Leaf.VerifyHostname("192.168.1.23") == nil) || !renewed.PrivateKey.(*ecdsa.PrivateKey).Equal(key) {
+				t.Fatal("stale IP or unexpected key rotation")
+			}
+		})
 	}
 }
 

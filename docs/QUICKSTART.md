@@ -13,6 +13,8 @@ If you want to try the dashboard without hardware, [run the demo](../README.md#r
 
 Choose a date format and a 12-hour or 24-hour clock during USB setup or your first NUT import. You can change them later in **Settings → Preferences → Date and time**. Each browser remembers its own choices. Once a format or device is saved, later NUT imports skip these controls.
 
+With more than one UPS, **Server UPS** identifies the supply in the server’s managed NUT rule. Choosing a different UPS changes the readings you see. To check the server’s own rule, open **Shutdown → This server**.
+
 Open **UPS monitor → Setup checklist** to see what’s done. Select a row to finish setup or review it. **Hide checklist** removes it from this browser. To bring it back, turn on **Setup checklist** in **Settings → Preferences**.
 
 To protect a router, NAS or computer, go to **Shutdown → Other devices → Add device**. Leave **SSH** selected. [Choose a device guide](INSTALL.md#remote-device-shutdown) and follow its instructions. Enter the device password twice. When you see **Passwords match**, select **Next** to check the login. Choose the shutdown threshold and review the permission check before saving. Allow enough time for this device to shut down before the PowerAcorn server. Windows forces apps to close by default, which can lose unsaved work. Check the command and timing in **Preview**. Turn **Automatic shutdown** on and enter the PowerAcorn administrator password once. Check that the switch shows **On**. For automatic startup, set **Turn on when power returns** on the device itself.
@@ -27,6 +29,8 @@ If your NAS already monitors the UPS with Network UPS Tools (NUT), select **NUT 
 
 | I want to… | Open | What to look for |
 | --- | --- | --- |
+| Recover my password | Sign in → Forgot password? | [Reset it on the Linux server](INSTALL.md#recover-a-forgotten-password). |
+| Resume USB setup | UPS monitor → Resume UPS setup | Review the interrupted change and keep the data cables connected. |
 | Understand a status code | UPS monitor | Expand **NUT status details** to see what each code means. |
 | Change the name of a UPS | UPS devices | Choose **Edit → Edit display name** on a connected UPS. Its NUT identifier stays the same. |
 | Find a power or connection change | History → Events | Filter by UPS or event type. **Export CSV** includes matches on every page. |

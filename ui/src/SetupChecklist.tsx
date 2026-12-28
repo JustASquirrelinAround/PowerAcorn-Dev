@@ -53,8 +53,8 @@ export function ChecklistSetting() {
 }
 
 type Task = { label: string; section: string; status: string; complete: boolean }
-export function SetupTasks({ navigate, shutdown, ups, name, hide }: {
-  navigate: (section: string) => void; shutdown: string; ups: string; name: string; hide: () => void
+export function SetupTasks({ navigate, shutdown, ups, name, supply, hide }: {
+  navigate: (section: string) => void; shutdown: string; supply: string; ups: string; name: string; hide: () => void
 }) {
   const { current, loading } = useOperations()
   const [mail, setMail] = useState<Mail['state'] | 'checking'>('checking')
@@ -72,7 +72,7 @@ export function SetupTasks({ navigate, shutdown, ups, name, hide }: {
   const recorded = Boolean(dates?.installed || dates?.review)
   const tasks: Task[] = [
     { label: 'UPS connection', section: 'UPS devices', status: 'Connected', complete: true },
-    { label: 'Server protection', section: 'This server', status: shutdown, complete: shutdown === 'On' },
+    { label: supply ? 'Server protection · ' + supply : 'Server protection', section: 'This server', status: shutdown, complete: shutdown === 'On' },
     { label: 'Email alerts', section: 'Alerts', complete: mail === 'configured',
       status: mail === 'configured' ? 'Configured' : mail === 'disabled' ? 'Not set up' : mail === 'checking' ? 'Checking…' : 'Needs review' },
     { label: 'Battery service dates', section: 'UPS devices', complete: recorded && !due,

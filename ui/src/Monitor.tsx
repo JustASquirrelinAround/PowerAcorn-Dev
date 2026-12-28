@@ -1,7 +1,8 @@
 import ProtectedStatus from './Availability'
 import { Badge, Button } from '@radix-ui/themes'
 import { useState } from 'react'
-import { ProtectionSummary } from './ProtectionStatus'
+import { pendingSetup } from './SetupRecovery'
+import { ProtectionSummary, useShutdownStatus } from './ProtectionStatus'
 import { useShutdownMarkers } from './ShutdownMarkers'
 import UPSReadings from './UPSReadings'
 import { NUTConnectionHelp } from './Help'
@@ -26,6 +27,9 @@ export default function Monitor({ navigate, telemetry, names, guest, signInURL, 
   const devices = current ? snapshot.devices : []
   const device = devices.find(item => item.id === selected) ?? devices.find(item => !item.quality) ?? devices[0]
   const shutdown = useShutdownMarkers(!!navigate && !guest && !restricted && !!device && !device.quality && !device.remote)
+  const admin = navigate && !guest && !restricted
+  const protection = useShutdownStatus(!!admin)
+  const recovering = admin && (pendingSetup(protection.health) || protection.health?.nativePending)
   const firstUPS = waitingForUPS(telemetry)
   const status = restricted ? connectionLabel[connection] : firstUPS ? 'Waiting for UPS' :
     connection === 'connected' ? snapshotLabel(snapshot) : connectionLabel[connection]
@@ -64,7 +68,7 @@ export default function Monitor({ navigate, telemetry, names, guest, signInURL, 
         </div>
       </div>
 
-      {device && !device.quality && navigate && !guest && !restricted && <ProtectionSummary navigate={navigate} ups={device.id} name={displayName(device.id, names)} />}
+      {admin && <ProtectionSummary status={protection} navigate={navigate} names={names} ups={device && !device.quality ? device.id : undefined} />}
       {device ? (
         <div className="workspace">
           {devices.length > 1 && <section className="devices" aria-label="Device selection">
@@ -87,7 +91,7 @@ export default function Monitor({ navigate, telemetry, names, guest, signInURL, 
             {diagnostics}
           </section> : <UPSReadings key={device.id} device={device} name={displayName(device.id, names)} guest={guest} shutdown={shutdown} />}
         </div>
-      ) : (
+      ) : recovering ? null : (
         <section className="notice ups-setup">
           {connection === 'expired' && signInURL ? (
             <><h2>Sign in again</h2><p>Your session has ended. Sign in again to restore access.</p>

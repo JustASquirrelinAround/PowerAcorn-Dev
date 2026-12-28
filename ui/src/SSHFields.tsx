@@ -20,6 +20,7 @@ function normalize(command: string) {
   return command.replace(/^sudo -S /, 'sudo -n ')
 }
 
+const linuxLabel = 'Linux (including Debian and Ubuntu)'
 const templates = [
   {
     label: 'Custom command', command: '',
@@ -49,12 +50,12 @@ const templates = [
     help: 'Check that your version of DSM supports synopoweroff. By default, PowerAcorn uses your DSM password if sudo asks for it.',
   },
   {
-    label: 'Generic Linux', command: 'sudo -n /usr/bin/systemctl poweroff',
+    label: linuxLabel, command: 'sudo -n /usr/bin/systemctl poweroff',
     steps: [
       'On the Linux computer, look for Secure Shell (SSH) or Remote Login in Settings. If it’s missing, follow your distribution’s instructions to install and start OpenSSH Server.',
       linuxAccount,
     ],
-    help: linuxHelp,
+    help: linuxHelp + ' If your system uses /usr/sbin/shutdown instead, choose the alternative below.',
   },
   {
     label: 'Proxmox VE', command: 'sudo -n /usr/bin/systemctl poweroff',
@@ -112,15 +113,6 @@ const templates = [
     ],
     help: 'Check that your firewall supports this command. If other devices depend on it for network access, set the firewall to shut down last.',
   },
-  {
-    label: 'Linux · Debian or Ubuntu', command: 'sudo -n /usr/sbin/shutdown -h now',
-    steps: [
-      'On the Debian or Ubuntu computer, check that OpenSSH Server is installed and the ssh service is running.',
-      'If the computer’s firewall blocks SSH, add a rule for the local IP address of the computer running PowerAcorn.',
-      linuxAccount,
-    ],
-    help: 'Check that the shutdown program is in /usr/sbin on this computer.',
-  },
 ]
 
 export default function SSHFields({ settings, address, onLoginChange }: {
@@ -159,7 +151,11 @@ export default function SSHFields({ settings, address, onLoginChange }: {
 
 export type Guide = typeof templates[number]
 
+const linuxAlternative = 'sudo -n /usr/sbin/shutdown -h now'
+const linuxGuide = templates.find(item => item.label === linuxLabel)!
+
 export function guideFor(settings?: SSHSettings) {
+  if (normalize(settings?.shutdown ?? '') === normalize(linuxAlternative)) return linuxGuide
   const matches = templates.filter(item => normalize(item.command) === normalize(settings?.shutdown ?? ''))
   return matches.find(item => item.label === settings?.guide) ?? matches[0] ?? templates[0]
 }
@@ -180,7 +176,7 @@ export function GuideChoice({ preset, choose }: { preset: Guide; choose: (value:
 export function PrepareSSH({ preset }: { preset: Guide }) {
   return <div className="prepare-ssh">
     <strong>{preset.command ? preset.label : 'Custom SSH device'}</strong>
-    {preset.command && <small>Suggested setup. Hardware testing is still pending.</small>}
+    {preset.command && <small>This guide suggests a command. The login check won’t shut down your device. Use Test shutdown after saving to verify the command when it’s safe to turn the device off.</small>}
     <ol>{preset.steps.map(step => <li key={step}>{step}</li>)}</ol>
     <p>Have the device’s IP address and login ready. Use port 22 unless the device shows a different SSH port.</p>
     <small>Keep SSH on your home or office network. Don’t forward the SSH port on your router.</small>
@@ -194,6 +190,8 @@ export function CommandFields({ command, preset, setCommand }: {
   const matches = templates.filter(item => normalize(item.command) === normalized)
   return <>
     <small id="ssh-guide" aria-live="polite">{preset.help}</small>
+    {preset === linuxGuide && normalized !== normalize(linuxAlternative) &&
+      <Button type="button" className="secondary-action" onClick={() => setCommand(linuxAlternative)}>Use /usr/sbin/shutdown instead</Button>}
     {matches.length > 1 && matches.includes(preset) && <input type="hidden" name="ssh-guide" value={preset.label} />}
     {preset.command && normalize(preset.command) !== normalized &&
       <Button variant="ghost" className="text-action ssh-account" type="button" onClick={() => {

@@ -1,4 +1,5 @@
 import Help from './Help'
+import { pendingSetup } from './SetupRecovery'
 import { Button } from '@radix-ui/themes'
 import { Collapsible } from 'radix-ui'
 import { ChevronRightIcon } from '@radix-ui/react-icons'
@@ -14,11 +15,12 @@ import { displayName, type UPSNames } from './telemetry'
 type Health = ServiceStatus['setup']
 type Navigate = (section: string) => void
 
-function useShutdownStatus() {
+export function useShutdownStatus(enabled = true) {
   const [health, setHealth] = useState<Health>()
   const [checking, setChecking] = useState(true)
   const [revision, setRevision] = useState(0)
   useEffect(() => {
+    if (!enabled) return
     let request: AbortController
     let stopped = false
     let timer: number
@@ -35,7 +37,7 @@ function useShutdownStatus() {
     }
     void refresh()
     return () => { stopped = true; request.abort(); window.clearTimeout(timer) }
-  }, [revision])
+  }, [revision, enabled])
   return { health, state: checking ? 'Checking…' : shutdownState(health), refresh: () => {
     setChecking(true)
     setHealth(undefined)
@@ -43,20 +45,34 @@ function useShutdownStatus() {
   } }
 }
 
-export function ProtectionSummary({ navigate, ups, name }: { navigate: Navigate; ups: string; name: string }) {
-  const { state } = useShutdownStatus()
+export function ProtectionSummary({ navigate, ups, names, status }: {
+  navigate: Navigate; ups?: string; names: UPSNames; status: ReturnType<typeof useShutdownStatus>
+}) {
+  const { state, health } = status
   const { visible, change } = useChecklistVisibility()
   const shortcut = useRef<HTMLButtonElement>(null)
+  const pending = pendingSetup(health)
+  if (pending || health?.nativePending) return <section className="notice ups-setup" role="status">
+    <h2>{pending || 'Server protection setup didn’t finish.'}</h2>
+    <p>{pending ? 'Review the interrupted change before adding another UPS or updating PowerAcorn.'
+      : 'Open This server and choose Turn on server protection to finish checking NUT.'}</p>
+    <Button className="action" onClick={() => navigate(pending ? 'Add a UPS' : 'This server')}>
+      {pending ? 'Resume UPS setup' : 'Review server protection'}
+    </Button>
+  </section>
+  if (!ups) return null
+  const supply = health?.supply ? supplyLabel(health.supply, names) : health?.monitor === 'active' ? 'Unknown' : ''
   return <Collapsible.Root className="setup-summary">
     <div>
       <span>Server protection · <strong>{state}</strong></span>
+      {supply && <span className="server-supply">Server UPS · {supply}</span>}
       <Button ref={shortcut} variant="ghost" className="text-action" onClick={() => navigate('This server')}>
         {state === 'Off' ? 'Set up' : 'Review'}
       </Button>
       {visible && <Collapsible.Trigger>Setup checklist<ChevronRightIcon aria-hidden="true" /></Collapsible.Trigger>}
     </div>
     {visible && <Collapsible.Content>
-      <SetupTasks navigate={navigate} shutdown={state} ups={ups} name={name} hide={() => {
+      <SetupTasks navigate={navigate} shutdown={state} ups={ups} name={displayName(ups, names)} supply={supply} hide={() => {
         change(false)
         shortcut.current?.focus({ preventScroll: true })
         toast.success('Checklist hidden. Show it again in Settings → Preferences.')
@@ -65,18 +81,25 @@ export function ProtectionSummary({ navigate, ups, name }: { navigate: Navigate;
   </Collapsible.Root>
 }
 
+function supplyLabel(id: string, names: UPSNames) {
+  const label = displayName(id, names)
+  return Object.keys(names).some(other => other !== id && names[other] === label) ? label + ' (' + id + ')' : label
+}
+
 export function ShutdownPage({ names, navigate }: { names: UPSNames; navigate: Navigate }) {
   const { state, health, refresh } = useShutdownStatus()
   const [open, setOpen] = useState(false)
   const [retiring, setRetiring] = useState<string>()
   const [sharing, setSharing] = useState(false)
   const diagnostics = () => navigate('Troubleshooting')
-  const recovery = health?.setup === 'interrupted' || health?.changePending || health?.resetPending
+  const recovery = pendingSetup(health)
   return <>
     <section className="notice ups-setup ups-wizard">
       <h2>Server protection · {state}</h2>
       <p>When the battery runs low, NUT can shut down this server even if PowerAcorn stops.</p>
-      {health?.supply && <p>Power source · <strong>{displayName(health.supply, names)}</strong></p>}
+      {health?.supply && <p>Power source · <strong>{supplyLabel(health.supply, names)}</strong></p>}
+      {health?.monitor === 'active' && !health.supply && <p>PowerAcorn can’t identify the server UPS. Check the power cable and the UPS named in the NUT shutdown rule.</p>}
+      {recovery && <p className="caution">{recovery} Review this change first.</p>}
       {state === 'Off' && <p>This server may lose power without shutting down if the battery runs out.</p>}
       {state === 'Needs review' && <p className="caution">Check the NUT settings before relying on server protection.</p>}
       {state === 'Unknown' && <p>PowerAcorn couldn’t verify NUT.</p>}

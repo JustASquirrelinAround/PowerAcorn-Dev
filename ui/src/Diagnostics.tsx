@@ -5,7 +5,7 @@ import type { PowerEvent } from './powerEvents'
 import { Timestamp } from './DateTime'
 import Help, { NUTConnectionHelp } from './Help'
 import { serviceLabel, shutdownState, type ServiceStatus } from './serviceHealth'
-import { ConfigurationWarning } from './SetupRecovery'
+import { ConfigurationWarning, pendingSetup } from './SetupRecovery'
 import { connectionLabel, displayName, needsNUTHelp, powerLabel, priorityStatus, snapshotLabel, waitingForUPS, type UPSNames, type useTelemetry } from './telemetry'
 
 type Telemetry = ReturnType<typeof useTelemetry>
@@ -37,15 +37,21 @@ export default function Diagnostics({ names, telemetry, onSetup, onShutdown }: {
   const remote = current && snapshot.devices.some(device => device.remote)
   const health = services?.setup
   const shutdown = shutdownState(health)
-  const interrupted = health?.setup === 'interrupted' || health?.changePending || health?.resetPending
+  const interrupted = pendingSetup(health)
   const issues: string[] = []
-  if (interrupted) issues.push('A setup change needs recovery.')
-  if (firstUPS) issues.push('Connect a UPS to start monitoring.')
-  else if (!current || !snapshot.devices.length || snapshot.devices.some(device => device.quality)) issues.push('Some UPS readings are unavailable.')
+  if (interrupted) issues.push(interrupted)
+  if (firstUPS && !interrupted) issues.push('Connect a UPS to start monitoring.')
+  else if (!firstUPS && (!current || !snapshot.devices.length)) issues.push('Some UPS readings are unavailable.')
   if (current) {
     for (const device of snapshot.devices) {
+      if (device.quality) {
+        issues.push(displayName(device.id, names) + (device.remote
+          ? ' · No current readings. Check the network connection and NUT on the remote server.'
+          : ' · No current readings. Check the UPS data cable and its driver. Leave the power cord plugged in.'))
+        continue
+      }
       const flags = device.flags?.split(/\s+/) ?? []
-      if (!device.quality && (device.state !== 'online' || priorityStatus(flags) || flags.includes('LB'))) {
+      if (device.state !== 'online' || priorityStatus(flags) || flags.includes('LB')) {
         const status = flags.includes('LB') && device.state === 'online' && !priorityStatus(flags) ? 'Low battery' : powerLabel(device)
         issues.push(displayName(device.id, names) + ' · ' + status)
       }
@@ -60,19 +66,23 @@ export default function Diagnostics({ names, telemetry, onSetup, onShutdown }: {
     if (services.automation !== 'reachable') issues.push('Alerts and device checks · ' + serviceLabel(services.automation))
     if (!health) issues.push('The UPS setup service is unavailable.')
     if (health && health.server !== 'active') issues.push('UPS service · ' + serviceLabel(health.server))
-    if (health?.drivers?.some(driver => driver.state !== 'active')) issues.push('Check the USB drivers.')
-    if (health?.primary === 'partial' && shutdown === 'On') issues.push('Only some UPS devices have matching shutdown rules.')
+    for (const driver of health?.drivers ?? []) {
+      if (driver.state !== 'active') issues.push(displayName(driver.id, names) + ' · USB driver · ' + serviceLabel(driver.state))
+    }
+
     const bootProblem = (value?: string) => ['disabled', 'masked', 'enabled-runtime', 'unknown'].includes(value ?? '')
     if (bootProblem(health?.serverBoot) || health?.drivers?.some(driver => bootProblem(driver.boot))) issues.push('Check which UPS services start at boot.')
     if (services.certificateExpires && Date.parse(services.certificateExpires) <= Date.now()) issues.push('The HTTPS certificate has expired.')
   }
   const guidance = [
-    interrupted && 'Resume setup before changing USB devices or upgrading.',
+    interrupted && 'Select Resume UPS setup to review the previous settings before making any other changes.',
+    !interrupted && shutdown === 'Off' && 'Choose Review server protection and check which UPS powers this server before turning it on.',
+    health && health.server !== 'active' && 'Check that the local NUT server (nut-server.service) is running, then refresh service status.',
     !firstUPS && !current && 'Check the USB cable and NUT service first. Wait for current readings before changing settings.',
     health?.drivers?.some(d => d.state !== 'active') && 'Check USB permissions and reconnect the data cable. Keep the UPS power outlets on.',
-    services?.automation === 'unreachable' && 'Check poweracorn-automation.service on the host. SSH shutdown and alerts need this service.',
-    services && services.history !== 'recording' && 'Check available disk space and the automation service log before restarting.',
-    services?.certificateExpires && Date.parse(services.certificateExpires) <= Date.now() && 'Check the server clock and poweracorn-certificate.timer.',
+    services?.automation === 'unreachable' && 'SSH shutdown and email alerts need the automation service. Check poweracorn-automation.service on the Linux server.',
+    services && services.history !== 'recording' && 'Check free disk space on the server, then check the automation service log for recording errors.',
+    services?.certificateExpires && Date.parse(services.certificateExpires) <= Date.now() && 'Check the date and time on the server. If they’re correct, check the renewal timer (poweracorn-certificate.timer).',
   ].filter((line): line is string => Boolean(line))
   const report = {
     shutdown, guidance, history: recent?.map(({ at, device, kind }) => ({ at, device, kind })) ?? 'unavailable',

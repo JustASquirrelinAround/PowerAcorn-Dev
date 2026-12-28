@@ -222,7 +222,7 @@ export default function App({ mode }: { mode: 'installed' | 'guest' | 'http-moni
     }
     if (live) {
       if (active === 'History') return <History section={section} select={selectTab} names={names} />
-      const operations = <Operations onRestored={() => { setNamesRevision(n => n + 1); setInventoryRevision(n => n + 1) }} key={section} title={section} telemetry={telemetry} names={names} inventory={inventory ?? []} />
+      const operations = <Operations navigate={openSection} onRestored={() => { setNamesRevision(n => n + 1); setInventoryRevision(n => n + 1) }} key={section} title={section} telemetry={telemetry} names={names} inventory={inventory ?? []} />
       if (shutdownTabs.includes(section)) return <WorkspaceTabs title="Shutdown" tabs={shutdownTabs} section={section} select={selectTab}>
         {section === 'This server' ? <ShutdownPage names={names} navigate={openSection} /> : operations}
       </WorkspaceTabs>

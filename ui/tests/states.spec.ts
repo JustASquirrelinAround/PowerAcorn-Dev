@@ -394,7 +394,7 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
   const plans: Record<string, ReturnType<typeof at>> = { 'Dream Machine': at(5), 'UniFi NAS': at(8) }
   await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: plans }))
   await signIn(page)
-  await snapshot(page, {
+  const refresh = () => snapshot(page, {
     source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
     devices: [{ id: 'rack', state: 'online', flags: 'OL', runtimeSeconds: 3060, runtimeReferenceSeconds: 3060, charge: 100, loadPercent: 18 }],
   })
@@ -403,6 +403,7 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
   const labels = readings.locator('.gauge-label')
   const marks = readings.locator('.gauge i')
   for (const width of [1440, 1280, 768, 440, 360, 320]) {
+    await refresh()
     await setupViewport(page, width)
     await expect(runtime).toHaveAttribute('aria-valuemax', '3060')
     await expect(labels).toHaveText(['UniFi NAS 8 min', 'Dream Machine 5 min'])
@@ -432,6 +433,7 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
     expect(Math.abs(stem.x - lower.x)).toBeLessThan(1)
     await readings.screenshot({ path: info.outputPath('shutdown-lines-' + width + '.png') })
   }
+  await refresh()
   plans['UniFi NAS'] = at(45)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(labels.first()).toHaveText('UniFi NAS 45 min')
@@ -441,6 +443,7 @@ test('shutdown markers connect the 51-minute example to the right devices', asyn
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(labels).toHaveCount(3)
   for (const width of [768, 360]) {
+    await refresh()
     await setupViewport(page, width)
     const middle = (await labels.nth(1).boundingBox())!
     const last = (await labels.last().boundingBox())!
@@ -1024,6 +1027,7 @@ test('Backup and restore reviews settings and Sharing and access issues a token 
   await page.getByRole('button', { name: 'Restore operations settings' }).click()
   await expect(page.getByText('Operations settings restored.')).toBeVisible()
 
+  await expect(page.getByRole('heading', { name: 'After restoring' })).toBeVisible()
   await openSettings(page, 'Sharing and access')
   await expect(page.getByRole('alert')).toHaveText('Could not check the API token. Select Retry token status.')
   await expect(page.getByText('Upstream server diagnostic')).toHaveCount(0)
@@ -1997,8 +2001,11 @@ test('diagnostics shows a history failure independently of current UPS readings'
     certificateExpires: '2028-01-01T10:00:00Z',
   } }))
   await signIn(page)
-  await page.getByRole('button', { name: 'Troubleshooting', exact: true }).click()
   await snapshot(page, { source: 'nut', quality: 'offline', devices: [] })
+  await expect(page.getByRole('heading', { name: 'USB setup didn’t finish.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Connect your first UPS' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Resume UPS setup' })).toBeVisible()
+  await page.getByRole('button', { name: 'Troubleshooting', exact: true }).click()
   await page.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByText('Waiting for UPS', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Resume UPS setup' }).click()
@@ -3243,6 +3250,8 @@ test('setup checklist reflects each UPS and can be hidden and restored in Prefer
   await page.screenshot({ path: info.outputPath('setup-complete.png') })
   await page.getByRole('button', { name: /Office UPS/ }).click()
   await expect(tasks).toContainText('3 of 4 complete')
+  await expect(page.getByText('Server UPS · Server rack UPS', { exact: true })).toBeVisible()
+  await expect(tasks).toContainText('Server protection · Server rack UPS')
   await expect(tasks.getByRole('button', { name: 'Battery service dates Review due' })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 820 })
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -4109,6 +4118,9 @@ test('Driver polling and UPS migration use reviewed identifiers', async ({ page,
     })),
   })
   await choose(page.getByRole('dialog').getByRole('combobox'), 'rack')
+  await expect(page.getByText('Add Router')).toBeVisible()
+  await expect(page.getByText(/router.lan · /)).toBeVisible()
+  await expect(page.locator('.restore-preview time[datetime="2026-01-01"]')).toBeVisible()
   await page.screenshot({ path: info.outputPath('match-ups.png') })
   await page.getByLabel('Administrator password').fill('fixture-password')
   await page.getByRole('button', { name: 'Restore operations settings' }).click()
@@ -4231,14 +4243,13 @@ test('each SSH guide explains how to prepare that device before login', async ({
     'Custom command': 'device manual',
     'Ubiquiti UniFi OS console': 'Dream Machine',
     'Synology NAS · DSM': 'Terminal & SNMP',
-    'Generic Linux': 'OpenSSH Server',
+    'Linux (including Debian and Ubuntu)': 'OpenSSH Server',
     'Proxmox VE': 'root@pam',
     'TrueNAS SCALE': 'Start Automatically',
     'QNAP NAS · QTS': 'Telnet / SSH',
     'macOS': 'Remote Login',
     'Windows · OpenSSH': 'Windows Hello PIN',
     'pfSense or OPNsense': 'Admin Access',
-    'Linux · Debian or Ubuntu': 'OpenSSH Server',
   }
   expect(options.sort()).toEqual(Object.keys(instructions).sort())
   for (const [name, hint] of Object.entries(instructions)) {
