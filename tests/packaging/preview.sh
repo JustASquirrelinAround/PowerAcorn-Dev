@@ -220,7 +220,8 @@ expect_failure 'Untrusted PowerAcorn release signature'
 if [[ $# == 2 ]]; then
     echo test_only >"$file"
     cp "$1"/poweracorn-linux-*.tar.gz "$HOME/"
-    packaging/release-installer.sh v7 "$1" >"$HOME/install-bundle.sh"
+    if packaging/release-installer.sh v99.99.99 "$1" >/dev/null 2>&1; then exit 1; fi
+    packaging/release-installer.sh "v$(packaging/version.sh)" "$1" >"$HOME/install-bundle.sh"
     cp "$HOME/stable" "$HOME/list"
     key=$(realpath "$2")
     (

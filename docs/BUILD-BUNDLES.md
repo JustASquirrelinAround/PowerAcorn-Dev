@@ -12,7 +12,7 @@ openssl pkey -in /secure/poweracorn-signing.pem -pubout -out poweracorn-signing.
 packaging/build-bundles.sh /secure/poweracorn-signing.pem ../poweracorn-bundles
 ```
 
-Build from a clean Git checkout with Git available and choose an output directory outside the checkout. The bundle script stamps `0.1.0-preview.N` using the build number in `packaging/sequence`. Local source builds default to `0.1.0-dev`. When Git metadata is available, the dashboard, `poweracorn version` and **Settings → About** show the first 12 characters of the source commit, followed by `.dirty` if Go reports local changes. Builds without metadata show the base version. The source commit precedes the archive and installer commits. Use the executable SHA-256 for byte-for-byte identification. A revision label provides no proof of authenticity.
+Build from a clean Git checkout with Git available and choose an output directory outside the checkout. Run `packaging/version.sh` to see the release version. It reads `packaging/version` and appends the build number from `packaging/sequence` only for versions ending in `-preview`. Local source builds default to `0.1.0-dev`. When Git metadata is available, the dashboard, `poweracorn version` and **Settings → About** show the first 12 characters of the source commit, followed by `.dirty` if Go reports local changes. Builds without metadata show the base version. The source commit precedes the archive and installer commits. Use the executable SHA-256 for byte-for-byte identification. A revision label provides no proof of authenticity.
 
 The output directory must be new. It contains `poweracorn-linux-amd64.tar.gz`, `poweracorn-linux-arm64.tar.gz` with the signature included in each archive. Keep the private key with the signer. Distribute the public key and the standalone installer through a trusted channel. See [installation](INSTALL.md) for the target-device steps.
 
@@ -41,7 +41,7 @@ For a new release, set the tag to match the signed source generation and render 
 
 ```sh
 dir=../poweracorn-bundles
-packaging/release-installer.sh "v0.1.0-preview.$(cat packaging/sequence)" "$dir" >"$dir/install-bundle.sh"
+packaging/release-installer.sh "v$(packaging/version.sh)" "$dir" >"$dir/install-bundle.sh"
 bash "$dir/install-bundle.sh" --verify-only
 ```
 
@@ -72,7 +72,14 @@ tests/packaging/preview.sh
 
 Review and commit the generated file in PowerAcorn. The generator shares release parsing and signed download verification with `install-preview.sh`. It omits token handling and never selects drafts. The GitHub releases list includes prereleases, which the GitHub latest-release endpoint skips. The installer prefers published stable releases, otherwise it chooses a published preview. This is the bootstrap installer. For installed systems use `poweracorn -up` to honor the choice in **Settings → About**.
 
-When preparing 1.0.0, replace the preview version in the bundle builder, SBOM, tests and provenance workflow with the stable version. A GitHub tag alone does not change the version embedded in the binary. Keep increasing the signed build number. For later betas, use the next target version, for example `v1.0.1-preview.45` after `v1.0.0`, so the update sorts after the installed version. Publication time and then release ID determine the newest within each group.
+## Stable release checklist
+
+1. Rehearse with `tests/packaging/stable.sh`. It builds from the local commit in an isolated copy using disposable keys. It never publishes or changes the working version.
+2. For an approved stable candidate set `packaging/version` to `1.0.0` and increment `packaging/sequence`. Commit both files. Check that `packaging/version.sh` prints exactly `1.0.0`. Both binaries, the component inventory and the installer use this version.
+3. Run the [release checks](ROADMAP.md#release-gates) and the [signing and provenance steps](#build-32-and-later). Verify that the installer points to `v1.0.0`. Dev tags still use the signed build number.
+4. With owner approval, publish the matching public tag as a stable release with the prerelease flag cleared. Verify the public installer and a beta-to-stable upgrade. Check that **Include beta versions** turns off and can be enabled again.
+
+For later betas, use the next target version, for example `v1.0.1-preview.45` after `v1.0.0`, so the update sorts after the installed version. Publication time and then release ID determine the newest within each group.
 
 The installer pins the signing key, verifies the checksum list and both selected files, and requires Build 26 or newer. A preview tag’s build number must match its signed generation. The existing signed installer verifies the payload and enforces the installed generation during deployment. Publishing a new version needs no change to the public command. After publication, run the [verification-only command](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#install-or-update-with-one-command) without credentials.
 

@@ -38,7 +38,7 @@ func main() {
 		mux.HandleFunc(project+"/download/"+tag+"/"+name, file)
 	}
 	mux.HandleFunc("/repos"+project, func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, `[{"tag_name":%q,"id":1,"draft":false,"prerelease":true,"published_at":"2026-01-01T00:00:00Z","assets":[%s]}]`, tag, strings.Join(assets, ","))
+		fmt.Fprintf(w, `[{"tag_name":%q,"id":1,"draft":false,"prerelease":%t,"published_at":"2026-01-01T00:00:00Z","assets":[%s]}]`, tag, strings.Contains(tag, "-preview."), strings.Join(assets, ","))
 	})
 	mux.HandleFunc("/install.sh", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "public.sh") })
 	server := http.Server{Addr: "127.0.0.1:8443", Handler: mux, ReadHeaderTimeout: 5 * time.Second}

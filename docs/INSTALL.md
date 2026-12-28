@@ -2,6 +2,30 @@
 
 Use the [release installation guide](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md) for a signed download, or [connect your first UPS](QUICKSTART.md) if PowerAcorn is already installed. This reference covers host requirements, signed downloads, configuration and recovery.
 
+## Install
+
+On a 64-bit Linux server with systemd, run this in a terminal. Check [host requirements](#host-requirements) for supported packages and NUT versions.
+
+```sh
+curl -qfsS https://raw.githubusercontent.com/JustASquirrelinAround/PowerAcorn/main/install.sh | bash
+```
+
+Choose a dashboard password and open the HTTPS address printed by the installer. [Connect your UPS](QUICKSTART.md) or [troubleshoot access](#check-access-from-another-device). To update an existing installation, run `sudo poweracorn -up` on stable utility power. Omit `sudo` as root.
+
+[Forgot your password?](#recover-a-forgotten-password) · [Setup interrupted](#recover-interrupted-setup) · [Move to another server](#backups-and-integrations) · [Upgrade recovery](#upgrade-recovery)
+
+The public installer needs no GitHub credentials. It uses the latest published beta until a stable release is available. Append `-s -- --verify-only` after `bash` to verify the download without installing. See [Upgrade PowerAcorn](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#upgrade-poweracorn) before updating.
+
+For a manual installation, download the installer and matching signed archive from the [same release](https://github.com/JustASquirrelinAround/PowerAcorn/releases). Follow the [verification instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#verify-and-install) before running the installer. The copy of `install-bundle.sh` at the root of this source tree is a packaging template.
+
+## Known limits
+
+- Keep PowerAcorn on your private network. Anyone who can reach the monitor can see readings until you [require sign-in](#require-sign-in-for-ups-readings).
+- Guided setup handles up to four supported USB devices. Identical models need distinct serials. Native server setup handles one local supply. Trace the server’s power cord before choosing it. Selecting a different UPS on the monitor never changes that rule.
+- An SSH login or permission check can’t confirm the device will power off. The maintainer tested manual shutdown on a UniFi NAS and login on a Dream Machine SE with UniFi OS 6.0.19. Other combinations, including Windows and macOS, need testing on the actual equipment.
+- Give other devices time to finish before the PowerAcorn server and any router or switch they depend on shut down. Each threshold runs independently. A reply to a network check doesn’t mean the device has finished starting up. Set automatic startup on the device itself.
+- Back up NUT separately. A settings export leaves out passwords, API tokens, history and email delivery settings.
+
 ## Date and time
 
 USB setup offers the same controls as **Settings → Preferences → Date and time**. During **Remember these UPS devices**, these controls appear only when the saved device list is empty and this browser has no saved format. Leave either setting on **Browser default** to follow your locale. Choose a 12-hour or 24-hour clock and check the example before leaving the page. Available date formats are DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY and DD-MM-YYYY.
@@ -35,18 +59,6 @@ PowerAcorn checks whether systemd can load `nut.target`, `nut-server.service`, `
 | Raspberry Pi OS, DietPi | Package selection only |
 
 The [Debian fixtures](TESTING.md) exercise native protection with a dummy UPS. The installer guests use a local release mirror, a simulated UPS and the runner kernel. Physical USB devices and SELinux enforcement still need separate checks.
-
-## Install
-
-Run the same command for a new installation or an update on the server.
-
-```sh
-curl -qfsS https://raw.githubusercontent.com/JustASquirrelinAround/PowerAcorn/main/install.sh | bash
-```
-
-The public installer needs no GitHub credentials. It uses the latest published beta until a stable release is available. Append `-s -- --verify-only` after `bash` to verify the download without installing. See [Upgrade PowerAcorn](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#upgrade-poweracorn) before updating.
-
-For a manual installation, download the installer and matching signed archive from the [same release](https://github.com/JustASquirrelinAround/PowerAcorn/releases). Follow the [verification instructions](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md#verify-and-install) before running the installer. The copy of `install-bundle.sh` at the root of this source tree is a packaging template.
 
 ### First startup
 
@@ -159,7 +171,7 @@ Use the browser's Back and Forward controls to move between workspaces. While si
 
 ## Recover a forgotten password
 
-Open a terminal on the PowerAcorn host, locally or through an interactive SSH session. Run the following command as the Linux administrator. Omit `sudo` if you are already root.
+Select **Forgot password?** on the sign-in page for the command. Open a terminal on the PowerAcorn host, locally or through an interactive SSH session. Run the following command as the Linux administrator. Omit `sudo` if you are already root.
 
 ```sh
 sudo poweracorn reset-password
@@ -214,7 +226,7 @@ After a new verified USB setup, **Troubleshooting → Details → Service health
 
 ## Recover interrupted setup
 
-If the wizard was interrupted, open **UPS devices → Add a UPS → Review recovery** and confirm with your administrator password. PowerAcorn can keep a complete setup if the local NUT server and all selected drivers are running and readings are verified for every UPS. It can restore the original files when the saved setup matches and all selected drivers, the local NUT server, and native shutdown monitor are confirmed inactive. After a successful restore, scan again to finish setup. First-setup recovery does not start or stop services.
+On the signed-in monitor, choose **Resume UPS setup** even if the UPS has stopped reporting. You can also open **UPS devices → Add a UPS → Review recovery** and confirm with your administrator password. PowerAcorn can keep a complete setup if the local NUT server and all selected drivers are running and readings are verified for every UPS. It can restore the original files when the saved setup matches and all selected drivers, the local NUT server, and native shutdown monitor are confirmed inactive. After a successful restore, scan again to finish setup. First-setup recovery does not start or stop services.
 
 If PowerAcorn reports a service that is running unexpectedly, changed files, or an unverifiable backup, review `poweracorn-setup.service` and the backup under `/var/lib/poweracorn-setup` on the host. Recovery requires a journal written before the interruption, so older interrupted setups need host-side review.
 
@@ -282,7 +294,7 @@ Each SSH device has an **Automatic shutdown** switch. Use **Test connection** to
 2. Follow the guide on the device you want to shut down. Enable SSH and choose an account that can shut down that device. Find its IP address in the device’s network settings or the list of connected devices on your router. Keep SSH on your private network.
 3. Enter the private IPv4 or IPv6 address (for example, `192.168.1.20` or `fd12::20`), port (usually 22) and SSH username. Enter the device password twice. Both entries must match, including spaces. Select **Show passwords** to check what you typed. If the two entries differ, **Passwords don’t match** appears in red. **Next** stays disabled until both fields contain the same password. PowerAcorn hides them again when you leave this step.
 4. **Verify SSH login** starts when you select **Next**. PowerAcorn checks the host fingerprint, signs in once and disconnects without running commands. Choose **Back** to correct the details or **Try again** after a connection problem. Continue once the login succeeds.
-5. Review the editable command under **Shutdown command and timing**. UniFi suggests `/sbin/poweroff`, Synology DSM suggests `sudo -S /usr/syno/sbin/synopoweroff` and generic Linux suggests `sudo -n /usr/bin/systemctl poweroff`. Verify the path and permissions on your device. Some guides use the same command. PowerAcorn remembers your selection on save. For an older entry without a saved guide, it shows the first match. Use an executable with plain arguments. Never enter passwords here.
+5. Review the editable command under **Shutdown command and timing**. UniFi suggests `/sbin/poweroff`, Synology DSM suggests `sudo -S /usr/syno/sbin/synopoweroff` and Linux suggests `sudo -n /usr/bin/systemctl poweroff`. The Linux guide includes Debian and Ubuntu. Choose **Use /usr/sbin/shutdown instead** if that is the program your system uses. Editing an existing device keeps its saved command. Verify the path and permissions on your device. Some guides use the same command. PowerAcorn remembers your selection on save. For an older entry without a saved guide, it shows the first match. Use an executable with plain arguments. Never enter passwords here.
 
    Under **When should this device shut down?**, choose **Battery charge**, **Remaining runtime**, **Time on battery** or **UPS reports low battery**. Choose a measurement your UPS reports. For example, at 30% charge the device shuts down only while on battery at or below 30%. PowerAcorn suggests 20% for most devices and 10% for a new UniFi console. Select **This device provides the network** for a router or switch that PowerAcorn needs to reach other devices. The UniFi guide suggests it automatically. Your saved choice takes precedence.
    Choose a trigger early enough for the remote device to stop before NUT shuts down this server. PowerAcorn warns if you choose low battery, or if your threshold is within five percentage points or one minute of the UPS’s reported low limit or later. These limits are a guide. The NUT forced shutdown flag (FSD) never triggers an SSH shutdown.
@@ -407,7 +419,11 @@ Use a local administrator terminal during stable utility power. First make a pro
 
 ### Backups and integrations
 
-Use **Settings → Backup and restore** to download a backup or select **Restore from a backup** to review a file before applying it. Version 2 includes saved UPS names and inventory. Version 1 files still work. Both versions contain battery service records, protected-device mappings, device thresholds, older saved plans for compatibility and recent alert filters. Restore replaces that document after administrator password confirmation. Keep all five sections in the backup. Empty sections clear those records. Incomplete files are rejected. On a new host, set up NUT first. Under **Match UPS devices**, pair each old UPS with a distinct local identifier or keep the old one. The choice applies to dates, mappings and saved plans. Local names and inventory take priority. Re-enter credentials as needed, test each connection and turn on each restored device individually. Keep this file private because it contains network addresses, accounts and commands. Back up NUT separately. SMTP settings, history, passwords and API tokens are excluded.
+Use **Settings → Backup and restore** to download a backup or select **Restore from a backup** to review a file before applying it. Version 2 includes saved UPS names and inventory. Version 1 files still work. Both versions contain battery service records, protected-device mappings, device thresholds, older saved plans for compatibility and recent alert filters. Restore replaces that document after administrator password confirmation. Keep all five sections in the backup. Empty sections clear those records. Incomplete files are rejected. On a new host, set up NUT first. Under **Match UPS devices**, pair each old UPS with a distinct local identifier or keep the old one. The choice applies to dates, mappings and saved plans. Local names and inventory take priority.
+
+Review **What will change** before confirming. Look for devices or battery dates that would disappear. Cancel and download a copy of the current settings if needed. All restored automatic SSH switches start off.
+
+After restoring, check readings and the UPS powering the server. Re-enter missing credentials, test each connection and turn on each restored device individually. Send a test email if you use alerts. Keep this file private because it contains network addresses, accounts and commands. Back up NUT separately. SMTP settings, history, passwords and API tokens are excluded.
 
 **Installed build** shows the version and platform. Expand **Technical build details** for the Go toolchain and executable SHA-256. `poweracorn version` prints the same fields from the CLI. **Troubleshooting** shows where to start first-UPS setup and exports status, build, current readings, recovery guidance and up to 25 recent event types with UPS identifiers and times. Review the file before sharing. It omits SSH device names, command text, passwords and raw event details.
 

@@ -42,7 +42,8 @@ tests/packaging/preview.sh "$scratch/release" "$scratch/signing.pem"
 packaging/build-bundles.sh --reassemble "$scratch/release/signatures" "$scratch/rebuilt"
 cmp "$scratch/release/SHA256SUMS" "$scratch/rebuilt/SHA256SUMS"
 cmp "$scratch/release/poweracorn.cdx.json" "$scratch/rebuilt/poweracorn.cdx.json"
-python3 - "$scratch/release" <<"PY"
+version=$(packaging/version.sh)
+python3 - "$scratch/release" "$version" <<"PY"
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 name = "poweracorn.cdx.json"
@@ -50,7 +51,7 @@ assert name in (root / "SHA256SUMS").read_text()
 doc = json.loads((root / name).read_text())
 assert doc["bomFormat"] == "CycloneDX" and doc["specVersion"] == "1.6"
 app = doc["metadata"]["component"]
-assert app["version"] == "0.1.0-preview." + pathlib.Path("packaging/sequence").read_text().strip()
+assert app["version"] == sys.argv[2]
 assert app["externalReferences"][0]["url"].endswith((root / "signatures/source").read_text().strip())
 refs = {part["purl"] for part in doc["components"]}
 assert len(refs) == len(doc["components"])
@@ -89,6 +90,8 @@ for arch in amd64 arm64; do
     TEST_ARCH=$arch ./install-bundle.sh --verify-only "$scratch/release" "$scratch/trusted.pem"
     tar -xOzf "$scratch/release/poweracorn-linux-$arch.tar.gz" payload.tar |
         tar -xOf - poweracorn >"$scratch/binary"
+    # The version supplied to the linker must be present on both architectures.
+    grep -aFq -- "$version" "$scratch/binary"
     case "$arch" in
         amd64) expected='x86-64' ;;
         arm64) expected='ARM aarch64' ;;
@@ -98,7 +101,7 @@ for arch in amd64 arm64; do
         x86_64:amd64|aarch64:arm64)
             chmod +x "$scratch/binary"
             report=$("$scratch/binary" version)
-            grep -F "0.1.0-preview.$(cat packaging/sequence)" <<<"$report" >/dev/null
+            grep -F "$version" <<<"$report" >/dev/null
             if revision=$(git rev-parse --verify HEAD 2>/dev/null); then
                 grep -F "+${revision:0:12}" <<<"$report" >/dev/null
             fi

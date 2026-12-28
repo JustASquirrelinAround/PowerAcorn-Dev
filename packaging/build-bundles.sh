@@ -22,6 +22,7 @@ trap 'rm -rf -- "$stage"' EXIT
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 packaging/check-isolation.sh
 sequence=$(cat packaging/sequence)
+version=$(packaging/version.sh)
 [[ $sequence =~ ^[1-9][0-9]{0,8}$ ]] || exit 1
 revision=$(git rev-parse --verify HEAD)
 mkdir "$stage/payload" "$stage/bundles" "$stage/signed"
@@ -35,9 +36,9 @@ printf '%s\n' "$revision" >"$stage/bundles/signatures/source"
 GOTOOLCHAIN=local go build -mod=readonly -o "$stage/sbom" ./cmd/sbom
 for arch in amd64 arm64; do
     GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=$arch \
-        go build -mod=readonly -trimpath -buildvcs=auto -ldflags="-s -w -X poweracorn/internal/buildinfo.baseVersion=0.1.0-preview.$sequence" -o "$stage/payload/poweracorn" ./cmd/poweracorn
+        go build -mod=readonly -trimpath -buildvcs=auto -ldflags="-s -w -X poweracorn/internal/buildinfo.baseVersion=$version" -o "$stage/payload/poweracorn" ./cmd/poweracorn
     printf '%s\n' "$arch" >"$stage/payload/architecture"
-    "$stage/sbom" "$stage/payload/poweracorn" "0.1.0-preview.$sequence" "$revision" >"$stage/$arch.cdx.json"
+    "$stage/sbom" "$stage/payload/poweracorn" "$version" "$revision" >"$stage/$arch.cdx.json"
     digest=$(sha256sum "$stage/payload/poweracorn")
     printf '%s %s %s\n' "$sequence" "$revision" "${digest%% *}" >"$stage/payload/release"
     bundle="$stage/bundles/poweracorn-linux-$arch.tar.gz"

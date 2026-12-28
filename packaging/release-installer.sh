@@ -6,6 +6,7 @@ dir=$(realpath -e "$2")
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 key="$dir/signatures/public.pem"
 sequence=$(cat packaging/sequence)
+[[ $1 == "v$(packaging/version.sh)" ]] || { echo 'Release tag does not match packaging/version and sequence.' >&2; exit 1; }
 [[ $sequence =~ ^[1-9][0-9]{0,8}$ ]]
 (
     cd "$dir"

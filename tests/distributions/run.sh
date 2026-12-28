@@ -20,9 +20,8 @@ fi
 docker export "$container" | sudo tar -xpf - -C "$root"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$scratch/key" 2>/dev/null
 packaging/build-bundles.sh "$scratch/key" "$scratch/packages"
-# Use a disposable prior build with only the mirror address and signing key
-# changed. All real downloads and package operations finish before guest boot.
-tag=v0.1.0-preview.$(cat packaging/sequence)
+# All downloads and package operations finish before guest boot.
+tag=v$(packaging/version.sh)
 packaging/release-installer.sh "$tag" "$scratch/packages" >"$scratch/packages/install-bundle.sh"
 (
     cd "$scratch/packages"
@@ -30,15 +29,28 @@ packaging/release-installer.sh "$tag" "$scratch/packages" >"$scratch/packages/in
     openssl dgst -sha256 -sign "$scratch/key" -out SHA256SUMS.sig SHA256SUMS
 )
 echo "$tag" >"$scratch/tag"
-git worktree add --detach "$scratch/prior" HEAD
-(
-    cd "$scratch/prior"
-    echo "$(( $(cat packaging/sequence) - 1 ))" >packaging/sequence
-    cp "$scratch/packages/signatures/public.pem" packaging/preview/public.pem
-    sed -i -e 's|https://api.github.com/|https://127.0.0.1:8443/|' \
-        -e 's|https://github.com/JustASquirrelinAround/|https://127.0.0.1:8443/JustASquirrelinAround/|' internal/updates/{releases,download}.go
-    packaging/build-bundles.sh "$scratch/key" "$scratch/previous"
-)
+# Exercise published packages on three distributions. The other guests
+# retain the offline CLI test with a disposable key and loopback mirror.
+case "$1" in
+    debian:*|ubuntu:*) previous=39 ;;
+    fedora:*) previous=41 ;;
+    *) previous='' ;;
+esac
+if [[ -n $previous ]]; then
+    tests/distributions/previous.sh "$previous" "$scratch/previous"
+else
+    git worktree add --detach "$scratch/prior" HEAD
+    (
+        cd "$scratch/prior"
+        echo "$(( $(cat packaging/sequence) - 1 ))" >packaging/sequence
+        # Always start the synthetic upgrade from an earlier preview.
+        echo 0.1.0-preview >packaging/version
+        cp "$scratch/packages/signatures/public.pem" packaging/preview/public.pem
+        sed -i -e 's|https://api.github.com/|https://127.0.0.1:8443/|' \
+            -e 's|https://github.com/JustASquirrelinAround/|https://127.0.0.1:8443/JustASquirrelinAround/|' internal/updates/{releases,download}.go
+        packaging/build-bundles.sh "$scratch/key" "$scratch/previous"
+    )
+fi
 packaging/public-installer.sh | sed -e 's|https://api.github.com/|https://127.0.0.1:8443/|' \
     -e "/^-----BEGIN PUBLIC KEY-----$/r $scratch/packages/signatures/public.pem" \
     -e '/^-----BEGIN PUBLIC KEY-----$/,/^-----END PUBLIC KEY-----$/d' >"$scratch/public.sh"

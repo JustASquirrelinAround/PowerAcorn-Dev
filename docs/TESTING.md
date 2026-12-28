@@ -229,13 +229,25 @@ Run `go test -race ./internal/live ./internal/protection ./internal/web ./intern
 
 Run `go test ./internal/updates ./internal/ipc ./internal/web ./cmd/poweracorn` for release ordering, signatures, damaged downloads, daily checks across restarts, access controls and power changes during download. The installer handoff uses a harmless shell fixture. Run `tests/packaging/bundles.sh` for configuration backup, staged installation and rollback with simulated service failures. The Playwright update test uses a fictional newer version. Verify published artifacts separately with the public installer’s `--verify-only` option.
 
+## Build 42 reliability checks
+
+Run `make check` and `make browser`. The following cases use temporary files, fake readings, local credentials and a test transport. No real shutdown or change to the host’s NUT files is needed.
+
+- `TestIndependentUPSOutages` checks overlapping outages, a missing UPS and separate returns to utility power. Only the affected device becomes eligible again.
+- `TestContinuousMonitoringRetention` advances the recording clock through ten days for two supplies. It reopens SQLite and checks 288 five-minute readings and 168 hourly readings per UPS and a database below 4 MiB for that fixture. Check actual uptime and disk use separately.
+- `TestRestoreAcrossInstallations` exports from one installation and restores on another. Check local names, inventory, thresholds, administrator credentials and the reset of automatic switches. Playwright covers UPS matching and the follow-up checklist.
+- `TestRenewExpiredCertificate` covers unchanged and changed addresses with the same key. `TestLocalResetInvalidatesBrowserCookies` signs in twice and verifies both sessions expire after a reset.
+- `TestUpgradeSelectionAcrossStableTransition` checks selection before and after 1.0, including explicit opt-in. Run `tests/packaging/stable.sh` after committing to check a simulated 1.0.0 build and its signed artifacts.
+
 ## Linux installer guests
 
 The **Linux installers** workflow fetches native packages in disposable distribution images. Each distribution gets three minutes for network setup and one retry in a fresh container if setup fails or stalls. The job limit is 11 minutes. Once setup succeeds, a failed installer check fails the job without a retry. It then boots each extracted filesystem under systemd-nspawn on an ephemeral GitHub runner, without an external network or hardware. It checks the actual NUT files, service permissions, signed installation, upgrade, repeat installation and removal. It compares NUT configuration, login and master key files before and after.
 
-For Build 41, test the stable transition with `go test ./internal/updates ./internal/web ./cmd/poweracorn -run 'Update|Latest|StableOnly|OnePointZero'`. Cover legacy settings, stable-only checks before 1.0, the first stable upgrade, opting back in, and changing the setting during a request. The browser test “daily update badge” exercises the two switches independently and checks the badge and empty result on a phone.
+Test the stable transition with `go test ./internal/updates ./internal/web ./cmd/poweracorn -run 'Update|Latest|StableOnly|OnePointZero'`. Cover legacy settings, stable-only checks before 1.0, the first stable upgrade, opting back in, and changing the setting during a request. The browser test “daily update badge” exercises the two switches independently and checks the badge and empty result on a phone.
 
-The upgrade test builds an earlier version from the same checkout with a temporary signer and loopback release URLs. It checks that `poweracorn -up` pauses with no UPS, then starts the read-only simulator and upgrades to the current signed fixture. The piped installer uses that same local release. The disposable signer, server and test certificates never enter published bundles.
+Debian 13 and Ubuntu 24.04 start with the published Build 39 archive. Fedora 43 starts with Build 41. Check the pinned SHA-256 and release signature before installation. These guests use the offline signed update path because the published executable trusts only the release signer. All guests exercise interrupted first setup on copies of their stock NUT files at each write boundary. The live guest files must remain unchanged.
+
+The other five guests build an earlier version from the same checkout with a temporary signer and loopback release URLs. This checks that `poweracorn -up` pauses with no UPS, then starts the read-only simulator and upgrades to the current signed fixture. The piped installer uses that same local release. The disposable signer, server and test certificates never enter published bundles.
 
 These amd64 guests share the runner kernel. Test separately on subscribed RHEL, enforcing SELinux hosts and physical USB devices before claiming hardware support. Check the trusted firewall zone, USB hotplug, an existing NUT installation and cold boot, leaving independent native shutdown enabled. Use the existing Debian QEMU checks for arm64 coverage.
 

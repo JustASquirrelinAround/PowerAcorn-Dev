@@ -7,6 +7,8 @@ on:
       - 'tests/distributions/**'
       - 'tests/ci/distribution-retry.sh'
       - 'packaging/*.sh'
+      - 'packaging/version'
+      - 'packaging/sequence'
       - 'packaging/systemd/**'
       - 'install-bundle.sh'
       - 'internal/setup/**'

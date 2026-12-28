@@ -2,6 +2,7 @@ package setup
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -58,5 +59,33 @@ func TestInstalledDistribution(t *testing.T) {
 	}
 	if !s.privateMonitorFiles(files) {
 		t.Fatal("incorrect credential permissions")
+	}
+
+	// Copy the distribution's stock configuration before exercising each
+	// interruption boundary. No production writer or unit manager is used.
+	for n := range 3 {
+		local := fixture(t)
+		for _, file := range files {
+			if err := os.WriteFile(filepath.Join(local.Config, file.name), file.data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		local, id := stageInterrupted(t, local, n)
+		pending := local.Handle(t.Context(), Request{Operation: SetupStatus})
+		if pending.Health == nil || pending.Health.Setup != "interrupted" || pending.Identifier != id {
+			t.Fatal(n, pending)
+		}
+		restored := local.Handle(t.Context(), Request{Operation: Recover, Identifier: id})
+		if !restored.Ready || restored.Issue != "setup-restored" {
+			t.Fatal(n, restored)
+		}
+		for _, file := range files {
+			if config(t, local, file.name) != string(file.data) {
+				t.Fatal("changed stock configuration", file.name, n)
+			}
+		}
+		if intent, err := local.pendingIntent(); err != nil || intent != nil {
+			t.Fatal(n, intent, err)
+		}
 	}
 }

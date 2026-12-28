@@ -13,7 +13,11 @@ import (
 
 func interruptedFixture(t *testing.T, stagedCount int) (Service, string) {
 	t.Helper()
-	s := fixture(t)
+	return stageInterrupted(t, fixture(t), stagedCount)
+}
+
+func stageInterrupted(t *testing.T, s Service, stagedCount int) (Service, string) {
+	t.Helper()
 	root, err := os.OpenRoot(s.Config)
 	if err != nil {
 		t.Fatal(err)

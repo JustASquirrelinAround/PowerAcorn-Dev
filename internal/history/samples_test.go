@@ -178,3 +178,52 @@ func TestSamplesRetryAfterDatabaseStallAndClockJump(t *testing.T) {
 		}
 	}
 }
+
+func TestContinuousMonitoringRetention(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "continuous.db")
+	store, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	r := &Recorder{Store: store}
+	var j Journal
+	j.recorder.Store(r)
+	if v, err := j.Samples(ctx, SampleQuery{Previous: 1, Retain: 7}); err != nil || v.Retention != 7 {
+		t.Fatal(v, err)
+	}
+	end := time.Now().Truncate(time.Hour)
+	// Ten days of five-minute intervals from two independent supplies.
+	for at := end.Add(-10 * sampleWindow); !at.After(end); at = at.Add(samplePeriod) {
+		snap := sample(at, "online", "OL")
+		charge := 90 + at.Minute()%10
+		snap.Devices[0].Charge = &charge
+		office := snap.Devices[0]
+		office.ID = "office"
+		snap.Devices = append(snap.Devices, office)
+		// Advance elapsed time with the simulated clock. A wall clock
+		// jump alone deliberately cannot trigger retention.
+		r.clock, r.elapsedFrom = at, time.Now()
+		if err := r.Observe(ctx, snap, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.Close()
+	reopened, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	for _, id := range []string{"rack", "office"} {
+		var raw, hourly int
+		if err := reopened.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM telemetry WHERE device=?), (SELECT count(*) FROM telemetry_hourly WHERE device=?)", id, id).Scan(&raw, &hourly); err != nil || raw != 288 || hourly != 168 {
+			t.Fatal(id, raw, hourly, err)
+		}
+	}
+	var bytes int64
+	if err := reopened.db.QueryRowContext(ctx, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size").Scan(&bytes); err != nil || bytes > 4<<20 {
+		t.Fatal(bytes, err)
+	}
+	t.Logf("ten simulated days, two UPS devices: %d SQLite bytes", bytes)
+}

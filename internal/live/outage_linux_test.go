@@ -23,6 +23,7 @@ type outage struct {
 	m             *monitor.Monitor
 	a             *manager
 	v             monitor.Device
+	other         []monitor.Device
 	failRead      bool
 	logins, sends int
 	outcome       string
@@ -33,7 +34,7 @@ func (f *outage) Read(context.Context) ([]monitor.Device, error) {
 	if f.failRead {
 		return nil, errors.New("no connection")
 	}
-	return []monitor.Device{f.v}, nil
+	return append([]monitor.Device{f.v}, f.other...), nil
 }
 
 func fixture(t *testing.T, trigger string, limit int) *outage {
@@ -486,4 +487,47 @@ func TestReportOnlyFinalOutcome(t *testing.T) {
 			t.Fatal(result, reports)
 		}
 	}
+}
+
+func TestIndependentUPSOutages(t *testing.T) {
+	f := fixture(t, "charge", 35)
+	office := f.plan
+	office.Name, office.UPS, office.Account.Endpoint = "Desktop", "office", "[fd12::3]:22"
+	if err := f.a.save(t.Context(), record{Plan: office}); err != nil {
+		t.Fatal(err)
+	}
+	f.restart()
+	var submitted []string
+	f.a.send = func(_ context.Context, r record, claim func() bool) string {
+		if claim() {
+			submitted = append(submitted, r.Plan.Name)
+		}
+		return unknown
+	}
+	phase := func(rack, desk, want string) {
+		t.Helper()
+		charge := 30
+		d := monitor.Device{ID: "office", Flags: desk, Charge: &charge, State: "online"}
+		if desk == "OB" {
+			d.State = "on battery"
+		}
+		f.other = []monitor.Device{d}
+		if desk == "missing" {
+			f.other = nil
+		}
+		for range 3 {
+			f.step(rack, 30, 120)
+		}
+		if got := strings.Join(submitted, ","); got != want {
+			t.Fatalf("rack=%s office=%s: got %q, want %q", rack, desk, got, want)
+		}
+	}
+	phase("OL", "OL", "")
+	phase("OB", "OL", "NAS")
+	phase("OB", "OB", "NAS,Desktop")
+	phase("OL", "OB", "NAS,Desktop")
+	phase("OB", "missing", "NAS,Desktop,NAS")
+	phase("OB", "OB", "NAS,Desktop,NAS")
+	phase("OB", "OL", "NAS,Desktop,NAS")
+	phase("OB", "OB", "NAS,Desktop,NAS,Desktop")
 }

@@ -47,7 +47,7 @@ New Windows setups force apps to close so a prompt about unsaved work can’t ho
 
 ### Hardware checks
 
-The maintainer reported a successful manual SSH shutdown on a UniFi NAS and a successful SSH login on a Dream Machine SE running UniFi OS 6.0.19. Those are separate results. Neither confirms an automatic outage and recovery cycle. Treat device guides as suggestions until you’ve checked the exact hardware and software. See the [release checks](docs/ROADMAP.md#release-gates).
+The maintainer reported a successful manual SSH shutdown on a UniFi NAS and a successful SSH login on a Dream Machine SE running UniFi OS 6.0.19. Those are separate results. Neither confirms an automatic outage and recovery cycle. Treat device guides as suggestions until you’ve checked the exact hardware and software. See [known limits](docs/INSTALL.md#known-limits) and the [release checks](docs/ROADMAP.md#release-gates).
 
 ## Where to start in the code
 
@@ -63,7 +63,7 @@ The maintainer reported a successful manual SSH shutdown on a UniFi NAS and a su
 
 ## Updates
 
-Installed builds check GitHub daily. Administrators can change daily checks and **Include beta versions** independently in **Settings → About**. Build 41 includes betas by default. Upgrading to 1.0.0 switches to stable releases until you opt back in. The web service only reports available versions. On signed installations from Build 28 onward, use `sudo poweracorn -up` on the server. The CLI and dashboard share version selection in [internal/updates](internal/updates). See [updates and recovery](docs/INSTALL.md#updates-and-removal).
+Installed builds check GitHub daily. Administrators can change daily checks and **Include beta versions** independently in **Settings → About**. Beta installations before 1.0 include betas by default. Upgrading to 1.0.0 switches to stable releases until you opt back in. The web service only reports available versions. On signed installations from Build 28 onward, use `sudo poweracorn -up` on the server. The CLI and dashboard share version selection in [internal/updates](internal/updates). See [updates and recovery](docs/INSTALL.md#updates-and-removal).
 
 ## Change the dashboard
 

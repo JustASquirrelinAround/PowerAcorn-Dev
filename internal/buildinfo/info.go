@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-// Preview bundles set this to the packaged version at link time.
+// Release bundles set this to the packaged version at link time.
 var baseVersion = "0.1.0-dev"
 
 func version(build *debug.BuildInfo) string {

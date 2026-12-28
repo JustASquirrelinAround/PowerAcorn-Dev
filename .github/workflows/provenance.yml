@@ -33,7 +33,7 @@ jobs:
           test "$GITHUB_SHA" = "$(cat signed/packaging/preview/source)"
           cmp source/packaging/preview/public.pem signed/packaging/preview/public.pem
           source/packaging/build-bundles.sh --reassemble signed/packaging/preview bundles
-          source/packaging/release-installer.sh "v0.1.0-preview.$(cat source/packaging/sequence)" bundles >bundles/install-bundle.sh
+          source/packaging/release-installer.sh "v$(source/packaging/version.sh)" bundles >bundles/install-bundle.sh
           bash bundles/install-bundle.sh --verify-only
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

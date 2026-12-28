@@ -33,7 +33,13 @@ jobs:
       - name: Rebuild signed payloads without a signing key
         run: |
           source/packaging/build-bundles.sh --reassemble packaging/preview bundles
-          packaging/release-installer.sh "v0.1.0-preview.$(cat source/packaging/sequence)" bundles >bundles/install-bundle.sh
+          if [[ -x source/packaging/version.sh ]]; then
+            version=$(source/packaging/version.sh)
+          else
+            # Previously signed sources through Build 41 predate version.sh.
+            version=0.1.0-preview.$(cat source/packaging/sequence)
+          fi
+          source/packaging/release-installer.sh "v$version" bundles >bundles/install-bundle.sh
           ./install-bundle.sh --verify-only bundles packaging/preview/public.pem
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
