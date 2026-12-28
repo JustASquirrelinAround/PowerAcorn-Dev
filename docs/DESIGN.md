@@ -143,3 +143,9 @@ Use a full-width row with a rotating chevron, visible keyboard focus and the sur
 ## About
 
 Keep the installed version, build number, source revision, platform and update actions visible. Group system details and per-UPS NUT driver reports separately from the searchable server and dashboard component tables. Keep the version and license beside each name on narrow screens. Release links refer to the installed version even after another update ships. The component list works offline.
+
+## Protected devices
+
+On the signed-in monitor, group enabled devices under their UPS. Pair the reachable count with each device’s name, status in words, threshold and last reply. Repeat status on Other devices. Keep reachability separate from the command result and explain what a reply proves.
+
+For a new SSH device, walk through device and power, preparation, connection, timing and review. Show the selected guide before asking for credentials. Omit passwords from review. Keep edits short. Leave authentication testing and real shutdown on separate buttons after saving.

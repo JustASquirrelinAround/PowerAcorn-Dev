@@ -33,7 +33,9 @@ The [home LAN safety rules](SECURITY.md) guide development. See [Testing](TESTIN
 
 Dev Build 24 includes the [interface review](screenshots/visual-review/README.md) and supports [independent SSH shutdown switches](INSTALL.md#remote-device-shutdown) with persistent progress, first-use fingerprints, device-specific thresholds, connection retries, permission checks, a brief timer pause for missed readings and network timing warnings. Thresholds remain independent. Validate preset paths and permissions on physical equipment before claiming compatibility.
 
-The development branch adds a [manual SSH shutdown test](INSTALL.md#test-a-real-shutdown) on utility power. Verify actual power-off and startup on the intended hardware separately from the outage triggers.
+Build 36 adds [guided Windows and macOS setup](INSTALL.md#protect-a-windows-pc-or-mac), device reachability, last reply times and optional per-UPS recovery emails. Physical Windows and Mac validation remains open.
+
+Build 35 added a [manual SSH shutdown test](INSTALL.md#test-a-real-shutdown) on utility power. Verify actual power-off and startup on the intended hardware separately from the outage triggers.
 
 ### Build 24
 

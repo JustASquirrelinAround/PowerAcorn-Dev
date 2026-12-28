@@ -22,6 +22,7 @@ export type Route = {
   devices: string[]
   events: string[]
   cooldown: number
+  recoveryMinutes?: number
 }
 
 export default function MailSettings({ mail, names, ids, disable, close, saved }: {
@@ -53,6 +54,7 @@ export default function MailSettings({ mail, names, ids, disable, close, saved }
         endpoint: { host: text('host').trim(), port: Number(text('port')), tls: mode, private: data.has('private'),
           from: text('from').trim(), to: text('to').trim(), authenticate },
         events: selected, devices, cooldown: Number(text('cooldown')),
+        recoveryMinutes: selected.includes("devices_still_unreachable") ? Number(text("recoveryMinutes")) : undefined,
       },
       credentials: { username: text('username'), password: text('secret') },
     }
@@ -122,6 +124,10 @@ export default function MailSettings({ mail, names, ids, disable, close, saved }
               {Object.entries(eventNames).map(([id, name]) => <label className="import-device" key={id}><Check checked={selected.includes(id)}
                 onCheckedChange={checked => setSelected(checked ? [...selected, id] : selected.filter(k => k !== id))} />{name}</label>)}
             </fieldset>
+            {selected.includes("devices_still_unreachable") && <label>Wait after power returns (minutes)
+              <TextField.Root name="recoveryMinutes" type="number" min="1" max="120" required defaultValue={route?.recoveryMinutes || 5} />
+              <small>Send one reminder per UPS if any protected device is still unreachable. Choose 1–120 minutes.</small>
+            </label>}
             <label>Repeat alert cooldown (seconds)<TextField.Root name="cooldown" type="number" min="0" max="3600" required defaultValue={route?.cooldown ?? 0} /></label>
             <small>Cooldown limits repeats. A new outage after power returns can still send an alert.</small>
 

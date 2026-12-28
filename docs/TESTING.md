@@ -234,3 +234,9 @@ The upgrade test builds an earlier version from the same checkout with a tempora
 These amd64 guests share the runner kernel. Test separately on subscribed RHEL, enforcing SELinux hosts and physical USB devices before claiming hardware support. Check the trusted firewall zone, USB hotplug, an existing NUT installation and cold boot, leaving independent native shutdown enabled. Use the existing Debian QEMU checks for arm64 coverage.
 
 Run `cd ui && npm run test:e2e -- -g "About shows"` after building the demo. Check names, licenses, empty results, versioned links, the driver report and narrow layouts. The installed build API test requires a session. Guest responses omit the driver details. The component test compares the database version with SQLite itself. Run `tests/packaging/bundles.sh` to check signed checksum coverage, reproducibility, version, source, package identifiers and exclusion of the test runner.
+
+## Device recovery and desktop guides
+
+Run `go test -race ./internal/live ./internal/sshcheck ./internal/history ./internal/web`. Cover missed and stale replies, separate endpoints, restart, return to utility, opt-in alerts and a second outage. Check that an inactive plan causes no probes. Use a recording SSH fixture for Windows privilege output and exact macOS sudo policy queries. No test should execute the power command.
+
+After `make build`, run `cd ui && npm run test:e2e -- --grep 'network replies|guided setup for|remote SMTP'`. Review the signed-in panel at desktop and phone widths, check guest privacy, and verify the alert delay survives editing. Test physical Windows and Mac configurations separately before claiming compatibility.

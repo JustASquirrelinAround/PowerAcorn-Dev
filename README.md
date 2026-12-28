@@ -37,6 +37,8 @@ Automatic remote shutdown requires fresh on-battery readings that meet the devic
 
 **Shutdown → Other devices → Test shutdown** lets an administrator send the saved SSH command once while the UPS is on utility power. This can turn the device off immediately. Use **Test connection** for a read-only check. See [testing a device](docs/INSTALL.md#test-a-real-shutdown).
 
+The signed-in monitor shows when [protected devices respond again](docs/INSTALL.md#check-devices-after-an-outage). The [Windows and macOS guides](docs/INSTALL.md#protect-a-windows-pc-or-mac) cover SSH setup and read-only permission checks.
+
 ## Where to start in the code
 
 | If you’re working on… | Start here |

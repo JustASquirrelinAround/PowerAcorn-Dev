@@ -732,3 +732,47 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   .about-panel .wizard-summary dd { text-align: start; margin-bottom: .45rem }
   .components th:first-child { width: 44% }
 }
+
+.network-state {
+  display: inline-flex;
+  align-items: center;
+  gap: .48rem;
+  font-weight: 700;
+  font-size: .92rem;
+  color: var(--muted);
+}
+.network-state::before { content: ''; background: currentColor; width: .55rem; height: .55rem; border-radius: 50%; flex: none }
+.network-state:is([data-state=online],[data-state=back]) { color: var(--accent) }
+.network-state[data-state=unreachable] { color: var(--error-line) }
+.network-state[data-state=sent] { color: light-dark(#875100,#ffd599) }
+.protected-status ul { list-style: none; margin: 0; padding: 0 }
+.protected-status ul li {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr 1.55fr;
+  align-items: baseline;
+  padding: .88rem 0;
+  gap: .25rem 1rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.protected-status li bdi { font-weight: 750 }
+.protected-status li small { text-align: end; color: var(--muted) }
+.protected-status li small time { white-space: normal; color: inherit }
+.protected-status .section-heading { flex-wrap: wrap }
+.protected-status .section-heading strong, .protected-status > p { font-size: .92rem; color: var(--muted) }
+.protected-status > p { margin: 0; padding-top: .75rem; border-top: 1px solid var(--line) }
+@media (max-width: 1100px) {
+  .protected-status ul li { grid-template-columns: 1fr 1fr }
+  .protected-status li .network-state { justify-self: end }
+  .protected-status li span:not(.network-state) { font-size: .9rem }
+}
+@media (max-width: 480px) {
+  .protected-status ul li { grid-template-columns: minmax(0,1fr) auto }
+  .protected-status li .network-state { max-width: 9rem }
+  .protected-status li small, .protected-status li span:not(.network-state) { grid-column: 1/-1; text-align: start }
+}
+.prepare-ssh ol { margin: .75rem 0; padding-left: 1.5rem }
+.prepare-ssh li { padding-left: .35rem; margin-block: .65rem }
+.prepare-ssh li::marker { color: var(--accent); font-weight: 750 }
+.step-fields .live-plan { overflow-wrap: anywhere }
+.protected-status ul { margin-top: .65rem }

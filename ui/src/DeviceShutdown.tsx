@@ -1,3 +1,4 @@
+import { NetworkState } from './Availability'
 import { useEffect, useState, useRef } from 'react'
 import { Button, TextField } from '@radix-ui/themes'
 import { toast } from 'sonner'
@@ -36,7 +37,7 @@ export function thresholdFrom(fields: FormData): Threshold {
   return { trigger: input(fields, 'trigger') as Threshold['trigger'], limit: Number(fields.get('limit')) }
 }
 
-function condition({ trigger, limit }: Threshold) {
+export function condition({ trigger, limit }: Threshold) {
   switch (trigger) {
     case 'charge': return 'Battery at ' + limit + '% or less'
     case 'runtime': return limit + ' min or less remaining'
@@ -202,6 +203,7 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
         <div className="device-name">
           <Button variant="ghost" type="button" className="record-edit" aria-label={'Edit ' + name} onClick={() => edit(name, on)} disabled={busy || saving}><span>{name}</span><span className="edit-hint">Edit</span></Button>
           <small>{d.address}{d.ssh && d.router && ' · Provides the network'}</small>
+          {on && state?.availability && <NetworkState value={state.availability} />}
         </div>
         <div className="device-source"><strong>{displayName(d.ups, names)}</strong>
           <small>{d.ssh ? condition(thresholdFor(settings, name)) : d.adapter === 'ssh' ? 'Finish SSH setup' : 'Its own NUT client'}</small>

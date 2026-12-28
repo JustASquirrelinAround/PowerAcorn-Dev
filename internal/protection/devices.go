@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -61,11 +62,18 @@ type DevicePlan struct {
 	Threshold Threshold        `json:"threshold"`
 }
 
+type Availability struct {
+	State    string    `json:"state"`
+	Checked  time.Time `json:"checked,omitzero"`
+	LastSeen time.Time `json:"lastSeen,omitzero"`
+}
+
 type DeviceState struct {
-	Enabled   bool      `json:"enabled"`
-	Result    string    `json:"result,omitempty"`
-	UPS       string    `json:"ups"`
-	Threshold Threshold `json:"threshold"`
+	Availability Availability `json:"availability"`
+	Enabled      bool         `json:"enabled"`
+	Result       string       `json:"result,omitempty"`
+	UPS          string       `json:"ups"`
+	Threshold    Threshold    `json:"threshold"`
 }
 
 func ValidCommand(s string) bool { return sshcheck.ValidCommand(s) }

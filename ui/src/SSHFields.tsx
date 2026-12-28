@@ -18,7 +18,7 @@ const templates = [
   { label: 'QNAP NAS · QTS', command: '/sbin/poweroff',
     help: 'Check SSH access and the supported poweroff path on your exact QTS release. Confirm that the account can stop storage services cleanly.' },
   { label: 'macOS', command: 'sudo -n /sbin/shutdown -h now',
-    help: 'Check Remote Login and the account’s noninteractive sudo permission. Review how applications handle unsaved work.' },
+    help: 'Remote Login must be on. Leave the saved password option checked if sudo asks for your login password.' },
   { label: 'Windows · OpenSSH', command: 'shutdown.exe /s /t 0',
     help: 'Check OpenSSH Server and the Shut down the system user right. Use a Windows account with the required permission.' },
   { label: 'pfSense or OPNsense', command: '/sbin/shutdown -p now',
@@ -63,47 +63,71 @@ export default function SSHFields({ settings, address, onLoginChange }: {
   </>
 }
 
-export function CommandFields({ settings, onPreset, onChange }: {
-  settings?: SSHSettings; onPreset: (router: boolean) => void; onChange: (command: string) => void
-}) {
-  const [command, updateCommand] = useState(settings?.shutdown ?? '')
-  function setCommand(value: string) { updateCommand(value); onChange(value) }
-  const normalized = command.replace(/^sudo -S /, 'sudo -n ')
-  const matches = templates.filter(item => item.command === normalized)
-  const initial = matches.find(item => item.label === settings?.guide) ?? matches[0] ?? templates[0]
-  const [preset, setPreset] = useState(initial)
-  const [edited, setEdited] = useState(Boolean(settings?.shutdown))
+export type Guide = typeof templates[number]
+
+export function guideFor(settings?: SSHSettings) {
+  const matches = templates.filter(item => item.command === settings?.shutdown.replace(/^sudo -S /, 'sudo -n '))
+  return matches.find(item => item.label === settings?.guide) ?? matches[0] ?? templates[0]
+}
+
+export function GuideChoice({ preset, choose }: { preset: Guide; choose: (value: Guide) => void }) {
   return <>
     <label htmlFor="ssh-template">Device guide</label>
-    <Choice id="ssh-template" value={preset.label} aria-describedby="ssh-guide" onValueChange={value => {
+    <Choice id="ssh-template" value={preset.label} onValueChange={value => {
       const choice = templates.find(item => item.label === value)
-      if (!choice) return
-      setPreset(choice)
-      onPreset(choice.label === 'Ubiquiti UniFi OS console')
-      if (!edited || !command) {
-        setCommand(choice.command)
-        setEdited(false)
-      }
+      if (choice) choose(choice)
     }}>
-      {templates.map(item => <Option key={item.label} value={String(item.label)}>{item.label}</Option>)}
+      {templates.map(item => <Option key={item.label} value={item.label}>{item.label}</Option>)}
     </Choice>
+  </>
+}
+
+export function PrepareSSH({ preset }: { preset: Guide }) {
+  const windows = preset.label === 'Windows · OpenSSH'
+  const mac = preset.label === 'macOS'
+  const steps = windows ? [
+    'In Windows 10 or 11, search Settings for Optional features. Add OpenSSH Server if it isn’t installed. The OpenSSH Client alone won’t work.',
+    'Open Services, find OpenSSH SSH Server and set Startup type to Automatic. Start the service.',
+    'In Windows Defender Firewall, allow inbound OpenSSH Server on your private network. Keep it closed on public networks.',
+    'Choose a local account with the “Shut down the system” right. Use its account password, not a Windows Hello PIN.',
+    'Keep the PC awake during outages. For automatic startup, check Restore on AC Power Loss in BIOS or UEFI.',
+  ] : mac ? [
+    'Open System Settings → General → Sharing and turn on Remote Login.',
+    'Under Remote Login, allow only the account you’ll use. Enter its short account name and login password in the next step.',
+    'Use an account allowed to shut down with sudo. The preset uses the saved login password when sudo asks for it.',
+    'A sleeping Mac may miss the request. Check the Energy settings for automatic startup after a power failure. FileVault may require someone to unlock the Mac.',
+  ] : [
+    preset.command ? preset.help : 'Enable SSH on this device and confirm its shutdown command in the manufacturer’s documentation.',
+    'Allow SSH from the PowerAcorn server on your private network. Note the device’s IP address, SSH port and login.',
+    'Check that the account can shut down this device. Enable startup when power returns if the model supports it.',
+  ]
+  return <div className="prepare-ssh">
+    <strong>{windows ? 'Windows 10 and 11' : mac ? 'Mac Remote Login' : preset.command ? preset.label : 'Custom SSH device'}</strong>
+    <ol>{steps.map(step => <li key={step}>{step}</li>)}</ol>
+  </div>
+}
+
+export function CommandFields({ command, preset, setCommand }: {
+  command: string; preset: Guide; setCommand: (command: string) => void
+}) {
+  const normalized = command.replace(/^sudo -S /, 'sudo -n ')
+  const matches = templates.filter(item => item.command === normalized)
+  return <>
     <small id="ssh-guide" aria-live="polite">{preset.help}</small>
     {matches.length > 1 && matches.includes(preset) && <input type="hidden" name="ssh-guide" value={preset.label} />}
     {preset.command && preset.command !== normalized &&
       <Button variant="ghost" className="text-action ssh-account" type="button" onClick={() => {
         setCommand(preset.command)
-        setEdited(false)
       }}>Use example <code translate="no">{preset.command}</code></Button>}
     <label htmlFor="ssh-shutdown">Shutdown command</label>
     <TextField.Root id="ssh-shutdown" name="ssh-shutdown" maxLength={256} value={command}
-      onChange={event => { setCommand(event.target.value); setEdited(true) }}
+      onChange={event => { setCommand(event.target.value) }}
       placeholder="Enter a command or choose a device guide" aria-describedby="ssh-shutdown-help"
       autoComplete="off" autoCapitalize="none" spellCheck={false} />
     <small id="ssh-shutdown-help">Enter one command, without quotes, pipes or passwords.</small>
     {/^(?:\/usr\/bin\/)?sudo -[nS] /.test(command) && <>
       <label className="check-label"><Check checked={command.includes(' -S ')} onCheckedChange={usePassword => {
         setCommand(command.replace(/sudo -[nS] /, usePassword ? 'sudo -S ' : 'sudo -n '))
-        setEdited(true)
       }} /> Use the saved SSH password for sudo</label>
       <small>Choose this if sudo asks for the same password. PowerAcorn sends it through encrypted SSH only when prompted. The account still needs permission to run this command.</small>
     </>}

@@ -1,4 +1,8 @@
 export const eventNames = {
+  device_unreachable: "Device unreachable",
+  device_back_online: "Device back online",
+  devices_recovered: "All protected devices reachable after power returns",
+  devices_still_unreachable: "Devices still unreachable after power returns",
   shutdown_completed: 'Shutdown command completed',
   shutdown_failed: 'Shutdown failed',
   shutdown_uncertain: "Shutdown sent, couldn't confirm",

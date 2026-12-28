@@ -16,7 +16,7 @@ import (
 	"poweracorn/internal/sshcheck"
 )
 
-func TestShutdownStatusOnlyShowsAdminTheActiveTrigger(t *testing.T) {
+func TestShutdownStatusOnlyShowsAdminTheActiveTriggerAndAvailability(t *testing.T) {
 	s, cookie := installedFixture(t, &monitor.Snapshot{})
 	calls := 0
 	s.DeviceControl = func(_ context.Context, q protection.Request) (protection.Status, error) {
@@ -25,7 +25,7 @@ func TestShutdownStatusOnlyShowsAdminTheActiveTrigger(t *testing.T) {
 			t.Fatal(q.Action)
 		}
 		return protection.Status{Devices: map[string]protection.DeviceState{
-			"NAS": {Enabled: true, UPS: "rack", Threshold: protection.Threshold{Trigger: "runtime", Limit: 5}},
+			"NAS": {Availability: protection.Availability{State: "online"}, Enabled: true, UPS: "rack", Threshold: protection.Threshold{Trigger: "runtime", Limit: 5}},
 		}}, nil
 	}
 	guest := operationsRequest(t, s, nil, "GET", devicePath, "", nil)
@@ -33,7 +33,7 @@ func TestShutdownStatusOnlyShowsAdminTheActiveTrigger(t *testing.T) {
 		t.Fatal("guest could read the shutdown plan", guest.Code, calls)
 	}
 	admin := operationsRequest(t, s, cookie, "GET", devicePath, "", nil)
-	want := `{"NAS":{"enabled":true,"ups":"rack","threshold":{"trigger":"runtime","limit":5}}}`
+	want := `{"NAS":{"availability":{"state":"online"},"enabled":true,"ups":"rack","threshold":{"trigger":"runtime","limit":5}}}`
 	if admin.Code != http.StatusOK || strings.TrimSpace(admin.Body.String()) != want || calls != 1 {
 		t.Fatal(admin.Code, admin.Body.String(), calls)
 	}

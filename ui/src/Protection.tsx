@@ -7,11 +7,11 @@ import Help from './Help'
 
 import SSHPassword from './SSHPassword'
 import StepForm from './StepForm'
-import SSHFields, { CommandFields } from './SSHFields'
+import SSHFields, { CommandFields, GuideChoice, guideFor, PrepareSSH, type Guide } from './SSHFields'
 import { input, without, type SettingsEditor } from './operations'
 import { displayName, type useTelemetry } from './telemetry'
 
-import { DeviceList, ThresholdFields, thresholdFor, thresholdFrom } from './DeviceShutdown'
+import { condition, DeviceList, ThresholdFields, thresholdFor, thresholdFrom } from './DeviceShutdown'
 
 function policyTargets(policy: {target: string; additional?: string[]}) {
   return [policy.target, ...policy.additional ?? []]
@@ -40,10 +40,23 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const [networkChoice, setNetworkChoice] = useState<boolean>()
   const [networkPreset, setNetworkPreset] = useState(false)
   const router = networkChoice ?? networkPreset
+  const [preset, setPreset] = useState(() => guideFor())
+  const [customized, setCustomized] = useState(false)
+  const [review, setReview] = useState({ name: '', login: '', timing: '' })
+  const creating = configuringSSH && !record?.ssh
   const [command, setCommand] = useState('')
   const [loginChanged, setLoginChanged] = useState(false)
   const moving = enabled && configuringSSH && loginChanged
   const confirm = moving || (enabled && record?.ssh && command.trim() && (record.ssh.shutdown !== command.trim() || record.address !== address.trim()))
+
+  function chooseGuide(choice: Guide) {
+    setPreset(choice)
+    setNetworkPreset(choice.label === 'Ubiquiti UniFi OS console')
+    if (!customized || !command) {
+      setCommand(choice.label === 'macOS' ? choice.command.replace('sudo -n ', 'sudo -S ') : choice.command)
+      setCustomized(false)
+    }
+  }
 
   function edit(name: string, on = false) {
     clearFeedback()
@@ -53,6 +66,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     setFirstUse('')
     setEnabled(on)
     setLoginChanged(false)
+    setPreset(guideFor(saved?.ssh))
+    setCustomized(!!saved?.ssh?.shutdown)
     setCommand(saved?.ssh?.shutdown ?? '')
     setNetworkChoice(saved?.router)
     setNetworkPreset(false)
@@ -113,6 +128,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
       </div>
       {firstUse && settings.devices[firstUse]?.ssh?.fingerprint && <p className="table-description" role="status">
         Saved SSH fingerprint for {firstUse} · <code className="ssh-account">{settings.devices[firstUse].ssh.fingerprint}</code>
+        <br />Choose Test connection on {firstUse} before turning on automatic shutdown.
       </p>}
       <DeviceList key={credentialRevision} telemetry={telemetry} settings={settings} names={names} revision={revision}
         edit={edit} busy={busy} share={setSharing} />
@@ -120,7 +136,15 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     </section>
     {sharing && <Secondary ups={sharing} close={() => setSharing(undefined)} />}
     {selected !== null && <EditDialog title={record ? 'Edit device' : 'Add device'} close={() => setSelected(null)} busy={busy || removing}>
-      <StepForm busy={busy || removing} onSubmit={submit} error={formError || error} steps={[
+      <StepForm onAdvance={form => {
+        if (!creating) return
+        const fields = new FormData(form)
+        setReview({
+          name: input(fields, 'name'),
+          login: input(fields, 'ssh-user') + '@' + input(fields, 'ssh-ip') + ' · Port ' + input(fields, 'ssh-port'),
+          timing: condition(thresholdFrom(fields)),
+        })
+      }} busy={busy || removing} onSubmit={submit} error={formError || error} steps={[
         { title: 'Device and power', fields: <>
         <label htmlFor="mapping-name">Device name</label>
         <TextField.Root required maxLength={64} name="name" id="mapping-name" defaultValue={record ? selected : ''} />
@@ -143,19 +167,23 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
           <Option value="native-nut">Its own NUT client</Option><Option value="ssh">SSH</Option>
         </Choice>
         <small id="mapping-adapter-help">Choose SSH to sign in to the device. If it already uses Native NUT to shut itself down, choose <strong>Its own NUT client</strong>.</small>
+        {creating && <GuideChoice preset={preset} choose={chooseGuide} />}
         {adapter === 'native-nut' && <Help title="Connect a native NUT secondary">
           <p>Mapping a device records its power source. The remote device needs its own NUT monitor and a separate secondary account on a trusted NUT server.</p>
           <p>Verify the server, network protection and power outlet before using the UPS identifier <code>{powerSource}</code>. Keep the primary password on the primary host. After saving, open NUT sharing to configure this server. The client must accept a custom name and credentials.</p>
         </Help>}
         </> },
         ...configuringSSH ? [
+          ...creating ? [{ title: 'Prepare the device', fields: <PrepareSSH preset={preset} /> }] : [],
           { title: 'SSH connection', fields: <>
+            {!creating && <Help title="Device setup instructions"><PrepareSSH preset={preset} /></Help>}
             <SSHFields settings={record?.ssh} address={address.trim()} onLoginChange={setLoginChanged} />
             <SSHPassword name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint} changed={loginChanged}
               busy={busy || removing} removing={setRemoving} removed={() => { setEnabled(false); refreshCredentials(n => n + 1) }} />
           </> },
           { title: 'Shutdown command and timing', fields: <>
-            <CommandFields settings={record?.ssh} onPreset={setNetworkPreset} onChange={setCommand} />
+            {!creating && <GuideChoice preset={preset} choose={chooseGuide} />}
+            <CommandFields command={command} preset={preset} setCommand={value => { setCommand(value); setCustomized(true) }} />
             <label className="check-label"><Check checked={router} onCheckedChange={setNetworkChoice} /> This device provides the network</label>
             <small>Choose this for a router or switch that PowerAcorn needs to reach other devices. Check Preview for timing conflicts.</small>
             <ThresholdFields value={thresholdFor(settings, selected)} later={!record?.threshold && !referenced && router} />
@@ -166,6 +194,16 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               <small>Confirm changes to the address, login or command.</small>
             </>}
           </> },
+          ...creating ? [{ title: 'Review and save', fields: <>
+            <div className="live-plan">
+              <strong>{review.name} · {displayName(powerSource, names)}</strong>
+              <p>{review.login}</p>
+              {command.trim() ? <><code>{command}</code><p>{review.timing}</p></> : <p>No shutdown command set.</p>}
+            </div>
+            <p>Saving checks the host key and stores the login. Automatic shutdown starts off.</p>
+            <p>Next, use <strong>Test connection</strong> to check the login and permissions. {command.trim() && <>To try a real power-off, save your work first and choose <strong>Test shutdown…</strong>.</>}</p>
+            {router && <p className="caution">Shutting down this device can cut off the network. Set it to shut down last.</p>}
+          </> }] : [],
         ] : [],
       ]} actions={<Button type="submit" className="action" disabled={busy || removing}>{busy ? 'Saving…' : 'Save device'}</Button>} />
       {record && <Help title="Remove this device">

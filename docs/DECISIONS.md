@@ -318,3 +318,9 @@ Rebuild the embedded assets and inventory with `make ui` when reviewing dashboar
 ## One-time SSH shutdown test
 
 An SSH permission check cannot tell a user whether a NAS or router will actually power off. Keep the existing read-only check and provide a separate administrator-confirmed action that sends the saved command once, even with automatic shutdown off. Use verified utility power so testing cannot compete with an outage on that UPS. Keep this request out of the outage state machine so a test never arms a device, consumes a future shutdown or schedules a retry. An SSH exit status describes the command. Physical power-off still needs direct observation.
+
+## Build 36 · Network replies and computer setup
+
+People want to know which machines to check when the lights come back. Observe enabled SSH endpoints with ping and a short TCP fallback. This needs no agent, additional account or raw socket privilege. Keep the shutdown result separate so losing the router cannot make every shutdown look successful. Keep alerts opt-in.
+
+Reuse the device editor, saved host key and password path for Windows and macOS. Windows OpenSSH can use different shells. Query the executable and the stable Windows privilege name with fixed Windows tools. On macOS use the existing sudo policy check. A setup guide needs no new privileged service.

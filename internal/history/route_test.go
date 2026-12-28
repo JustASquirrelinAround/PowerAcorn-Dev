@@ -139,3 +139,37 @@ func TestMailRouteRejectsBadFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRecoveryMailIsOptional(t *testing.T) {
+	req := savedRequest()
+	req.Route.Events = []string{AllBack, StillDown}
+	req.Route.RecoveryMinutes = 12
+	if !req.Valid() {
+		t.Fatal("invalid filters")
+	}
+	s := &Store{}
+	j := &Journal{}
+	j.recorder.Store(&Recorder{Store: s})
+	if j.RecoveryDelay() != 5*time.Minute {
+		t.Fatal("default wait")
+	}
+	event := Event{Device: "rack", Kind: StillDown}
+	if selected, _ := s.selected(t.Context(), nil, event); selected {
+		t.Fatal("local relay received new alert by default")
+	}
+	s.mail.current.route = req.Route
+	if j.RecoveryDelay() != 12*time.Minute {
+		t.Fatal("configured wait")
+	}
+	if selected, _ := s.selected(t.Context(), nil, event); !selected {
+		t.Fatal("missing recovery alert")
+	}
+	event.Device = "other"
+	if selected, _ := s.selected(t.Context(), nil, event); selected {
+		t.Fatal("wrong UPS")
+	}
+	req.Route.RecoveryMinutes = 121
+	if req.Valid() {
+		t.Fatal("unbounded wait")
+	}
+}

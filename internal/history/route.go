@@ -17,10 +17,11 @@ import (
 )
 
 type Route struct {
-	Endpoint relay.Endpoint `json:"endpoint"`
-	Events   []string       `json:"events"`
-	Devices  []string       `json:"devices"`
-	Cooldown int            `json:"cooldown"`
+	RecoveryMinutes int            `json:"recoveryMinutes,omitempty"`
+	Endpoint        relay.Endpoint `json:"endpoint"`
+	Events          []string       `json:"events"`
+	Devices         []string       `json:"devices"`
+	Cooldown        int            `json:"cooldown"`
 }
 
 const ReviewBatteries = "review-batteries"
@@ -61,7 +62,7 @@ func (m MailRequest) Valid() bool {
 		return false
 	}
 	r := m.Route
-	if m.Revision == "" || len(m.Revision) > 32 || r == nil || !r.Endpoint.Valid() || m.Credentials == nil || !r.Endpoint.Accepts(*m.Credentials) || len(r.Events) < 1 || len(r.Events) > 32 || r.Devices == nil || len(r.Devices) > 32 || r.Cooldown < 0 || r.Cooldown > 3600 {
+	if m.Revision == "" || len(m.Revision) > 32 || r == nil || !r.Endpoint.Valid() || m.Credentials == nil || !r.Endpoint.Accepts(*m.Credentials) || len(r.Events) < 1 || len(r.Events) > 32 || r.Devices == nil || len(r.Devices) > 32 || r.RecoveryMinutes < 0 || r.RecoveryMinutes > 120 || r.Cooldown < 0 || r.Cooldown > 3600 {
 		return false
 	}
 	for i, k := range r.Events {
@@ -214,6 +215,10 @@ func (s *Store) send(ctx context.Context, j *Journal, now time.Time) error {
 
 func (s *Store) selected(ctx context.Context, tx *sql.Tx, event Event) (bool, error) {
 	r := s.mail.current.route
+	// Existing local relays must not start sending new availability mail.
+	if r == nil && (event.Kind == DeviceDown || event.Kind == DeviceBack || event.Kind == AllBack || event.Kind == StillDown) {
+		return false, nil
+	}
 	if r == nil || event.Kind == "test" {
 		return true, nil
 	}
@@ -221,7 +226,7 @@ func (s *Store) selected(ctx context.Context, tx *sql.Tx, event Event) (bool, er
 		return false, nil
 	}
 	// Distinct devices may finish on the same UPS within seconds.
-	if event.Target != "" || event.Kind == BatteryReview || event.Kind == SelfTest || r.Cooldown == 0 {
+	if event.Kind == AllBack || event.Kind == StillDown || event.Target != "" || event.Kind == BatteryReview || event.Kind == SelfTest || r.Cooldown == 0 {
 		return true, nil
 	}
 	// Check the last matching pair, including reversals excluded by route filters.
@@ -235,6 +240,10 @@ func (s *Store) selected(ctx context.Context, tx *sql.Tx, event Event) (bool, er
 
 func opposite(kind string) string {
 	switch kind {
+	case AllBack:
+		return StillDown
+	case StillDown:
+		return AllBack
 	case OnBattery, LowBattery, PowerUnstable:
 		return UtilityRestored
 	case UtilityRestored:
@@ -257,4 +266,17 @@ func opposite(kind string) string {
 		}
 	}
 	return ""
+}
+
+// RecoveryDelay reads only the saved alert preference, never credentials.
+func (j *Journal) RecoveryDelay() time.Duration {
+	if r := j.recorder.Load(); r != nil {
+		s := r.Store
+		s.mail.mu.RLock()
+		defer s.mail.mu.RUnlock()
+		if route := s.mail.current.route; route != nil && route.RecoveryMinutes > 0 {
+			return time.Duration(route.RecoveryMinutes) * time.Minute
+		}
+	}
+	return 5 * time.Minute
 }

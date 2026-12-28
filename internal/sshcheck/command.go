@@ -20,6 +20,13 @@ const (
 	NeedsPassword  Permission = "needs-password"
 	SudoUnverified Permission = "sudo-unverified"
 )
+
+// Both cmd.exe and PowerShell accept these literal, read-only queries.
+// Filter on the invariant privilege name, not a localized description.
+// A disabled privilege can still be enabled by shutdown.exe.
+const windowsPath = "where.exe shutdown.exe"
+const windowsPrivilege = "whoami.exe /priv /fo csv /nh | findstr.exe /i SeShutdownPrivilege"
+
 const sudoPrompt = "PowerAcornPasswordRequest"
 
 var plainCommand = regexp.MustCompile(`^[a-zA-Z0-9_/][a-zA-Z0-9_./-]*( [a-zA-Z0-9_./-]+)*$`)
@@ -126,6 +133,17 @@ func inspectCommand(client *ssh.Client, command string, password []byte) Permiss
 		return passwordless(rules, string(target))
 	}
 	binary, _, _ := strings.Cut(command, " ")
+	if strings.EqualFold(binary, "shutdown.exe") || strings.EqualFold(binary, "shutdown") && strings.Contains(strings.ToLower(command), " /s") {
+		path, found := probeCommand(client, windowsPath, nil)
+		if !found || !strings.HasSuffix(strings.ToLower(strings.TrimSpace(path)), `\system32\shutdown.exe`) {
+			return Unconfirmed
+		}
+		output, found := probeCommand(client, windowsPrivilege, nil)
+		if found && strings.HasPrefix(strings.ToLower(output), `"seshutdownprivilege",`) && strings.EqualFold(command, "shutdown.exe /s /t 0") {
+			return Allowed
+		}
+		return Unconfirmed
+	}
 	if binary == "sudo" || binary == "/usr/bin/sudo" {
 		return SudoUnverified
 	}

@@ -43,6 +43,8 @@ type record struct {
 }
 
 type device struct {
+	availability protection.Availability
+	sentAt       time.Time
 	record
 	previous    monitor.Device
 	sampled     time.Time
@@ -89,6 +91,8 @@ func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal 
 	}
 	a.send = a.deliver
 	a.report = journal.Shutdown
+	a.jobs.Add(1)
+	go func() { defer a.jobs.Done(); a.watchDevices(ctx, journal) }()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -243,6 +247,10 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 			}
 		}
 		next := &device{record: old.record, previous: old.previous, sampled: old.sampled}
+		if p.UPS == old.Plan.UPS && p.Account.Endpoint == old.Plan.Account.Endpoint {
+			next.availability = old.availability
+			next.sentAt = old.sentAt
+		}
 		if old.Plan.UPS != p.UPS || p.Threshold.Trigger != old.Plan.Threshold.Trigger {
 			next.Elapsed = 0
 			next.LastGood = time.Time{}
@@ -281,8 +289,15 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 	}
 	r.Devices = map[string]protection.DeviceState{}
 	for name, d := range a.devices {
+		v := d.availability
+		if age := a.now().Sub(v.Checked); age > 45*time.Second || age < 0 {
+			v.State = "unknown"
+		}
+		if !d.sentAt.IsZero() && d.sentAt.After(v.Checked) && a.now().Sub(d.sentAt) < 30*time.Second {
+			v.State = "sent"
+		}
 		r.Devices[name] = protection.DeviceState{
-			Enabled: true, Result: d.Result, UPS: d.Plan.UPS, Threshold: d.Plan.Threshold,
+			Availability: v, Enabled: true, Result: d.Result, UPS: d.Plan.UPS, Threshold: d.Plan.Threshold,
 		}
 	}
 	return r, nil
@@ -348,7 +363,7 @@ func (a *manager) observe(ctx context.Context) {
 					next.Result = ""
 				}
 				if a.save(ctx, next) == nil {
-					a.devices[name] = &device{record: next}
+					a.devices[name] = &device{record: next, availability: d.availability, sentAt: d.sentAt}
 				}
 			}
 			d.previous = monitor.Device{}
@@ -508,6 +523,13 @@ func (a *manager) testShutdown(ctx context.Context, plan protection.DevicePlan) 
 		return status
 	}
 	result.Kind, result.Detail = shutdownKind(detail), detail
+	if result.Kind != history.ShutdownFailed {
+		a.mu.Lock()
+		if d := a.devices[plan.Name]; d != nil && d.Plan.Account == plan.Account {
+			d.sentAt = a.now()
+		}
+		a.mu.Unlock()
+	}
 	if a.report != nil {
 		a.report(ctx, plan.UPS, plan.Name, plan.Command, result.Kind, "Manual test · "+detail)
 	}
@@ -589,6 +611,9 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 		} else {
 			d.Failures = maxFailures
 		}
+	}
+	if d.Attempted && kind != history.ShutdownFailed {
+		d.sentAt = a.now()
 	}
 	d.Result = result
 	log.Printf("%q: %s", r.Plan.Name, result)

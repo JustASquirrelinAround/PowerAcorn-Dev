@@ -20,6 +20,10 @@ func TestLoginPolicyQueriesNeverStartShutdown(t *testing.T) {
 		replies       []sshtest.Reply
 	}{
 		{"login only", "", "", nil, nil},
+		{"Windows", "shutdown.exe /s /t 0", Allowed, []string{"where.exe shutdown.exe", "whoami.exe /priv /fo csv /nh | findstr.exe /i SeShutdownPrivilege"}, []sshtest.Reply{{Output: "C:\\Windows\\System32\\shutdown.exe\r\n"}, {Output: `"SeShutdownPrivilege","Shut down the system","Disabled"`}}},
+		{"Windows restricted", "shutdown.exe /s /t 0", Unconfirmed, []string{windowsPath, windowsPrivilege}, []sshtest.Reply{{Output: `C:\Windows\System32\shutdown.exe`}, {Status: 1}}},
+		{"Windows missing", "shutdown.exe /s /t 0", Unconfirmed, []string{windowsPath}, []sshtest.Reply{{Status: 1}}},
+		{"Mac", "sudo -S /sbin/shutdown -h now", Allowed, []string{"sudo -S -p PowerAcornPasswordRequest -k -l -- /sbin/shutdown -h now"}, []sshtest.Reply{{Prompt: true, Output: "/sbin/shutdown -h now"}}},
 		{"root", "/sbin/poweroff", Allowed, []string{"test -f /sbin/poweroff && test -x /sbin/poweroff && id -u"}, []sshtest.Reply{{Output: "0\n"}}},
 		{"unprivileged", "poweroff", Executable, []string{"command -v poweroff >/dev/null && id -u"}, []sshtest.Reply{{Output: "1000"}}},
 		{"missing", "poweroff", Unconfirmed, []string{"command -v poweroff >/dev/null && id -u"}, []sshtest.Reply{{Status: 1}}},

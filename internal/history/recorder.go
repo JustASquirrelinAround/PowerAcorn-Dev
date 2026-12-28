@@ -24,6 +24,10 @@ const (
 )
 
 const (
+	DeviceDown      = "device_unreachable"
+	DeviceBack      = "device_back_online"
+	AllBack         = "devices_recovered"
+	StillDown       = "devices_still_unreachable"
 	ShutdownOK      = "shutdown_completed"
 	ShutdownFailed  = "shutdown_failed"
 	ShutdownUnknown = "shutdown_uncertain"
@@ -76,7 +80,7 @@ func ValidKind(kind string) bool {
 	// Old settings and mail routes may still include these filter names.
 	case "rehearsal_power_on_complete", "rehearsal_power_on_stopped", "rehearsal_complete", "rehearsal_stopped":
 		return true
-	case ShutdownOK, ShutdownFailed, ShutdownUnknown, BatteryReview, SelfTest, PowerUnstable, OnBattery, UtilityRestored, LowBattery, CommunicationLost, CommunicationRestored, DeviceAdded, DeviceRemoved:
+	case DeviceDown, DeviceBack, AllBack, StillDown, ShutdownOK, ShutdownFailed, ShutdownUnknown, BatteryReview, SelfTest, PowerUnstable, OnBattery, UtilityRestored, LowBattery, CommunicationLost, CommunicationRestored, DeviceAdded, DeviceRemoved:
 		return true
 	}
 	for _, event := range conditionEvents {

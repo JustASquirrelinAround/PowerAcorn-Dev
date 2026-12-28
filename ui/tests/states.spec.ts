@@ -1266,6 +1266,7 @@ test.describe('Reading chart', () => {
     await expect(page.locator('.trend-axis span')).toHaveText(['119.25 V'])
     await choose(measurement, 'runtimeSeconds')
     await expect(chart).toHaveAttribute('aria-valuemax', '1')
+    await page.mouse.move(0, 0)
     await chart.press('Home')
     await expect(tip).toContainText('125 s')
     await choose(measurement, 'loadPercent')
@@ -1757,6 +1758,10 @@ test('one device save pins the fingerprint, stores the password and restores the
   await page.getByLabel('Device name').fill('Storage')
   await page.getByLabel('Host name or IP address').fill('storage.lan')
   await choose(page.getByLabel('Connection method'), 'ssh')
+  const guide = page.getByLabel('Device guide')
+  await choose(guide, 'Synology NAS · DSM')
+  await nextStep(page)
+  await expect(page.getByRole('dialog')).toContainText('Terminal & SNMP')
   await nextStep(page)
   await page.getByLabel('SSH IP address').fill('192.168.1.20')
   await page.getByLabel('SSH port').fill('2222')
@@ -1766,10 +1771,10 @@ test('one device save pins the fingerprint, stores the password and restores the
   await captureSetup(page, info, 'ssh-login', false)
   await password.fill(' fixture ')
   await nextStep(page)
-  const guide = page.getByLabel('Device guide')
-  await choose(guide, 'Synology NAS · DSM')
   await page.getByLabel('Use the saved SSH password for sudo').click()
   await expect(page.getByRole('dialog')).toContainText('Shutdown command and timing')
+  await nextStep(page)
+  await expect(page.getByRole('dialog')).toContainText('Review and save')
   const save = page.getByRole('button', { name: /^Save / })
   await expect(save).toHaveCount(1)
   await save.click()
@@ -2227,7 +2232,7 @@ test('remote SMTP setup, TLS check and disable, sampled history with gaps', asyn
       expect(req.route.endpoint.to).toBe(saved ? 'updated@example.org' : 'ups@example.org')
       expect(req.credentials).toEqual({ username: 'sender@example.org', password: 'fixture smtp' })
       expect(req.route).toMatchObject({ endpoint: { host: 'smtp.example.org', port: 465, tls: 'implicit', authenticate: true },
-        events: ['low_battery'], devices: ['rack'], cooldown: 60 })
+        events: ['low_battery', 'devices_still_unreachable'], devices: ['rack'], cooldown: 60, recoveryMinutes: 12 })
       saved = req.route
     }
     if (req?.action === 'check') {
@@ -2271,6 +2276,12 @@ test('remote SMTP setup, TLS check and disable, sampled history with gaps', asyn
   await dialog.getByLabel('Server rack UPS').check()
   await click('Clear events')
   await dialog.getByLabel('Low battery', { exact: true }).check()
+  const recovery = dialog.getByLabel('Devices still unreachable after power returns')
+  await expect(recovery).not.toBeChecked()
+  await recovery.check()
+  const delay = dialog.getByLabel(/Wait after power returns/)
+  await expect(delay).toHaveValue('5')
+  await delay.fill('12')
   const cooldown = dialog.getByLabel('Repeat alert cooldown')
   await cooldown.fill('3601')
   await dialog.getByText(/Email rules ·/).click()
@@ -3703,6 +3714,9 @@ test('per-device shutdown controls keep preview local and login separate from en
   await expect(page.getByRole('switch', { name: 'Shutdown for Storage' })).toBeChecked()
   expect(changes).toEqual([{ name: 'Gateway', enabled: true, password: 'fixture only', revision: '1' }, { name: 'Gateway', enabled: false, revision: '1' }])
   await page.setViewportSize({ width: 360, height: 900 })
+  // Measure contrast after the toast's entrance animation, at full opacity.
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Shutdown turned off for Gateway.' })
+  await expect(toast).toHaveCSS('opacity', '1')
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })
 
@@ -4011,3 +4025,71 @@ test('About shows local system details, searchable software and versioned links'
   expect((await new AxeBuilder({ page }).include('.about-panel').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
   expect(errors).toEqual([])
 })
+
+test('network replies on the selected UPS stay separate from shutdown outcomes', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS', desk: 'Office UPS' })
+  const plan = (state: string, ups = 'rack') => ({
+    enabled: true, ups, threshold: { trigger: 'runtime', limit: 5 },
+    availability: { state, checked: '2026-12-23T16:46:10Z', lastSeen: '2026-12-23T16:46:00Z' },
+  })
+  await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: {
+    NAS: plan('online'), Router: plan('back'), Workstation: plan('offline-after-shutdown'),
+    'Windows desktop': plan('unreachable'), 'Mac mini': plan('sent'), Office: plan('online', 'desk'),
+    Printer: { ...plan('online'), enabled: false },
+  } }))
+  await signIn(page)
+  await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
+    { id: 'rack', state: 'online', flags: 'OL', charge: 75 },
+    { id: 'desk', state: 'online', flags: 'OL', charge: 95 },
+  ] })
+  const card = page.getByRole('region', { name: 'Protected devices' })
+  await expect(card).toContainText('2 of 5 reachable')
+  await expect(card).toContainText('Last seen')
+  await expect(card).not.toContainText('Printer')
+  await expect(card).not.toContainText('Office')
+  for (const width of [1440, 768, 360]) {
+    await setupViewport(page, width)
+    await expect(card).toContainText('Offline after shutdown')
+    await expect(card).toContainText('Back online')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await card.screenshot({ path: info.outputPath('availability-' + width + '.png') })
+  }
+  await page.getByRole('button', { name: /Office UPS/ }).click()
+  await expect(card).toContainText('1 of 1 reachable')
+  await expect(card).not.toContainText('Workstation')
+})
+
+for (const [guide, expected, setup] of [
+  ['Windows · OpenSSH', 'shutdown.exe /s /t 0', 'Windows Hello PIN'],
+  ['macOS', 'sudo -S /sbin/shutdown -h now', 'Remote Login'],
+]) {
+  test('guided setup for ' + guide, async ({ page, signIn }, info) => {
+    await installedProfile(page, { rack: 'Server rack UPS' })
+    await signIn(page)
+    await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+      devices: [{ id: 'rack', state: 'online', flags: 'OL' }] })
+    await openShutdown(page, 'Other devices')
+    await page.setViewportSize({ width: 390, height: 770 })
+    await page.getByRole('button', { name: 'Add device' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Device name').fill('Desktop')
+    await dialog.getByLabel('Host name or IP address').fill('192.168.1.25')
+    await choose(dialog.getByLabel('Connection method'), 'ssh')
+    await choose(dialog.getByLabel('Device guide'), guide)
+    await nextStep(page)
+    await expect(dialog.getByText(new RegExp(setup)).first()).toBeVisible()
+    await dialog.screenshot({ path: info.outputPath('prepare.png') })
+    await nextStep(page)
+    await dialog.getByLabel('SSH username').fill('desktop')
+    await dialog.getByLabel('Device SSH password').fill('fixture-only')
+    await nextStep(page)
+    await expect(dialog.getByLabel('Shutdown command', { exact: true })).toHaveValue(expected)
+    await nextStep(page)
+    await expect(dialog).toContainText('Review and save')
+    await expect(dialog).toContainText('desktop@192.168.1.25')
+    await expect(dialog).toContainText(expected)
+    await expect(dialog).not.toContainText('fixture-only')
+    await expect(dialog.getByRole('button', { name: 'Save device' })).toBeVisible()
+    await dialog.screenshot({ path: info.outputPath('review.png') })
+  })
+}

@@ -55,7 +55,7 @@ export function responses(version: string, revision: string): Record<string, unk
       batteries: { rack: { installed: '2026-01-18', review: '2029-01-18' } },
     } },
     'protected-devices/shutdown': Object.fromEntries(Object.entries(devices).map(([name, d]) =>
-      [name, { enabled: true, ups: d.ups, threshold: d.threshold }])),
+      [name, { enabled: true, ups: d.ups, threshold: d.threshold, availability: { state: "online", lastSeen: now } }])),
     'diagnostics/status': { automation: 'reachable', history: 'recording', setup: {
       setup: 'clear', server: 'active', serverBoot: 'enabled', monitor: 'inactive', monitorBoot: 'disabled',
       drivers: ['rack', 'office'].map(id => ({ id, state: 'active', boot: 'generated' })),

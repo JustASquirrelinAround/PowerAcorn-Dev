@@ -178,8 +178,9 @@ function EventList({ journal, eventFilter, setEventFilter, page, setPage }: {
 function ShutdownHistory({ journal }: { journal: Journal }) {
   const { events, names, filter, source, loading, refresh, feedback, error } = journal
   const [target, setTarget] = useState('')
-  const devices = [...new Set(events.flatMap(e => e.target ? [e.target] : []))].sort()
-  const rows = events.filter(e => e.target && (!target || e.target === target) && (!source || e.device === source))
+  const attempts = events.filter(e => e.kind.startsWith("shutdown_"))
+  const devices = [...new Set(attempts.flatMap(e => e.target ? [e.target] : []))].sort()
+  const rows = attempts.filter(e => e.target && (!target || e.target === target) && (!source || e.device === source))
   const href = csvURL([['Time (UTC)', 'Device', 'UPS', 'Command', 'Result', 'Details'], ...rows.map(e =>
     [e.at, e.target!, upsLabel(e, names), e.command ?? '', eventNames[e.kind], e.detail ?? ''])])
   return <>

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } fro
 
 type Step = { title: string; fields: ReactNode; blocked?: boolean }
 
-export default function StepForm({ steps, busy, error, actions, onSubmit, className = '', onBack }: {
+export default function StepForm({ steps, busy, error, actions, onSubmit, className = '', onBack, onAdvance }: {
   steps: Step[]
   busy: boolean
   error?: string
@@ -12,6 +12,7 @@ export default function StepForm({ steps, busy, error, actions, onSubmit, classN
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   className?: string
   onBack?: () => void
+  onAdvance?: (form: HTMLFormElement) => void
 }) {
   const [index, setIndex] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -40,7 +41,7 @@ export default function StepForm({ steps, busy, error, actions, onSubmit, classN
       }
     }
     if (last) onSubmit(event)
-    else setIndex(index + 1)
+    else { onAdvance?.(event.currentTarget); setIndex(index + 1) }
   }
 
   return <form noValidate className={'name-editor step-form ' + className} onSubmit={advance}>

@@ -1,3 +1,4 @@
+import ProtectedStatus from './Availability'
 import { Badge, Button } from '@radix-ui/themes'
 import { useState } from 'react'
 import { ProtectionSummary } from './ProtectionStatus'
@@ -116,6 +117,8 @@ export default function Monitor({ navigate, telemetry, names, guest, signInURL, 
           )}
         </section>
       )}
+
+      {shutdown && device && <ProtectedStatus states={shutdown} ups={device.id} />}
 
       {!restricted && !guest && (
         <div>

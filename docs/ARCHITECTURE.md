@@ -139,3 +139,9 @@ The setup helper accepts one reviewed polling interval per edit. It verifies the
 The installed web service stores the daily check preference, last attempt and last successful public result in its private `update-check.json`. Browser tabs read this cache and never start background GitHub requests. A failed check leaves monitoring and the previous result available. The demo does not check GitHub.
 
 The CLI shares release selection with the web service but fetches fresh metadata independently. The automation socket admits a root peer only for the read-only `update-power.v1` query. The CLI verifies the automation UID and requires fresh online NUT readings before and after staging. The signed installer checks again under its install lock and before deployment. See [upgrade recovery](INSTALL.md#upgrade-recovery) for rollback limits.
+
+## Device availability
+
+A separate loop in automation snapshots enabled SSH endpoints, checks them concurrently outside the shutdown lock and discards results for changed plans. Linux datagram ping sockets need no extra capabilities. A bounded TCP connect to the saved port covers filtered ICMP or unavailable ping sockets. Three misses establish loss. A single reply restores reachability. Checks older than 45 seconds show as unknown.
+
+Automation keeps transition times, last replies and per-UPS recovery progress in a disposable private availability.json cache. It replaces the cache on transitions and checkpoints it about every five minutes. After restart it requires new probes. It never restores availability as command authority. Only a fresh utility reading after battery operation starts the recovery clock. After at least 30 seconds, fresh replies from every member can complete recovery. A delayed warning can fire once per outage. Both events enter history and use the saved SMTP filters.

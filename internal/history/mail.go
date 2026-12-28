@@ -50,6 +50,11 @@ func (s *Store) enqueue(ctx context.Context, tx *sql.Tx, event Event, now time.T
 	if s.binding == "" {
 		return nil
 	}
+	if event.Kind == AllBack || event.Kind == OnBattery || event.Kind == StillDown {
+		if _, err := tx.ExecContext(ctx, `UPDATE outbox SET status='cancelled' WHERE binding=? AND device=? AND kind IN ('devices_recovered','devices_still_unreachable') AND status IN ('retry','queued') AND observed_at<=?`, s.binding, event.Device, event.At.UnixMilli()); err != nil {
+			return err
+		}
+	}
 	// A late retry must not announce a state that has since reversed.
 	if reverse := opposite(event.Kind); reverse != "" {
 		if event.Kind == UtilityRestored {

@@ -41,3 +41,9 @@ The installed web service checks the fixed GitHub releases endpoint over HTTPS o
 Only a local administrator can install updates. The root CLI verifies the signed checksum list against the embedded release key before executing the installer. Both the installer and the architecture-specific archive must match. Only HTTPS redirects to GitHub's release asset host are accepted. The installer independently checks the payload signature and build number. Treat the root-only configuration archive as sensitive because it includes master keys.
 
 Keep backup files and shutdown CSVs private. They can reveal network addresses, usernames or command text. Store passwords only through the password field. The diagnostics download includes UPS identifiers and selected readings and strips command text, target names and raw event details. Removal retains credentials and application state for reinstallation. Protect the server and its data accordingly.
+
+## Device checks
+
+Only administrators can see protected device names and replies. Only an enabled plan supplies a private numeric address and port. Background probes send no credentials or commands and never affect SSH trust, automatic decisions or native NUT. TCP fallback may appear in the remote SSH log as a connection closed before login. Keep the recovery cache private to automation. Recovery email can include device names and requires an explicit event selection.
+
+For the Windows preset, Test connection uses fixed where.exe and whoami.exe queries with a filter for SeShutdownPrivilege. Discard remote output and report uncertain results as unconfirmed. The Mac guide uses the same pinned SSH session and sudo prompt handling as Linux.

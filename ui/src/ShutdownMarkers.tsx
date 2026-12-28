@@ -52,7 +52,7 @@ export function markersFor(states: ShutdownStates, ups: string): ShutdownMarker[
     (a.trigger === 'time-on-battery' ? a.limit - b.limit : b.limit - a.limit) || a.name.localeCompare(b.name))
 }
 
-function label({ trigger, limit }: Threshold) {
+export function thresholdLabel({ trigger, limit }: Threshold) {
   switch (trigger) {
     case 'charge': return limit + '% charge'
     case 'runtime': return limit + ' min left'
@@ -74,7 +74,7 @@ export function ShutdownKey({ markers, chargeOnBar, runtimeOnBar }: {
         : markers.length === 1 ? 'device' : 'devices'}
     </span></h3>
     <ul>{other.map(marker => <li key={marker.name}>
-      <bdi>{marker.name}</bdi> · {label(marker)}
+      <bdi>{marker.name}</bdi> · {thresholdLabel(marker)}
     </li>)}</ul>
   </section>
 }
