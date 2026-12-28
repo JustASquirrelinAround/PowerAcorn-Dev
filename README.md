@@ -33,7 +33,9 @@ The Go executable embeds the React and TypeScript dashboard. On an installed ser
 | `poweracorn-setup` | Applies supported NUT configuration changes, verifies readings and handles recovery. |
 | `poweracorn-certificate` | Checks the local HTTPS certificate on a systemd timer and renews it when needed. |
 
-Remote shutdown requires fresh on-battery readings that meet the device’s threshold. A restart or lost connection can’t trigger it. Once a command may have reached the device, PowerAcorn won’t send it again during that outage. See [how the outage logic works](docs/ARCHITECTURE.md#outage-state-machine) and the [safety rules](docs/SECURITY.md).
+Automatic remote shutdown requires fresh on-battery readings that meet the device’s threshold. A restart or lost connection can’t trigger it. Once a command may have reached the device, PowerAcorn won’t send it again during that outage. See [how the outage logic works](docs/ARCHITECTURE.md#outage-state-machine) and the [safety rules](docs/SECURITY.md).
+
+**Shutdown → Other devices → Test shutdown** lets an administrator send the saved SSH command once while the UPS is on utility power. This can turn the device off immediately. Use **Test connection** for a read-only check. See [testing a device](docs/INSTALL.md#test-a-real-shutdown).
 
 ## Where to start in the code
 

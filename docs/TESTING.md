@@ -10,6 +10,12 @@ Run `cd ui && npm run test:e2e -- -g "runtime reference|shutdown markers|guest m
 
 After `make build`, run `cd ui && npm run test:e2e -- -g "date and time|installed page layout|battery review estimate"`. Fixtures exercise both setup routes, clock and date choices, local midnight, leap days west of UTC, storage failures, tab synchronization and the Preferences layout down to 320 px.
 
+## Manual SSH shutdown
+
+Run `go test -race ./internal/live ./internal/web ./internal/ipc ./internal/protection ./internal/relay` and, after building the dashboard and binary, `cd ui && npm run test:e2e -- -g "manual shutdown|per-device shutdown controls|Release tools and shutdown history"`. The loopback SSH recorder captures command strings without invoking programs. The browser fixtures intercept test requests.
+
+Check direct and sudo execution, an incorrect password, a changed key, stale settings, stale readings, loss of utility during login, concurrent submissions, rejection and a dropped reply. Confirm a manual test leaves automatic settings intact and the next outage still works. Only an operator testing their own equipment can verify physical power-off and restart.
+
 ## Refresh the screenshots
 
 Run these commands from PowerAcorn-Dev with Node 24. Playwright uses the embedded dashboard in `internal/web/dist`. Run `make ui` first if you changed the UI and still need to rebuild those files.

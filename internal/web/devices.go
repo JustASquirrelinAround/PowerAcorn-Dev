@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"time"
 
+	"poweracorn/internal/history"
 	"poweracorn/internal/protection"
 )
 
@@ -26,6 +28,61 @@ func (s operationSettings) threshold(name string) protection.Threshold {
 		return protection.Threshold{Trigger: trigger, Limit: draft.Runtime + draft.Charge + draft.Elapsed}
 	}
 	return protection.Threshold{Trigger: "charge", Limit: 20}
+}
+
+func (s operationSettings) devicePlan(name string) *protection.DevicePlan {
+	d := s.Devices[name]
+	if d.Adapter != "ssh" || d.SSH == nil {
+		return nil
+	}
+	return &protection.DevicePlan{Name: name, Account: d.SSH.account(), Command: d.SSH.Shutdown, UPS: d.UPS, Threshold: s.threshold(name)}
+}
+
+// This separate POST cannot be triggered by reading status or changing a switch.
+// Only the saved mapping supplies the endpoint, pin, account and command.
+func (s *Server) testDeviceShutdown(w http.ResponseWriter, r *http.Request) {
+	if !s.installedAdmin(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		problem(w, "Method denied", http.StatusMethodNotAllowed)
+		return
+	}
+	var input struct {
+		Name     string `json:"name"`
+		Revision string `json:"revision"`
+		Password string `json:"password"`
+	}
+	if !checkOrigin(w, r) || !requestJSON(w, r, 2048, &input) || !s.reauthenticate(w, r, input.Password) {
+		return
+	}
+	if s.DeviceControl == nil || http.NewResponseController(w).SetWriteDeadline(time.Now().Add(18*time.Second)) != nil {
+		problem(w, "Shutdown testing is unavailable. Nothing was sent.", http.StatusServiceUnavailable)
+		return
+	}
+	// Reject concurrent submissions instead of dispatching a queued test.
+	if !s.settings.mu.TryLock() {
+		problem(w, "Device settings are busy. No new command was sent.", http.StatusConflict)
+		return
+	}
+	defer s.settings.mu.Unlock()
+	saved, err := s.settings.load()
+	if err != nil || input.Revision != saved.Revision {
+		problem(w, "Device settings changed. Reload and review the command before testing.", http.StatusConflict)
+		return
+	}
+	q := protection.Request{Action: protection.TestShutdown, Device: saved.Settings.devicePlan(input.Name)}
+	if !q.Valid() {
+		problem(w, "Save the device’s SSH login and shutdown command first.", http.StatusConflict)
+		return
+	}
+	result, err := s.DeviceControl(r.Context(), q)
+	s.audit(r, q.Action, err == nil && result.Test != nil && result.Test.Kind == history.ShutdownOK)
+	if err != nil || result.Test == nil {
+		problem(w, "No reply from the shutdown test. Check the device before trying again.", http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, result.Test)
 }
 
 func (s *Server) deviceShutdown(w http.ResponseWriter, r *http.Request) {
@@ -63,13 +120,12 @@ func (s *Server) deviceShutdown(w http.ResponseWriter, r *http.Request) {
 				problem(w, "Device settings changed. Reload before turning on shutdown.", 409)
 				return
 			}
-			d := saved.Settings.Devices[input.Name]
-			if d.Adapter != "ssh" || d.SSH == nil {
+			q.Device = saved.Settings.devicePlan(input.Name)
+			if q.Device == nil {
 				problem(w, "Set up SSH for this device first.", 409)
 				return
 			}
 			q.Action = protection.TurnOn
-			q.Device = &protection.DevicePlan{Name: input.Name, Account: d.SSH.account(), Command: d.SSH.Shutdown, UPS: d.UPS, Threshold: saved.Settings.threshold(input.Name)}
 		}
 		if !q.Valid() {
 			problem(w, "Save the SSH account, command and shutdown threshold first.", 409)

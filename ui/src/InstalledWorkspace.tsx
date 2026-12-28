@@ -193,7 +193,7 @@ export function Access() {
     <section className="notice ups-setup account-password" aria-labelledby="password-heading">
       <h2 id="password-heading">Change administrator password</h2>
       <p>Changing the password signs out all browsers. Sign in again with the new password.</p>
-      <p>You’ll also need your password to enable shutdown, change an active device’s address, login or command, restore settings, manage API tokens or remove a USB UPS.</p>
+      <p>You’ll also need your password to enable or test shutdown, change an active device’s address, login or command, restore settings, manage API tokens or remove a USB UPS.</p>
       <Button className="action" onClick={() => setOpen(true)}>Change password</Button>
       {open && <EditDialog title="Change password" busy={saving} close={() => { setOpen(false); setError('') }}>
         <form className="name-editor" method="post" action={endpoint} onSubmit={changePassword}>

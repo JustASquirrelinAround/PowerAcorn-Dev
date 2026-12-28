@@ -36,6 +36,7 @@ For a NAS running a NUT monitor, select **Its own NUT client** under **Shutdown 
 | Keep longer reading history | History → Readings | Select **Change** below the chart to keep hourly samples for 7 or 30 days. |
 | Keep track of the battery | UPS devices | Choose **Edit → Edit dates**, adjust **Review after** to match the battery manual, then choose **Use date** and **Save service record**. |
 | Protect the PowerAcorn server | Shutdown → This server | Check the UPS powering this server and the status of the native NUT monitor. |
+| Test a real shutdown | Shutdown → Other devices | [Test shutdown](INSTALL.md#test-a-real-shutdown) can turn the device off now. Confirm with your administrator password. |
 | Check a router or NAS | Shutdown → Other devices | **Test connection** checks login and permissions without requesting shutdown. |
 | Check when a device would shut down | Shutdown → Other devices | **Preview** shows the threshold and command without connecting. |
 | Get email alerts | Alerts | Choose **Set up email alerts**. Use **Choose events** to filter Recent alerts without changing email delivery. Use **Refresh** to see new alerts. Expand **Advanced email settings** for a custom port or private relay. |

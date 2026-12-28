@@ -31,7 +31,13 @@ func start(t *testing.T, uid uint32, sample monitor.Snapshot, recent func(contex
 				s.Test = "queued"
 			}
 			return s, nil
-		}, probe, keys, func(_ context.Context, q protection.Request) (protection.Status, error) {
+		}, probe, keys, func(ctx context.Context, q protection.Request) (protection.Status, error) {
+			if q.Action == protection.TestShutdown {
+				if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) < 12*time.Second {
+					return protection.Status{}, context.DeadlineExceeded
+				}
+				return protection.Status{Test: &protection.TestResult{Kind: history.ShutdownUnknown, Detail: "test reply"}}, nil
+			}
 			return protection.Status{Devices: map[string]protection.DeviceState{"NAS": {Enabled: q.Action == protection.Devices}}}, nil
 
 		})
@@ -326,6 +332,16 @@ func TestShutdownSocket(t *testing.T) {
 		if _, err := Protection(t.Context(), path, uid, q); err == nil {
 			t.Fatal(q)
 		}
+	}
+	manual := protection.Request{Action: protection.TestShutdown, Device: &protection.DevicePlan{
+		Name: "NAS", UPS: "rack", Command: "/sbin/poweroff", Threshold: protection.Threshold{Trigger: "charge", Limit: 35},
+		Account: sshcheck.Account{User: "ups", Target: sshcheck.Target{Endpoint: "192.168.1.2:22", Fingerprint: "SHA256:" + strings.Repeat("A", 43)}},
+	}}
+	if got, err := Protection(t.Context(), path, uid, manual); err != nil || got.Test == nil || got.Test.Kind != history.ShutdownUnknown {
+		t.Fatal("manual result", got, err)
+	}
+	if _, err := Protection(t.Context(), path, uid+1, manual); err == nil {
+		t.Fatal("accepted wrong peer")
 	}
 	q := protection.Request{Action: protection.TurnOff, Names: []string{"NAS"}}
 	if got, err := Protection(t.Context(), path, uid, q); err != nil || got.Devices["NAS"].Enabled {

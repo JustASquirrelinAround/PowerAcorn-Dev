@@ -26,9 +26,13 @@ func messageParts(t *testing.T, raw []byte, event Message) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	subject := "PowerAcorn - " + strings.ReplaceAll(event.Kind, "_", " ")
+	if strings.HasPrefix(event.Detail, "Manual test · ") {
+		subject = "PowerAcorn - Manual test - " + strings.ReplaceAll(event.Kind, "_", " ")
+	}
 	date, err := msg.Header.Date()
 	if err != nil || !date.Equal(event.At.Truncate(time.Second)) ||
-		msg.Header.Get("Subject") != "PowerAcorn - "+strings.ReplaceAll(event.Kind, "_", " ") ||
+		msg.Header.Get("Subject") != subject ||
 		msg.Header.Get("Message-ID") != "<"+event.ID+"@poweracorn.local>" ||
 		msg.Header.Get("MIME-Version") != "1.0" {
 		t.Fatal("unexpected headers", msg.Header)
@@ -101,6 +105,12 @@ func TestNotificationEmail(t *testing.T) {
 			plain: []string{"NAS <2>", "Check device"},
 			rich:  []string{"NAS &lt;2&gt;", "Check device", "Shutdown sent"},
 			omit:  []string{"Battery charge"},
+		},
+		{
+			event: Message{Kind: "shutdown_uncertain", Device: "rack", Target: "Router", Detail: "Manual test · No response"},
+			plain: []string{"Manual test", "won’t retry this test"},
+			rich:  []string{"Manual shutdown test", "won’t retry this test"},
+			omit:  []string{"during this outage"},
 		},
 		{
 			event: Message{Kind: "battery_review", Device: "rack", Detail: "2027-04-01"},

@@ -31,6 +31,9 @@ const sshKeyQuery = "ssh-key.v1 "
 const maxQuery = 640
 const maxSSHKeyQuery = 704 // Full IPv6 endpoint and base64-encoded 256-byte password.
 const protectionQuery = "device-shutdown.v1 "
+
+// Allow the full 12-second SSH attempt and a bounded journal write.
+const shutdownTestTimeout = 14 * time.Second
 const mailAction = "mail-route.v1 "
 const maxMailQuery = 16 << 10
 const maxDeviceQuery = 32 << 10
@@ -122,7 +125,14 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 					if !decodeRequest(operation[len(protectionQuery):], &q) || !q.Valid() {
 						return
 					}
-					request, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
+					limit := 750 * time.Millisecond
+					if q.Action == protection.TestShutdown {
+						limit = shutdownTestTimeout
+						if c.SetWriteDeadline(time.Now().Add(limit+time.Second)) != nil {
+							return
+						}
+					}
+					request, cancel := context.WithTimeout(ctx, limit)
 					defer cancel()
 					reply, err = control(request, q)
 					if err != nil {
@@ -380,6 +390,10 @@ func Protection(ctx context.Context, path string, uid uint32, q protection.Reque
 	if !q.Valid() || err != nil || len(raw)+len(protectionQuery) > maxDeviceQuery {
 		return status, errors.New("invalid shutdown request")
 	}
-	err = fetch(ctx, path, uid, protectionQuery+string(raw), time.Second, &status)
+	limit := time.Second
+	if q.Action == protection.TestShutdown {
+		limit = shutdownTestTimeout + 2*time.Second
+	}
+	err = fetch(ctx, path, uid, protectionQuery+string(raw), limit, &status)
 	return status, err
 }

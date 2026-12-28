@@ -158,6 +158,14 @@ async function capture(page: Page, width: number, dark: boolean) {
     const file = desktop && views.some(([id]) => id === label) ? join(gallery, label + suffix) : dev(label)
     await page.screenshot({ ...options, path: file, fullPage: true })
     if (includeReview && file !== dev(label)) copyFileSync(file, dev(label))
+    if (includeReview && label === 'device-shutdown') {
+      await page.getByRole('region', { name: 'Router' }).getByRole('button', { name: /Test shutdown/ }).click()
+      const dialog = page.getByRole('alertdialog')
+      await expect(dialog.getByLabel('Administrator password')).toBeEmpty()
+      await settle(page)
+      await page.screenshot({ ...options, path: dev('shutdown-test') })
+      await dialog.getByRole('button', { name: 'Close' }).click()
+    }
   }
   if (includeReview) {
     await page.goto(origin + '/guest')

@@ -6,7 +6,7 @@ Read README.md and the documentation in docs, especially ARCHITECTURE, REQUIREME
 
 ## Product safety rules
 
-1. Only fresh, verified on-battery readings meeting the user's threshold can cause remote shutdown. Never act on a restart, missing data or a lost connection. Resume a recorded outage after restart only with fresh evidence. Retry connection failures only before dispatch. Never repeat a sent request during that outage.
+1. Only fresh, verified on-battery readings meeting the user's threshold can cause automatic remote shutdown. Never act on a restart, missing data or a lost connection. Resume a recorded outage after restart only with fresh evidence. Retry connection failures only before dispatch. Never repeat a sent request during that outage.
 2. Native NUT shutdown of this server stays independent of PowerAcorn.
 3. Use SSH trust on first use. Show and save the first fingerprint. Warn and block on a change.
 4. Encrypt saved device passwords. Never redisplay or log them.
@@ -16,7 +16,7 @@ Before adding any security control, identify the realistic home LAN attack it st
 
 ## Product experience
 
-Use one Off/On switch, Test connection (login and read-only permission queries, never run the shutdown command) and Preview (local explanation) per SSH device. Offer editable Synology, UniFi and generic Linux presets. No signed operator grants, witnesses, generations, device or firmware gates, fixed trigger, mode selector, rehearsal tools, background watches, maintenance controls, redundant supplies, estimates or power-on plans. Recommend “turn on when power returns” on the device. For uncertain delivery log “Shutdown sent, couldn't confirm” and continue. Never block the next outage.
+Use one Off/On switch, Test connection (login and read-only permission queries, never run the shutdown command) and Preview (local explanation) per SSH device. Keep Test shutdown separate. Only an installed administrator confirming the password for this one action can send the saved command during verified utility power. Never retry a manual test or change automatic protection as a side effect. Offer editable Synology, UniFi and generic Linux presets. No signed operator grants, witnesses, generations, device or firmware gates, fixed trigger, mode selector, rehearsal tools, background watches, maintenance controls, redundant supplies, estimates or power-on plans. Recommend “turn on when power returns” on the device. For uncertain delivery log “Shutdown sent, couldn't confirm” and continue. Never block the next outage.
 
 ## Engineering workflow
 

@@ -62,7 +62,7 @@ export async function rackPreview(browser: Browser, site: string, assets: string
     return route.fulfill({ path })
   })
   await page.goto(origin)
-  await page.locator('.screen img').waitFor()
+  await page.locator('[data-project="poweracorn"] .screen img').waitFor()
   await save(page, join(assets, 'og.png'))
   assert.deepEqual(blocked, [])
 }

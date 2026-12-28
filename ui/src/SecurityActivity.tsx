@@ -7,6 +7,7 @@ import RecordTable from './RecordTable'
 
 const actions = {
   'sample-retention': 'Change reading history',
+  'device-shutdown-test': 'Test device shutdown',
   'device-on': 'Turn on device shutdown', 'device-off': 'Turn off device shutdown',
   'approve-ssh': 'Approve SSH host', 'revoke-ssh': 'Revoke SSH approval', 'import-ssh-key': 'Import SSH key',
   'check-ssh-host': 'Verify SSH host',

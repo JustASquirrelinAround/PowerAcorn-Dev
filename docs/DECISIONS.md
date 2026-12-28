@@ -314,3 +314,7 @@ The signed preview commit follows the source commit. Trigger provenance from a D
 The React plugin now requires Vite 8. Group major updates to the pair so the lockfile can satisfy both packages. Vite 8 uses Rolldown. Keep React and its scheduler in a separate chunk and count the Rolldown runtime in About and the SBOM. An import that only re-exports Radix controls can disappear from the final JavaScript. Count the controls that ship and keep the extra package notice for reference.
 
 Rebuild the embedded assets and inventory with `make ui` when reviewing dashboard dependencies. Keep the static stylesheet transforms for Radix and Sonner so the dashboard works under the existing content security policy.
+
+## One-time SSH shutdown test
+
+An SSH permission check cannot tell a user whether a NAS or router will actually power off. Keep the existing read-only check and provide a separate administrator-confirmed action that sends the saved command once, even with automatic shutdown off. Use verified utility power so testing cannot compete with an outage on that UPS. Keep this request out of the outage state machine so a test never arms a device, consumes a future shutdown or schedules a retry. An SSH exit status describes the command. Physical power-off still needs direct observation.

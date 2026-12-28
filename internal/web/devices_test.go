@@ -1,12 +1,15 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"poweracorn/internal/history"
 	"poweracorn/internal/monitor"
 	"poweracorn/internal/protection"
 	"poweracorn/internal/setup"
@@ -365,4 +368,79 @@ func TestDeviceWizardCredentialLifecycle(t *testing.T) {
 	pin = other
 	device.SSH.User = "another"
 	save(deviceEdit{To: "Other", SSHPassword: " fixture-only "}, device, 409, "discover")
+}
+
+func TestManualShutdownRequiresCurrentAdminAndSavedDevice(t *testing.T) {
+	s, cookie := installedFixture(t, &monitor.Snapshot{})
+	configureTestPassword(s, sessionFixturePassword)
+	settings := emptyOperations(t)
+	settings.Devices["Gateway"] = protectedDevice{UPS: "rack", Adapter: "ssh", Address: "router.lan", SSH: &sshSettings{IP: "192.168.1.20", Port: 2222, User: "backup", Fingerprint: "SHA256:" + strings.Repeat("A", 43), Shutdown: "/sbin/poweroff"}}
+	settings.Devices["Client"] = protectedDevice{UPS: "rack", Adapter: "native-nut", Address: "desktop.lan"}
+	if err := writeState(s.settings.dir, settingsFile, settings); err != nil {
+		t.Fatal(err)
+	}
+	revision := settingVersion(settings).Revision
+	calls := 0
+	s.DeviceControl = func(_ context.Context, q protection.Request) (protection.Status, error) {
+		calls++
+		if !q.Valid() || q.Action != protection.TestShutdown || q.Device.Name != "Gateway" || q.Device.Account.Endpoint != "192.168.1.20:2222" || q.Device.Account.User != "backup" || q.Device.Command != "/sbin/poweroff" || q.Device.UPS != "rack" {
+			t.Fatal("did not use saved plan")
+		}
+		if calls > 1 {
+			return protection.Status{}, context.DeadlineExceeded
+		}
+		return protection.Status{Test: &protection.TestResult{Kind: history.ShutdownOK, Detail: "Shutdown command completed."}}, nil
+	}
+	input := map[string]string{"name": "Gateway", "revision": revision, "password": sessionFixturePassword}
+	request := func(method, origin string, c *http.Cookie, want int) {
+		t.Helper()
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(method, "https://"+Host+devicePath+"-test", bytes.NewReader(body))
+		r.Header.Set("Origin", origin)
+		if c != nil {
+			r.AddCookie(c)
+		}
+		w := streamRecorder{httptest.NewRecorder()}
+		s.ServeHTTP(w, r)
+		if w.Code != want || strings.Contains(w.Body.String(), sessionFixturePassword) || want == 200 && !strings.Contains(w.Body.String(), history.ShutdownOK) {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	post := func(want int) { t.Helper(); request("POST", sessionTestOrigin, cookie, want) }
+	request("POST", sessionTestOrigin, nil, 401)
+	request("GET", sessionTestOrigin, cookie, 405)
+	request("POST", "https://other.invalid", cookie, 403)
+	input["command"] = "override"
+	post(400)
+	delete(input, "command")
+	input["password"] = "wrong"
+	post(401)
+	input["password"] = sessionFixturePassword
+	input["revision"] = "old"
+	post(409)
+	input["revision"] = revision
+	input["name"] = "Client"
+	post(409)
+	input["name"] = "Gateway"
+	s.settings.mu.Lock()
+	post(409)
+	s.settings.mu.Unlock()
+	if calls != 0 {
+		t.Fatal("rejected requests reached automation")
+	}
+	post(200)
+	delete(input, "password")
+	post(401)
+	input["password"] = sessionFixturePassword
+	post(502)
+	if calls != 2 {
+		t.Fatal("unexpected number of submissions", calls)
+	}
+	events, err := s.readAudit()
+	if err != nil || len(events) < 3 || events[len(events)-1].Success || events[len(events)-1].Action != protection.TestShutdown || !events[len(events)-3].Success {
+		t.Fatal("test outcomes missing from security activity")
+	}
 }

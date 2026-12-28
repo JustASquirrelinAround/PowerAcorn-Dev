@@ -4,7 +4,7 @@ PowerAcorn runs inside a home or small office. Keep it off the public internet. 
 
 ## Five rules
 
-1. **Power evidence.** Only fresh NUT readings that say the UPS is on battery and meet the selected threshold can cause a shutdown. Recheck before sending. Application, host and NUT restarts, missing readings and lost connections are never triggers. Resume recorded progress on fresh on-battery evidence. Do not count unobserved time. Pause elapsed battery time through a gap of up to eight seconds from the last good poll. Reset it on a longer gap or observed utility power. A brief restoration during a gap may be invisible. Require two consecutive verified battery polls before proceeding again. Only a fresh utility reading clears a sent request.
+1. **Power evidence.** Only fresh NUT readings that say the UPS is on battery and meet the selected threshold can cause an automatic shutdown. Recheck before sending. Application, host and NUT restarts, missing readings and lost connections are never triggers. Resume recorded progress on fresh on-battery evidence. Do not count unobserved time. Pause elapsed battery time through a gap of up to eight seconds from the last good poll. Reset it on a longer gap or observed utility power. A brief restoration during a gap may be invisible. Require two consecutive verified battery polls before proceeding again. Only a fresh utility reading clears a sent request.
 2. **Separate host protection.** Native NUT protects this server even when every PowerAcorn service is stopped. The remote device switch never changes NUT or cycles an outlet.
 3. **Trust on first use.** On the first SSH connection, show and store the fingerprint. Register the endpoint and pin during the device save without a separate approval step. Later connections must match it before sending a password. Block and explain a changed key. Never replace it silently. A device impersonating the real one at first contact can still be trusted, so set up devices on a known network.
 4. **Saved passwords.** Encrypt device passwords and never show them again. Keep them out of logs, backups, previews and command fields.
@@ -17,6 +17,12 @@ Anyone allowed to view the monitor can see the running version and short source 
 ## When a device drops the connection
 
 Retry a failed connection or login at most twice while fresh readings still qualify. Block a changed fingerprint. Record the attempt durably before sending the SSH execution request. If the final power check fails before SSH starts, cancel that reservation and require fresh readings again. Keep the reservation if cancellation cannot be saved. Log “Shutdown sent, couldn't confirm” if a request may have reached the device. A disconnect does not prove shutdown. Remember the attempt for this outage, keep working through other devices and allow the next outage normally. No witness or manual clearance is required.
+
+## One-time shutdown test
+
+An installed administrator can request a real shutdown from **Other devices** while the mapped local UPS has fresh, verified utility power. Check power before SSH login and again immediately before sending. Testing never changes the automatic switch or consumes an outage attempt.
+
+Require the current administrator password on every test. This keeps someone at an unlocked dashboard from turning off the router. The same-origin HTTPS request identifies one saved device and settings revision. Reject changed settings and browser-supplied commands. Use the same SSH pin, encrypted credential and sudo handling as automatic shutdown. Never queue or retry the test. Treat a missing reply as uncertain.
 
 ## Checking permissions
 

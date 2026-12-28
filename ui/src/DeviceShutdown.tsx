@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Button, TextField } from '@radix-ui/themes'
 import { toast } from 'sonner'
 import { jsonBody, jsonRequest, requestMessage } from './api'
+import ShutdownTest from './ShutdownTest'
 import EditDialog from './EditDialog'
 import { Choice, Option, Toggle } from './Fields'
 import { input, shutdownEndpoint as path, type ShutdownStates as States, type Operations, type Threshold } from './operations'
@@ -123,7 +124,7 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
   const [saving, setSaving] = useState(false)
   const [unreachable, setUnreachable] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const [dialog, setDialog] = useState<{ name: string; type: 'enable' | 'preview' | 'test' }>()
+  const [dialog, setDialog] = useState<{ name: string; type: 'enable' | 'preview' | 'test' | 'shutdown' }>()
   const [report, setReport] = useState<LoginReport>()
   const serial = useRef(0)
   const rows = Object.entries(settings.devices)
@@ -215,6 +216,8 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
           {d.ssh ? <>
             <Button className="secondary-action" disabled={saving || busy} onClick={() => d.ssh?.fingerprint ? void test(name) : edit(name, on)}>Test connection</Button>
             <Button className="secondary-action" disabled={saving || busy} onClick={() => { setError(''); setDialog({ name, type: 'preview' }) }}>Preview</Button>
+            {ready && <Button className="secondary-action test-shutdown" disabled={saving || busy}
+              onClick={() => { setError(''); setDialog({ name, type: 'shutdown' }) }}>Test shutdown…</Button>}
           </> : d.adapter === 'ssh' ? <Button className="secondary-action" onClick={() => edit(name)}>Set up SSH</Button> :
             <Button variant="ghost" className="secondary-action" onClick={() => share(d.ups)}>NUT sharing</Button>}
         </div>
@@ -222,7 +225,10 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
         {state?.result && <p className="device-result" role="status">{state.result}</p>}
       </section>
     })}
-    {dialog && target?.ssh && <EditDialog title={dialog.type === 'test' ? 'Test connection' : dialog.type === 'preview' ? 'Shutdown preview' : 'Turn on shutdown for ' + dialog.name + '?'}
+    {dialog?.type === 'shutdown' && target?.ssh && <ShutdownTest
+      name={dialog.name} ssh={target.ssh} router={target.router} revision={revision} close={close}
+      telemetry={telemetry} ups={target.ups} upsName={displayName(target.ups, names)} />}
+    {dialog && dialog.type !== 'shutdown' && target?.ssh && <EditDialog title={dialog.type === 'test' ? 'Test connection' : dialog.type === 'preview' ? 'Shutdown preview' : 'Turn on shutdown for ' + dialog.name + '?'}
       busy={saving} close={close} confirmation={dialog.type === 'enable' ? 'This device can shut down automatically during a power outage.' : undefined}>
       {dialog.type === 'test' ? <>
         <p>{dialog.name} · {target.ssh.user}@{target.ssh.ip}</p>

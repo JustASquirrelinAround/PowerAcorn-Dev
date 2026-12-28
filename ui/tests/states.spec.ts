@@ -3514,6 +3514,80 @@ test('inactive managed primary removal needs confirmation and refreshes status',
   expect(removed).toBe(true)
 })
 
+test('manual shutdown needs confirmation for each real command and leaves the switch alone', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const settings = { batteries: {}, recovery: {}, shutdown: {}, notifications: [], devices: {
+    Gateway: { address: 'router.lan', adapter: 'ssh', ups: 'rack', router: true,
+      ssh: { user: 'backup', port: 22, ip: '192.168.1.1', fingerprint: 'SHA256:' + 'A'.repeat(43), shutdown: '/sbin/poweroff' } },
+    Desktop: { address: 'desktop.lan', adapter: 'native-nut', ups: 'rack' },
+  } }
+  const tests: object[] = []
+  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: 'r1', settings } }))
+  await page.route('**/api/v1/protected-devices/shutdown', route => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({ json: {} })
+  })
+  await page.route('**/api/v1/protected-devices/shutdown-test', route => {
+    const request = route.request()
+    expect(request.method()).toBe('POST')
+    tests.push(request.postDataJSON())
+    if (tests.length === 1) return route.fulfill({ status: 401, contentType: 'text/plain',
+      headers: { 'X-PowerAcorn-Error': '1' }, body: 'The administrator password was incorrect.' })
+    if (tests.length === 2) return route.fulfill({ json: { kind: 'shutdown_completed', detail: 'Shutdown command completed.' } })
+    if (tests.length === 3) return route.fulfill({ json: { kind: 'shutdown_uncertain', detail: "Shutdown sent, couldn't confirm" } })
+    return route.abort()
+  })
+  await signIn(page)
+  await openShutdown(page, 'Other devices')
+  const open = page.getByRole('button', { name: /Test shutdown/ })
+  const dialog = page.getByRole('alertdialog')
+  const submit = dialog.getByRole('button', { name: 'Shut down now' })
+  const password = dialog.getByLabel('Administrator password')
+  await expect(open).toHaveCount(1)
+  await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
+    { id: 'rack', state: 'on battery', flags: 'OB', charge: 80 },
+  ] })
+  await open.click()
+  await expect(dialog.getByRole('alert')).toContainText('Wait for a current utility power reading')
+  await expect(password).toHaveCount(0)
+  await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
+    { id: 'rack', state: 'online', flags: 'OL CHRG', charge: 80 },
+  ] })
+  await expect(dialog).toContainText('Shut down Gateway now?')
+  await expect(dialog).toContainText('real shutdown command')
+  await expect(dialog).toContainText('backup@192.168.1.1:22')
+  await expect(dialog).toContainText('/sbin/poweroff')
+  await expect(dialog).toContainText('may disconnect')
+  await captureSetup(page, info, 'test-shutdown', false)
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  await submit.click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(tests).toEqual([])
+  await open.click()
+  await password.fill('wrong')
+  await submit.click()
+  await expect(dialog.getByRole('alert')).toContainText('incorrect')
+  await expect(password).toHaveValue('')
+  await password.fill('fixture')
+  await submit.click()
+  await expect(dialog.getByRole('status')).toContainText('Check Gateway to confirm it powered off')
+  await expect(submit).toHaveCount(0)
+  expect(tests).toEqual(['wrong', 'fixture'].map(password => ({ name: 'Gateway', revision: 'r1', password })))
+  for (const message of ["Shutdown sent, couldn't confirm", 'No reply from the shutdown test']) {
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await open.click()
+    await expect(password).toHaveValue('')
+    await password.fill('fixture')
+    await submit.click()
+    await expect(dialog.getByRole('alert')).toContainText(message)
+    await expect(submit).toHaveCount(0)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('switch', { name: 'Shutdown for Gateway' })).not.toBeChecked()
+  expect(tests).toHaveLength(4)
+})
+
 test('per-device shutdown controls keep preview local and login separate from enabling', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Server rack UPS' })
   const changes: object[] = []
@@ -3564,7 +3638,7 @@ test('per-device shutdown controls keep preview local and login separate from en
       const style = getComputedStyle(button)
       return style.textDecorationLine === 'none' && style.borderStyle === 'solid' && button.getBoundingClientRect().height >= 44
     }))
-    expect(actions).toEqual([true, true])
+    expect(actions).toEqual([true, true, true])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   }
   await captureSetup(page, info, 'device-switches')
@@ -3803,7 +3877,7 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await installedProfile(page, { rack: 'Server rack UPS' })
   await page.route('**/api/v1/history', route => route.fulfill({ json: [
     { id: 3, at: '2026-12-01T07:56:00Z', device: 'rack', kind: 'battery_test', detail: 'Passed' },
-    { id: 2, at: '2026-12-01T07:55:00Z', device: 'rack', target: 'Gateway', kind: 'shutdown_uncertain', command: '/sbin/poweroff' },
+    { id: 2, at: '2026-12-01T07:55:00Z', device: 'rack', target: 'Gateway', kind: 'shutdown_uncertain', detail: "Manual test · Shutdown sent, couldn't confirm", command: '/sbin/poweroff' },
     { id: 1, at: '2026-12-01T07:49:00Z', device: 'rack', target: 'Storage', kind: 'shutdown_completed', command: 'sudo -n /usr/syno/sbin/synopoweroff' },
   ] }))
   await page.route('**/api/v1/system/updates', route => route.fulfill({ json: route.request().postDataJSON().token ?
@@ -3816,6 +3890,7 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await expect(page.getByText('Storage')).toBeVisible()
   await expect(page.getByText('Passed')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', /synopoweroff/)
+  await expect(page.locator('.shutdown-log')).toContainText("Manual test · Shutdown sent, couldn't confirm")
   await captureSetup(page, info, 'shutdown-history')
   await openSettings(page, 'About')
   await page.getByRole('button', { name: 'Check for updates' }).click()

@@ -195,7 +195,7 @@ function ShutdownHistory({ journal }: { journal: Journal }) {
     {!!rows.length && <ol className="shutdown-log">
       {rows.map(e => <li key={e.id}>
         <div><strong>{e.target}</strong> · {upsLabel(e, names)}<br /><Timestamp value={e.at} /></div>
-        <div><strong className={e.kind === 'shutdown_completed' ? 'success' : 'caution'}>{eventNames[e.kind]}</strong>
+        <div><strong className={e.kind === 'shutdown_completed' ? 'success' : 'caution'}>{e.kind === 'shutdown_failed' ? eventNames[e.kind] : e.detail || eventNames[e.kind]}</strong>
           {e.kind === 'shutdown_failed' && <p>{e.detail}</p>}
           <code>{e.command}</code>
         </div>

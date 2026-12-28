@@ -24,6 +24,12 @@ The browser talks to the web service over HTTPS. The web service uses typed requ
 
 Automation reads the UPS status from NUT and timestamps each sample. The web service sends readings to browsers using server-sent events. Automation keeps the event journal, samples and shutdown state in SQLite. The web service stores browser-managed settings separately. A service restart never counts as a change in utility power.
 
+## Manual SSH shutdown test
+
+The installed web service accepts a same-origin administrator POST at `/api/v1/protected-devices/shutdown-test` with a device name, settings revision and current administrator password. It checks the password locally and derives the plan under the settings lock. The automation socket carries the validated plan as `device-shutdown-test`. The password confirmation stays in the web service.
+
+Automation accepts one manual test at a time. It checks the local UPS for verified utility power before login and immediately before SSH execution. It uses the existing 12-second SSH delivery path with a separate final check. It never creates an outage, changes the switch or retries. The device manager remains available to the poller during the SSH exchange. The web service records security activity. The journal labels test outcomes **Manual test** and existing shutdown alert filters apply.
+
 ## Outage state machine
 Each enabled device tracks its own outage. The installed Linux poller passes local NUT snapshots to `internal/live`. Two consecutive verified battery polls establish continuity. Missing or conflicting data breaks continuity. A new process needs new readings. The service counts only observed time and rechecks the threshold just before the SSH request.
 

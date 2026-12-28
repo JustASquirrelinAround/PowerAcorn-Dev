@@ -5,6 +5,7 @@ package protection
 import "context"
 
 const Update = "device-update"
+const TestShutdown = "device-shutdown-test"
 
 type Request struct {
 	Action string      `json:"action"`
@@ -14,7 +15,7 @@ type Request struct {
 
 func (q Request) Valid() bool {
 	switch q.Action {
-	case TurnOn:
+	case TurnOn, TestShutdown:
 		return q.Device != nil && q.Device.Valid() && q.Names == nil
 	case Update:
 		return q.Device != nil && q.Device.Valid() && len(q.Names) == 1 && validNames(q.Names)
@@ -26,7 +27,13 @@ func (q Request) Valid() bool {
 	return false
 }
 
+type TestResult struct {
+	Kind   string `json:"kind"`
+	Detail string `json:"detail"`
+}
+
 type Status struct {
+	Test     *TestResult            `json:"test,omitempty"`
 	Devices  map[string]DeviceState `json:"devices"`
 	Conflict bool                   `json:"conflict,omitempty"`
 }

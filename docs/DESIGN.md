@@ -8,6 +8,8 @@ Keep Shutdown to **This server** and **Other devices**. Put the device, UPS, thr
 
 **Test connection** checks login and permissions without running the shutdown command. Separate login success from uncertain permissions. Offer the saved password for sudo as an explicit choice. **Preview** names the UPS and current status, trigger, command, host and username without contacting the device. Use the saved **This device provides the network** checkbox for routers and switches. Never infer this role from the device name. Honor an explicit choice even after a preset change. Show possible loss of access in Preview and before enabling either affected device. Suggest 10% charge for a new UniFi console and preserve custom thresholds. Explain that users should enable “turn on when power returns” on each device. For a lost reply show “Shutdown sent, couldn't confirm”. Continue normally on future outages.
 
+Keep **Test shutdown…** visually separate from the read-only buttons. Show the device name, SSH account, address, port and saved command before asking for the administrator password. Explain that the device may turn off immediately, including when automatic shutdown is off. Warn about losing network access on a router. Only offer **Shut down now** on verified utility power. After submission, distinguish an acknowledged command from actual power loss and never offer an automatic retry.
+
 Keep test modes, rehearsals, maintenance, background watches, scenario tools, current-reading checks, power-on plans, redundant power, shutdown estimates and arming workflows out of the interface. Show useful next steps inline. Use the same device order on phones and desktops.
 
 ## Identity

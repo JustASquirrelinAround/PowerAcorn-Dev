@@ -1,4 +1,4 @@
-// Package live runs per-device shutdown only in the installed NUT poller.
+// Package live delivers automatic and administrator-requested shutdowns in installed automation.
 package live
 
 import (
@@ -51,6 +51,7 @@ type device struct {
 }
 
 type manager struct {
+	testMu   sync.Mutex // Never queue a second manual test behind a slow login.
 	mu       sync.Mutex
 	db       *sql.DB
 	devices  map[string]*device
@@ -194,6 +195,9 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 	var r protection.Status
 	if !q.Valid() {
 		return r, unavailable
+	}
+	if q.Action == protection.TestShutdown {
+		return a.testShutdown(ctx, *q.Device), nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -456,6 +460,60 @@ func (a *manager) resetTimer(ctx context.Context, d *device) {
 	}
 }
 
+func shutdownKind(result string) string {
+	switch result {
+	case unknown:
+		return history.ShutdownUnknown
+	case completed:
+		return history.ShutdownOK
+	default:
+		return history.ShutdownFailed
+	}
+}
+
+// A manual test is one foreground request, never a plan or a synthetic outage.
+// Leave the automatic switch, timers, retries and outage records untouched.
+func (a *manager) testShutdown(ctx context.Context, plan protection.DevicePlan) protection.Status {
+	const noPower = "Nothing sent. The UPS must have fresh readings and be on utility power for a shutdown test."
+	result := protection.TestResult{Kind: history.ShutdownFailed, Detail: noPower}
+	status := protection.Status{Test: &result}
+	if !a.testMu.TryLock() {
+		result.Detail = "Another shutdown test is running. No second command was sent."
+		return status
+	}
+	defer a.testMu.Unlock()
+	online := func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for _, d := range a.devices {
+			if d.Plan.Account.Endpoint != plan.Account.Endpoint {
+				continue
+			}
+			if d.sending {
+				result.Detail = "Automatic shutdown is in progress. No test command was sent."
+				return false
+			}
+			if d.Plan.UPS != plan.UPS {
+				result.Detail = "This address uses a different UPS for automatic shutdown. Check the device settings."
+				return false
+			}
+		}
+		return ctx.Err() == nil && a.reading(a.snapshot(), plan.UPS).VerifiedPower() == "online"
+	}
+	if !online() {
+		return status
+	}
+	detail := a.send(ctx, record{Plan: plan}, online)
+	if detail == "" {
+		return status
+	}
+	result.Kind, result.Detail = shutdownKind(detail), detail
+	if a.report != nil {
+		a.report(ctx, plan.UPS, plan.Name, plan.Command, result.Kind, "Manual test · "+detail)
+	}
+	return status
+}
+
 // Off, edits and the last check before SSH submission share the same lock.
 // Persist an uncertain result before the request so a crash cannot replay it.
 func (a *manager) attempt(ctx context.Context, d *device, r record, before monitor.Device, sampled time.Time) {
@@ -501,13 +559,7 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 		return false
 	}
 	result := a.send(ctx, r, claim)
-	kind := history.ShutdownFailed
-	switch result {
-	case unknown:
-		kind = history.ShutdownUnknown
-	case completed:
-		kind = history.ShutdownOK
-	}
+	kind := shutdownKind(result)
 	// Register before Unlock so a slow journal never holds the control lock.
 	report := result != ""
 	defer func() {

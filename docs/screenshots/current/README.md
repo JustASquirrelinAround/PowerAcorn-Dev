@@ -14,6 +14,7 @@ The server rack UPS is on battery with 18 minutes left. The desktop shuts down a
 | History · Readings | [1280 px](history-trends-1280.png) | [768 px](history-trends-768.png) | [360 px](history-trends-360.png) |
 | History · Shutdowns | [1280 px](history-shutdowns-1280.png) | [768 px](history-shutdowns-768.png) | [360 px](history-shutdowns-360.png) |
 | Shutdown · This server | [1280 px](system-shutdown-1280.png) | [768 px](system-shutdown-768.png) | [360 px](system-shutdown-360.png) |
+| Shutdown · Test confirmation | [1280 px](shutdown-test-1280.png) | [768 px](shutdown-test-768.png) | [360 px](shutdown-test-360.png) |
 | Shutdown · Other devices | [1280 px](device-shutdown-1280.png) | [768 px](device-shutdown-768.png) | [360 px](device-shutdown-360.png) |
 | UPS devices and battery dates | [1280 px](battery-health-1280.png) | [768 px](battery-health-768.png) | [360 px](battery-health-360.png) |
 | Alerts | [1280 px](alerts-1280.png) | [768 px](alerts-768.png) | [360 px](alerts-360.png) |

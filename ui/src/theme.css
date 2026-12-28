@@ -540,6 +540,15 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .device-line .mode-switch { justify-self: end; display: grid; grid-template-columns: 1fr max-content; gap: .35rem .6rem; justify-items: end }
 .switch-label { grid-column: 1 / -1; color: var(--ink) }
 .device-line .device-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .55rem }
+.device-tools .test-shutdown:enabled {
+  margin-inline-start: auto;
+  color: var(--error-line);
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--error-line) 60%, var(--line));
+}
+.device-tools .test-shutdown:enabled:hover { background: var(--bg); border-color: var(--error-line) }
+.live-plan.shutdown-test { border-color: var(--error-line) }
+.live-plan.shutdown-test code { color: var(--ink) }
 .device-result, .device-return { grid-column: 1 / -1; margin: 0 }
 .device-return { border-top: 1px solid var(--line); padding-block: 1rem }
 @media (max-width: 40rem) {

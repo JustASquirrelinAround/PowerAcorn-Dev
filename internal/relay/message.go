@@ -186,7 +186,15 @@ func (c Config) render(m Message) ([]byte, error) {
 	if !validAddress(c.from) || !validAddress(c.to) || !safeEvent.MatchString(m.Kind) || !safeID.MatchString(m.ID) || len(m.Device) > 128 || len(m.Target) > 256 || len(m.Detail) > 256 {
 		return nil, errors.New("invalid mail fields")
 	}
+	subject := strings.ReplaceAll(m.Kind, "_", " ")
 	v := c.view(m)
+	if strings.HasPrefix(m.Kind, "shutdown_") && strings.HasPrefix(m.Detail, "Manual test · ") {
+		subject = "Manual test - " + subject
+		v.Category = "Manual shutdown test"
+		if m.Kind == "shutdown_uncertain" {
+			v.Summary = "Check the device directly. PowerAcorn won’t retry this test."
+		}
+	}
 	var html strings.Builder
 	if err := notification.Execute(&html, v); err != nil {
 		return nil, err
@@ -196,7 +204,7 @@ func (c Config) render(m Message) ([]byte, error) {
 	fmt.Fprintf(&raw, "From: %s\r\nTo: %s\r\nDate: %s\r\nMessage-ID: <%s@poweracorn.local>\r\n"+
 		"Subject: PowerAcorn - %s\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n",
-		c.from, c.to, m.At.UTC().Format(time.RFC1123Z), m.ID, strings.ReplaceAll(m.Kind, "_", " "), alternatives.Boundary())
+		c.from, c.to, m.At.UTC().Format(time.RFC1123Z), m.ID, subject, alternatives.Boundary())
 	if err := textPart(alternatives, "text/plain", c.plainText(m, v)); err != nil {
 		return nil, err
 	}
