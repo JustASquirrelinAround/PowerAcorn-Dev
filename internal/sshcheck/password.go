@@ -27,6 +27,9 @@ func (r KeyRequest) validPasswordAction() bool {
 	if r.Action == KeyCheckCommand {
 		return ValidCommand(r.Draft) && r.Secret == nil && validPasswordRevision(r.Expected)
 	}
+	if r.Action == TestPermission {
+		return r.Expected == "" && validSecret(r.Secret) && ValidCommand(r.Draft)
+	}
 	if r.Draft != "" {
 		return false
 	}

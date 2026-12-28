@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Button, TextField } from '@radix-ui/themes'
 import { toast } from 'sonner'
 import { jsonBody, jsonRequest, requestMessage } from './api'
+import { WindowsWarning } from './SSHFields'
 import ShutdownTest from './ShutdownTest'
 import EditDialog from './EditDialog'
 import { Choice, Option, Toggle } from './Fields'
@@ -47,7 +48,26 @@ export function condition({ trigger, limit }: Threshold) {
   }
 }
 
-export function ThresholdFields({ value, later }: { value: Threshold; later: boolean }) {
+type PowerSource = { telemetry: ReturnType<typeof useTelemetry>; ups: string }
+
+function TimingWarning({ telemetry, ups, value }: PowerSource & { value: Threshold }) {
+  const { connection, snapshot } = telemetry
+  const readings = connection === 'connected' && snapshot?.source === 'nut' && snapshot.quality === 'fresh'
+    ? snapshot.devices.find(d => d.id === ups && !d.remote && !d.quality)?.readings : undefined
+  const charge = readings?.['battery.charge.low']
+  const seconds = readings?.['battery.runtime.low']
+  let reason = ''
+  if (value.trigger === 'low-battery') reason = 'Waiting for low battery leaves little time.'
+  if (value.trigger === 'charge' && charge && value.limit <= charge + 5) reason = 'This UPS reports low battery at ' + charge + '%.'
+  if (value.trigger === 'runtime' && seconds && value.limit * 60 <= seconds + 60) {
+    const remaining = seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' seconds'
+    reason = 'This UPS reports low battery at ' + remaining + ' remaining.'
+  }
+  if (!reason || (value.trigger !== 'low-battery' && !value.limit)) return null
+  return <p className="caution" role="status">{reason} NUT may shut down the PowerAcorn server first. Choose an earlier trigger to give this device time to shut down.</p>
+}
+
+export function ThresholdFields({ value, later, telemetry, ups }: PowerSource & { value: Threshold; later: boolean }) {
   const [trigger, setTrigger] = useState(value.trigger)
   const [limit, setLimit] = useState<string>()
   const suggested = later && trigger === 'charge' ? 10 : trigger === value.trigger ? value.limit : trigger === 'charge' ? 20 : 5
@@ -61,6 +81,7 @@ export function ThresholdFields({ value, later }: { value: Threshold; later: boo
       <TextField.Root id="device-limit" key={trigger} required type="number" min={1} max={trigger === 'charge' ? 100 : 120}
         name="limit" value={limit ?? suggested} onChange={event => setLimit(event.target.value)} />
     </>}
+    <TimingWarning telemetry={telemetry} ups={ups} value={{ trigger, limit: Number(limit ?? suggested) }} />
     {trigger === 'time-on-battery' && <small>The timer resets when utility power returns.</small>}
   </>
 }
@@ -109,7 +130,10 @@ function Preview({ name, settings, names, states, telemetry }: Pick<Props, 'sett
       {ssh.shutdown ? <p>If {shutdownCondition(ups, threshold)}, PowerAcorn {states?.[name]?.enabled ? 'will' : 'would'} run <code>{ssh.shutdown}</code> on <bdi>{ssh.ip}</bdi> as user <bdi>{ssh.user}</bdi>.</p> : <p>Choose a shutdown command to complete this plan.</p>}
       {!reading && <small>Shutdown waits for fresh on-battery readings.</small>}
     </div>
+    <WindowsWarning command={ssh.shutdown} />
+    <TimingWarning telemetry={telemetry} ups={device.ups} value={threshold} />
     <NetworkWarning settings={settings} name={name} states={states} />
+    <p><small>Allow time for this device to shut down before the server. NUT’s forced shutdown signal (FSD) won’t start an SSH shutdown.</small></p>
     <p>{!states ? 'Shutdown status unavailable.' : states[name]?.enabled ? 'Shutdown is on.' : 'Shutdown is off. No command will run.'} Preview never connects to the device.</p>
   </>
 }
@@ -241,6 +265,8 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
           <strong>{dialog.name} · {target.ssh.user}@{target.ssh.ip}:{target.ssh.port}</strong>
           <p>When {shutdownCondition(displayName(target.ups, names), thresholdFor(settings, dialog.name))}, PowerAcorn will run <code>{target.ssh.shutdown}</code>.</p>
         </div>
+          <WindowsWarning command={target.ssh.shutdown} />
+          <TimingWarning telemetry={telemetry} ups={target.ups} value={thresholdFor(settings, dialog.name)} />
           <NetworkWarning settings={settings} name={dialog.name} states={states} />
           <form className="name-editor" onSubmit={event => {
             event.preventDefault()

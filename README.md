@@ -35,9 +35,17 @@ The Go executable embeds the React and TypeScript dashboard. On an installed ser
 
 Automatic remote shutdown requires fresh on-battery readings that meet the device’s threshold. A restart or lost connection can’t trigger it. Once a command may have reached the device, PowerAcorn won’t send it again during that outage. See [how the outage logic works](docs/ARCHITECTURE.md#outage-state-machine) and the [safety rules](docs/SECURITY.md).
 
+Choose a threshold that gives each device time to shut down before NUT stops this server. PowerAcorn never sends an SSH shutdown in response to NUT’s forced shutdown flag (FSD). Allow extra time for a router or switch that other devices depend on.
+
 **Shutdown → Other devices → Test shutdown** lets an administrator send the saved SSH command once while the UPS is on utility power. This can turn the device off immediately. Use **Test connection** for a read-only check. See [testing a device](docs/INSTALL.md#test-a-real-shutdown).
 
 The signed-in monitor shows when [protected devices respond again](docs/INSTALL.md#check-devices-after-an-outage). The [Windows and macOS guides](docs/INSTALL.md#protect-a-windows-pc-or-mac) cover SSH setup and read-only permission checks.
+
+New Windows setups force apps to close so a prompt about unsaved work can’t hold up shutdown. Unsaved work can be lost. Existing commands stay as saved.
+
+### Hardware checks
+
+The maintainer reported a successful manual SSH shutdown on a UniFi NAS and a successful SSH login on a Dream Machine SE running UniFi OS 6.0.19. Those are separate results. Neither confirms an automatic outage and recovery cycle. Treat device guides as suggestions until you’ve checked the exact hardware and software. See the [release checks](docs/ROADMAP.md#release-gates).
 
 ## Where to start in the code
 

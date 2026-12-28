@@ -47,7 +47,7 @@ export function migrate(backup: Backup, changes: Map<string, string>): Backup {
     },
   }
 }
-type DeviceEdit = { from: string; to: string; password?: string; sshPassword?: string; loginCheck?: string; expected?: string }
+type DeviceEdit = { from: string; to?: string; remove?: boolean; password?: string; sshPassword?: string; loginCheck?: string; expected?: string }
 export type SettingsEditor = {
   settings: Operations
   save: (settings: Operations, success: string, edit?: DeviceEdit) => Promise<boolean>

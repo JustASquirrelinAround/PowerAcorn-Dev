@@ -11,6 +11,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"poweracorn/internal/monitor"
+	"poweracorn/internal/protection"
 	"poweracorn/internal/setup"
 	"poweracorn/internal/sshcheck"
 )
@@ -436,4 +437,91 @@ func TestUnpinnedMappingIsStorageOnly(t *testing.T) {
 	}
 	doc.Settings.Devices["Storage"].SSH.Fingerprint = fixtureFingerprint
 	save()
+}
+
+func TestConfirmedDeviceRemoval(t *testing.T) {
+	for _, scenario := range []string{"ok", "stale", "shared", "off failed", "cleanup failed", "lookup failed"} {
+		t.Run(scenario, func(t *testing.T) {
+			s, cookie := installedFixture(t, &monitor.Snapshot{})
+			data := emptyOperations(t)
+			ssh := sshSettings{IP: "192.168.1.20", Port: 22, User: "ups", Fingerprint: fixtureFingerprint, Shutdown: "/sbin/poweroff"}
+			data.Devices["NAS"] = protectedDevice{Adapter: "ssh", UPS: "rack", Address: "nas.lan", SSH: &ssh}
+			if scenario == "shared" {
+				data.Devices["Shared"] = data.Devices["NAS"]
+			}
+			if err := writeState(s.settings.dir, settingsFile, data); err != nil {
+				t.Fatal(err)
+			}
+			current, err := s.settings.load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "stale" {
+				current.Revision = "old"
+			}
+			delete(data.Devices, "NAS")
+			off := false
+			s.DeviceControl = func(_ context.Context, q protection.Request) (protection.Status, error) {
+				if q.Action == protection.Devices || scenario == "off failed" {
+					return protection.Status{Devices: map[string]protection.DeviceState{"NAS": {Enabled: true}}}, nil
+				}
+				if q.Action != protection.TurnOff || strings.Join(q.Names, ",") != "NAS" {
+					t.Fatal(q.Action)
+				}
+				off = true
+				return protection.Status{}, nil
+			}
+			const public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+			key, _, _, _, err := gossh.ParseAuthorizedKey([]byte(public))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fingerprint := gossh.FingerprintSHA256(key)
+			const revision = "abcdef0123456789abcdef0123456789"
+			var removed []string
+			s.sshKey = func(_ context.Context, q sshcheck.KeyRequest) (sshcheck.KeyReply, error) {
+				if !q.Valid() || q.Account != ssh.account() || scenario == "shared" || scenario == "stale" {
+					t.Fatal("unexpected credential request")
+				}
+				if q.Action == sshcheck.KeyStatus {
+					if scenario == "lookup failed" {
+						return sshcheck.KeyReply{Result: sshcheck.Busy}, nil
+					}
+					if q.Purpose == sshcheck.PasswordPurpose {
+						return sshcheck.KeyReply{Result: sshcheck.PasswordReady, Revision: revision}, nil
+					}
+					return sshcheck.KeyReply{Result: sshcheck.KeyReady, Fingerprint: fingerprint, PublicKey: public}, nil
+				}
+				expected := fingerprint
+				if q.Purpose == sshcheck.PasswordPurpose {
+					expected = revision
+				}
+				if !off || q.Action != sshcheck.KeyRemove || q.Expected != expected {
+					t.Fatal("unsafe removal")
+				}
+				if scenario == "cleanup failed" {
+					return sshcheck.KeyReply{Result: sshcheck.KeyChanged}, nil
+				}
+				removed = append(removed, q.Purpose)
+				return sshcheck.KeyReply{Result: sshcheck.KeyRemoved}, nil
+			}
+			w := operationsRequest(t, s, cookie, "POST", settingsPath, sessionTestOrigin, map[string]any{"settings": data, "revision": current.Revision, "edit": deviceEdit{From: "NAS", Remove: true}})
+			after, err := s.settings.load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, present := after.Settings.Devices["NAS"]
+			success := scenario == "ok" || scenario == "shared"
+			if (w.Code == 200) != success || present == success || (success && !off) {
+				t.Fatal(w.Code, w.Body.String())
+			}
+			if scenario == "ok" {
+				if strings.Join(removed, ",") != ",sudo-list,password" {
+					t.Fatal(removed)
+				}
+			} else if len(removed) > 0 {
+				t.Fatal(removed)
+			}
+		})
+	}
 }

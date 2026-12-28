@@ -17,12 +17,12 @@ func TestReachabilityRecovery(t *testing.T) {
 	var events []string
 	var calls int
 	online := true
-	probe := func(_ context.Context, dest string) bool {
+	probe := func(_ context.Context, dest string, _ bool) probeResult {
 		if dest != f.plan.Account.Endpoint {
 			t.Error("unexpected destination")
 		}
 		calls++
-		return online
+		return probeResult{ok: online}
 	}
 	record := func(_ context.Context, ups, name, command, kind, detail string) {
 		if command == "" {
@@ -127,8 +127,95 @@ func TestRecoveryNeedsFreshRepliesFromEachDevice(t *testing.T) {
 
 func TestNoChecksOutsidePrivatePlans(t *testing.T) {
 	for _, ep := range []string{"nas.lan:22", "127.0.0.1:22", "[::1]:22", "192.0.2.1:22", "192.168.1.3:0", "[fd00::1%eth0]:22"} {
-		if reachable(t.Context(), ep) {
+		if !reachable(t.Context(), ep, true).deferred {
 			t.Fatal(ep)
 		}
 	}
+}
+
+func TestPortFallbackBacksOffWithoutInventingSamples(t *testing.T) {
+	f := fixture(t, "charge", 10)
+	o := readObservations(t.TempDir())
+	var ports, pings int
+	alive := true
+	probe := func(_ context.Context, _ string, allowed bool) probeResult {
+		pings++
+		if !allowed {
+			return probeResult{deferred: true}
+		}
+		ports++
+		return probeResult{ok: alive, tcp: true}
+	}
+	tick := func(flags string) {
+		f.step(flags, 70, 400)
+		f.a.checkLinks(t.Context(), &o, probe, 120*time.Minute)
+	}
+	var events []string
+	f.a.report = func(_ context.Context, _, _, _, kind, _ string) { events = append(events, kind) }
+	tick("OL")
+	l := o.Links[f.plan.Account.Endpoint]
+	first := l.LastSeen
+	for range 15 {
+		tick("OL")
+	}
+	if pings != 2 || ports != 1 || l.misses != 0 || l.checked != first || l.LastSeen != first {
+		t.Fatal("deferred check refreshed data", ports, pings, l)
+	}
+	for range 1785 {
+		tick("OL")
+	}
+	if pings != 121 || ports != 8 || l.backoff != maxBackoff {
+		t.Fatal("steady power cadence", pings, ports, l.backoff)
+	}
+	alive = false
+	for range 40 {
+		tick("OB")
+	}
+	if ports != 11 || l.DownSince.IsZero() {
+		t.Fatal("outage did not accelerate", ports)
+	}
+	tick("OL")
+	if o.Groups["rack"].Restored.IsZero() {
+		t.Fatal("restoration missed")
+	}
+	f.now = f.now.Add(120 * time.Minute)
+	tick("OL")
+	if !slices.Equal(events, []string{history.DeviceDown, history.StillDown}) || !l.checked.Equal(f.now) {
+		t.Fatal("late warning", events)
+	}
+	alive = true
+	f.now = f.now.Add(maxBackoff)
+	tick("OL")
+	if !slices.Equal(events, []string{history.DeviceDown, history.StillDown, history.DeviceBack, history.AllBack}) {
+		t.Fatal(events)
+	}
+}
+
+func TestAvailabilityDefersToAutomaticShutdown(t *testing.T) {
+	f := fixture(t, "charge", 35)
+	o := readObservations(t.TempDir())
+	f.step("OB", 30, 120)
+	called := false
+	f.a.checkLinks(t.Context(), &o, func(ctx context.Context, _ string, _ bool) probeResult {
+		called = true
+		f.step("OB", 30, 120)
+		if ctx.Err() == nil {
+			t.Error("in-flight probe was not canceled")
+		}
+		return probeResult{ok: true}
+	}, time.Minute)
+	f.expect(1, 1)
+	if !called || !o.Links[f.plan.Account.Endpoint].checked.IsZero() {
+		t.Fatal("used a canceled result")
+	}
+	d := f.a.devices["NAS"]
+	d.sending = true
+	blocked := func(context.Context, string, bool) probeResult {
+		t.Error("probe during shutdown")
+		return probeResult{}
+	}
+	f.a.checkLinks(t.Context(), &o, blocked, time.Minute)
+	d.sending, d.Attempted, d.Failures = false, false, 1
+	d.RetryAt = f.now.Add(retryDelay)
+	f.a.checkLinks(t.Context(), &o, blocked, time.Minute)
 }

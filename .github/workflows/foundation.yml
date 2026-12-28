@@ -44,9 +44,9 @@ jobs:
       - run: cd ui && npm audit --audit-level=high
       - name: Check preinstalled Chrome
         run: '"$PLAYWRIGHT_CHROMIUM_EXECUTABLE" --version'
-      - name: Check sign-in, monitoring, navigation, layout and accessibility
+      - name: Check sign-in, monitoring, device setup, shutdown and accessibility
         working-directory: ui
-        run: npm run test:e2e -- --grep 'dashboard.spec.ts|guest monitor uses|the HTTP monitor renders|sidebar lists|Reading chart|installed page layout'
+        run: npm run test:e2e -- --grep 'dashboard.spec.ts|guest monitor uses|the HTTP monitor renders|sidebar lists|Reading chart|installed page layout|installed workspaces save|one device save|key-only login|guided setup for|each SSH guide|per-device shutdown|manual shutdown|network role follows|network replies|confirmed removal'
       - run: docker run --rm -v "$PWD:/src:ro" ghcr.io/gitleaks/gitleaks:v8.24.2 dir /src --redact
 
   foundation:

@@ -328,3 +328,11 @@ Reuse the device editor, saved host key and password path for Windows and macOS.
 ## Verify the device login before saving
 
 A typo in the SSH password could leave an apparently configured device unreachable during an outage. Test the supplied login once before choosing timing. Confirming the password is local to the browser. The SSH test creates no persistent credential or host permission. The server uses a process-local HMAC key to bind the successful result to the session, settings revision, original mapping, SSH endpoint, fingerprint, username and exact password. This lets Save reject changed details without a second login or keeping an unsaved password on the server. Keep the separate permission check after command selection.
+
+## Build 40 · Checking the plan before an outage
+
+Keep the six steps and browser-side password confirmation. A successful login alone cannot tell us whether sudo or Windows will allow shutdown. Review checks the chosen command on the pinned device with the same read-only queries as Test connection. PowerAcorn can save an unconfirmed plan with shutdown off. A changed fingerprint blocks the login. A real test still requires a separate administrator confirmation.
+
+For unattended Windows computers, a save prompt can outlast the battery. Start OS shutdown immediately and explicitly request forced app closure with `/f`. Warn about losing unsaved work and keep existing commands unchanged. Synology and macOS suggest password-assisted sudo. Merge the duplicate systemd guide into Generic Linux.
+
+Keep last-reply information on utility power. Back off port connections even after success because devices that block ping can log every unauthenticated connection. Prioritize sending the shutdown command over collecting network status. Keep recovery checks running for late alerts.

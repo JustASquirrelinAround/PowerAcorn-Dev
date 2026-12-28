@@ -7,6 +7,19 @@ import type { SSHSettings } from './operations'
 const linuxAccount = 'Choose a Linux account that can shut down this computer with sudo. You’ll need its username and password.'
 const linuxHelp = 'This command uses systemctl to turn off the computer. Check that your Linux version uses systemd and has systemctl in /usr/bin.'
 
+const windows = 'shutdown.exe /s /t 0'
+const windowsForce = 'shutdown.exe /s /f /t 0'
+
+export function WindowsWarning({ command }: { command: string }) {
+  if (command.trim().toLowerCase() !== windowsForce) return null
+  return <p className="caution">Windows will force apps to close immediately. Unsaved work will be lost.</p>
+}
+
+function normalize(command: string) {
+  if ([windows, windowsForce].includes(command.toLowerCase())) return windows
+  return command.replace(/^sudo -S /, 'sudo -n ')
+}
+
 const templates = [
   {
     label: 'Custom command', command: '',
@@ -27,13 +40,13 @@ const templates = [
     help: 'Check that your version of UniFi OS supports /sbin/poweroff. If this console is your router, schedule it to shut down last.',
   },
   {
-    label: 'Synology NAS · DSM', command: 'sudo -n /usr/syno/sbin/synopoweroff',
+    label: 'Synology NAS · DSM', command: 'sudo -S /usr/syno/sbin/synopoweroff',
     steps: [
       'Sign in to DSM on the NAS. Open Control Panel → Terminal & SNMP → Terminal.',
       'Select Enable SSH service, check the port number and select Apply.',
       'Use the username and password of a DSM account in the administrators group.',
     ],
-    help: 'Check that your version of DSM supports synopoweroff. If the NAS asks for your password when using sudo, select the password option below.',
+    help: 'Check that your version of DSM supports synopoweroff. By default, PowerAcorn uses your DSM password if sudo asks for it.',
   },
   {
     label: 'Generic Linux', command: 'sudo -n /usr/bin/systemctl poweroff',
@@ -71,24 +84,24 @@ const templates = [
     help: 'Check that your version of QTS supports /sbin/poweroff and that the account can stop the NAS safely.',
   },
   {
-    label: 'macOS', command: 'sudo -n /sbin/shutdown -h now',
+    label: 'macOS', command: 'sudo -S /sbin/shutdown -h now',
     steps: [
       'On the Mac, open System Settings → General → Sharing. Turn on Remote Login.',
       'Select the info button next to Remote Login. Under Allow access for, select Only these users and add the account PowerAcorn will use.',
       'Use the short name shown before @ in the SSH example and the Mac login password. Choose an account that can shut down the Mac with sudo.',
       'Keep the Mac awake so it can receive the request. If FileVault is on, someone may need to unlock the Mac after a restart.',
     ],
-    help: 'Select the password option if sudo asks for your Mac login password. Check Energy settings if you want the Mac to start when power returns.',
+    help: 'By default, PowerAcorn uses your Mac login password if sudo asks for it. Check Energy settings if you want the Mac to start when power returns.',
   },
   {
-    label: 'Windows · OpenSSH', command: 'shutdown.exe /s /t 0',
+    label: 'Windows · OpenSSH', command: windowsForce,
     steps: [
       'On the PC, search Settings for Optional features. Install OpenSSH Server if needed. OpenSSH Client alone can’t accept connections.',
       'Open the Start menu and search for Services. Select OpenSSH SSH Server, set Startup type to Automatic and start it.',
       'In Windows Defender Firewall, allow OpenSSH Server on private networks only.',
       'Use a local account that can shut down the PC. Enter its password instead of a Windows Hello PIN. Keep the PC awake.',
     ],
-    help: 'Windows needs the “Shut down the system” permission. An app with unsaved work can delay shutdown. Check the PC’s BIOS or UEFI for “Restore on AC Power Loss” to restart automatically.',
+    help: 'Windows needs the “Shut down the system” permission. Check the PC’s BIOS or UEFI for “Restore on AC Power Loss” to restart automatically.',
   },
   {
     label: 'pfSense or OPNsense', command: '/sbin/shutdown -p now',
@@ -106,15 +119,7 @@ const templates = [
       'If the computer’s firewall blocks SSH, add a rule for the local IP address of the computer running PowerAcorn.',
       linuxAccount,
     ],
-    help: 'Check that the shutdown program is in /usr/sbin on this computer. After saving, use Test connection to check permission.',
-  },
-  {
-    label: 'Linux · systemd', command: 'sudo -n /usr/bin/systemctl poweroff',
-    steps: [
-      'On the Linux computer, install OpenSSH Server if needed. Start the sshd service (called ssh on some systems) and set it to start at boot.',
-      linuxAccount,
-    ],
-    help: linuxHelp,
+    help: 'Check that the shutdown program is in /usr/sbin on this computer.',
   },
 ]
 
@@ -155,7 +160,7 @@ export default function SSHFields({ settings, address, onLoginChange }: {
 export type Guide = typeof templates[number]
 
 export function guideFor(settings?: SSHSettings) {
-  const matches = templates.filter(item => item.command === settings?.shutdown.replace(/^sudo -S /, 'sudo -n '))
+  const matches = templates.filter(item => normalize(item.command) === normalize(settings?.shutdown ?? ''))
   return matches.find(item => item.label === settings?.guide) ?? matches[0] ?? templates[0]
 }
 
@@ -168,13 +173,14 @@ export function GuideChoice({ preset, choose }: { preset: Guide; choose: (value:
     }}>
       {templates.map(item => <Option key={item.label} value={item.label}>{item.label}</Option>)}
     </Choice>
-    <small>Choose your device for a suggested command.</small>
+    <small>Choose a guide for a suggested command.</small>
   </>
 }
 
 export function PrepareSSH({ preset }: { preset: Guide }) {
   return <div className="prepare-ssh">
     <strong>{preset.command ? preset.label : 'Custom SSH device'}</strong>
+    {preset.command && <small>Suggested setup. Hardware testing is still pending.</small>}
     <ol>{preset.steps.map(step => <li key={step}>{step}</li>)}</ol>
     <p>Have the device’s IP address and login ready. Use port 22 unless the device shows a different SSH port.</p>
     <small>Keep SSH on your home or office network. Don’t forward the SSH port on your router.</small>
@@ -184,12 +190,12 @@ export function PrepareSSH({ preset }: { preset: Guide }) {
 export function CommandFields({ command, preset, setCommand }: {
   command: string; preset: Guide; setCommand: (command: string) => void
 }) {
-  const normalized = command.replace(/^sudo -S /, 'sudo -n ')
-  const matches = templates.filter(item => item.command === normalized)
+  const normalized = normalize(command)
+  const matches = templates.filter(item => normalize(item.command) === normalized)
   return <>
     <small id="ssh-guide" aria-live="polite">{preset.help}</small>
     {matches.length > 1 && matches.includes(preset) && <input type="hidden" name="ssh-guide" value={preset.label} />}
-    {preset.command && preset.command !== normalized &&
+    {preset.command && normalize(preset.command) !== normalized &&
       <Button variant="ghost" className="text-action ssh-account" type="button" onClick={() => {
         setCommand(preset.command)
       }}>Use suggested command <code translate="no">{preset.command}</code></Button>}
@@ -199,6 +205,12 @@ export function CommandFields({ command, preset, setCommand }: {
       placeholder="Enter a command or choose a device guide" aria-describedby="ssh-shutdown-help"
       autoComplete="off" autoCapitalize="none" spellCheck={false} />
     <small id="ssh-shutdown-help">Enter one command. Leave out passwords, quotation marks and pipes (|).</small>
+    {normalized === windows && <>
+      <label className="check-label"><Check checked={command.toLowerCase() === windowsForce}
+        onCheckedChange={force => setCommand(force ? windowsForce : windows)} /> Force apps to close</label>
+      <WindowsWarning command={command} />
+      {command.toLowerCase() === windows && <small>Apps with unsaved work may prevent Windows from shutting down before the battery runs out.</small>}
+    </>}
     {/^(?:\/usr\/bin\/)?sudo -[nS] /.test(command) && <>
       <label className="check-label"><Check checked={command.includes(' -S ')} onCheckedChange={usePassword => {
         setCommand(command.replace(/sudo -[nS] /, usePassword ? 'sudo -S ' : 'sudo -n '))

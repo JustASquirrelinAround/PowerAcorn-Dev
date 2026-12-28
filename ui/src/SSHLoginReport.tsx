@@ -17,10 +17,10 @@ const outcomes = {
   unreachable: ['Could not connect', 'No password sent. Make sure the device is awake, check its IP address and SSH port, and check whether its firewall blocks SSH.'],
 }
 const permissions = {
-  allowed: 'The device reports that this account can run the saved command. No shutdown was requested.',
+  allowed: 'The device reports that this account can run this command. No shutdown was requested.',
   executable: 'The program is installed, but this account is not root. Check shutdown permissions or use sudo.',
-  'needs-password': 'Edit the device and select “Use the saved SSH password for sudo” if the passwords match.',
-  'sudo-unverified': 'Could not confirm sudo permission. Check the command path and account permissions. If sudo asks for your login password, select “Use the saved SSH password for sudo” when editing the device.',
+  'needs-password': 'Select “Use the saved SSH password for sudo” if the passwords match.',
+  'sudo-unverified': 'Could not confirm sudo permission. Check the command path and account permissions. If sudo asks for your login password, select “Use the saved SSH password for sudo”.',
   unconfirmed: 'Could not confirm shutdown permission. Check the command and the account on the device.',
 }
 export type LoginReport = { permission?: keyof typeof permissions; interactive: boolean; result?: keyof typeof outcomes }
@@ -29,11 +29,12 @@ export function loginOutcome(value: string) {
   return Object.hasOwn(outcomes, value) ? value as keyof typeof outcomes : undefined
 }
 
-export default function SSHLoginReport({ report }: { report: LoginReport }) {
+export default function SSHLoginReport({ report, review = false }: { report: LoginReport; review?: boolean }) {
   const { result, interactive } = report
   if (!result) return <p role="status"><Spinner aria-hidden="true" /> Checking SSH login…</p>
   const success = result === 'authenticated'
-  const checked = report.permission && Object.hasOwn(permissions, report.permission) ? report.permission : undefined
+  const checked = report.permission && Object.hasOwn(permissions, report.permission) ? report.permission :
+    success && review ? 'unconfirmed' : undefined
   const passed = success && (!checked || checked === 'allowed')
   const warning = success && !passed
   const Icon = passed ? CheckCircledIcon : warning ? ExclamationTriangleIcon : CrossCircledIcon
@@ -44,14 +45,14 @@ export default function SSHLoginReport({ report }: { report: LoginReport }) {
     result === 'password-interrupted' ? 'Password supplied · Login unconfirmed' :
     result === 'additional-auth-required' ? 'First step accepted' : undefined
   const [title, detail] = outcomes[result]
-  return <section className="ssh-report" aria-label="SSH login report">
+  return <section className={review ? "ssh-report review" : "ssh-report"} aria-label="SSH login report">
     <div role={passed ? 'status' : 'alert'} className={warning ? 'caution' : undefined}>
       <strong className={passed ? 'ssh-saved' : warning ? undefined : 'ssh-failed'}><Icon aria-hidden="true" />{checked ?
         passed ? 'Login and shutdown permission verified' : checked === 'needs-password' ? 'Signed in. Sudo needs a password.' :
           'Signed in. Check shutdown permission.' : title}</strong>
       <p>{checked ? permissions[checked] : detail}</p>
     </div>
-    {connected && <Help title="Details">
+    {connected && !review && <Help title="Details">
       <div className="ssh-trace">
         <span>Connected to device</span>
         {matched && <span>Host key matched</span>}

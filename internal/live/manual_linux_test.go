@@ -21,6 +21,7 @@ func TestManualShutdownSSH(t *testing.T) {
 		want       int
 	}{
 		{"completed", history.ShutdownOK, sshtest.Reply{}, 1},
+		{"Windows forced closure", history.ShutdownOK, sshtest.Reply{}, 1},
 		{"sudo", history.ShutdownOK, sshtest.Reply{Prompt: true}, 1},
 		{"disconnect", history.ShutdownUnknown, sshtest.Reply{Drop: true}, 1},
 		{"rejected", history.ShutdownFailed, sshtest.Reply{Status: 1}, 1},
@@ -36,6 +37,9 @@ func TestManualShutdownSSH(t *testing.T) {
 			server := sshtest.Start(t, tc.reply)
 			if tc.name != "changed key" {
 				f.plan.Account.Fingerprint = server.Fingerprint
+			}
+			if tc.name == "Windows forced closure" {
+				f.plan.Command = "shutdown.exe /s /f /t 0"
 			}
 			if tc.name == "sudo" {
 				f.plan.Command = "sudo -S /sbin/poweroff"

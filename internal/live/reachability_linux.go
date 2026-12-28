@@ -12,22 +12,30 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type probeResult struct {
+	ok       bool
+	tcp      bool
+	deferred bool
+}
+
 // Only enabled plans can supply a destination. Never authenticate or issue
 // commands here. Some hosts block echo requests or restrict ping_group_range.
-func reachable(ctx context.Context, endpoint string) bool {
+func reachable(ctx context.Context, endpoint string, allowTCP bool) probeResult {
 	ap, err := netip.ParseAddrPort(endpoint)
 	if err != nil || !ap.Addr().IsPrivate() || ap.Addr().Is4In6() || ap.Addr().Zone() != "" || ap.Port() == 0 || ctx.Err() != nil {
-		return false
+		return probeResult{deferred: true}
 	}
 	if echo(ap.Addr()) {
-		return true
+		return probeResult{ok: true}
+	}
+	if !allowTCP || ctx.Err() != nil {
+		return probeResult{deferred: true}
 	}
 	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", ap.String())
-	if err != nil {
-		return false
+	if err == nil {
+		_ = conn.Close()
 	}
-	_ = conn.Close()
-	return true
+	return probeResult{ok: err == nil, tcp: true}
 }
 
 // Linux datagram ping sockets compute the checksum, assign the identifier

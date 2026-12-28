@@ -162,6 +162,9 @@ func TestActiveDeviceEdits(t *testing.T) {
 		}
 		if q.Action != protection.Devices {
 			updates = append(updates, q.Action)
+			if q.Action == protection.TurnOff {
+				return protection.Status{}, nil
+			}
 		}
 		return protection.Status{Devices: map[string]protection.DeviceState{name: {Enabled: true}, "NAS": {Enabled: true}}}, nil
 	}
@@ -535,5 +538,49 @@ func TestUnsavedLoginRequiresAdminAndCurrentSettings(t *testing.T) {
 	after, err := s.settings.load()
 	if err != nil || after.Revision != state.Revision {
 		t.Fatal("draft was persisted")
+	}
+}
+
+func TestPermissionReviewRequiresExactVerifiedLogin(t *testing.T) {
+	s, cookie := installedFixture(t, &monitor.Snapshot{})
+	current, err := s.settings.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const command = "shutdown.exe /s /f /t 0"
+	const password = " fixture-only "
+	calls := 0
+	s.sshKey = func(_ context.Context, q sshcheck.KeyRequest) (sshcheck.KeyReply, error) {
+		calls++
+		if q.Action == sshcheck.Discover {
+			return sshcheck.KeyReply{Result: sshcheck.Discovered, Fingerprint: fixtureFingerprint}, nil
+		}
+		if q.Action == sshcheck.TestLogin {
+			return sshcheck.KeyReply{Result: sshcheck.Authenticated}, nil
+		}
+		if !q.Valid() || q.Action != sshcheck.TestPermission || q.Draft != command || q.Fingerprint != fixtureFingerprint || string(q.Secret) != password {
+			t.Fatal("wrong review request")
+		}
+		return sshcheck.KeyReply{Result: sshcheck.Authenticated, Permission: sshcheck.Allowed}, nil
+	}
+	target := sshSettings{IP: "192.168.1.12", Port: 22, User: "ups"}
+	receipt := wizardLogin(t, s, cookie, deviceEdit{SSHPassword: password}, target, sshcheck.Authenticated)
+	input := map[string]any{"ip": target.IP, "port": target.Port, "user": target.User, "sshPassword": password, "revision": current.Revision, "fingerprint": fixtureFingerprint, "command": command, "loginCheck": receipt}
+	for key, bad := range map[string]any{"ip": "192.168.1.13", "port": 2222, "user": "other", "sshPassword": "other", "fingerprint": "", "loginCheck": "", "revision": "other", "command": "bad|command"} {
+		saved := input[key]
+		input[key] = bad
+		w := operationsRequest(t, s, cookie, "POST", sshLoginPath, sessionTestOrigin, input)
+		if w.Code < 400 || calls != 2 {
+			t.Fatalf("accepted modified %s: %d, calls %d", key, w.Code, calls)
+		}
+		input[key] = saved
+	}
+	w := operationsRequest(t, s, cookie, "POST", sshLoginPath, sessionTestOrigin, input)
+	if w.Code != 200 || calls != 3 || strings.TrimSpace(w.Body.String()) != `{"result":"authenticated","permission":"allowed"}` {
+		t.Fatal("permission review failed", w.Code, calls)
+	}
+	after, err := s.settings.load()
+	if err != nil || current.Revision != after.Revision {
+		t.Fatal("review changed settings")
 	}
 }

@@ -29,7 +29,7 @@ const healthQuery = "health.v1"
 const sshQuery = "ssh-check.v1 "
 const sshKeyQuery = "ssh-key.v1 "
 const maxQuery = 640
-const maxSSHKeyQuery = 704 // Full IPv6 endpoint and base64-encoded 256-byte password.
+const maxSSHKeyQuery = 1024 // Full IPv6 endpoint, base64-encoded 256-byte password and 256-byte draft.
 const protectionQuery = "device-shutdown.v1 "
 
 // Allow the full 12-second SSH attempt and a bounded journal write.
@@ -72,7 +72,7 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 	slots := make(chan struct{}, 8)
 	connectionCheck := make(chan struct{}, 1)
 	keyStatus := make(chan struct{}, 1)
-	var lastCheck, lastLogin time.Time
+	var lastCheck, lastLogin, lastPermission time.Time
 	for {
 		c, err := listener.AcceptUnix()
 		if err != nil {
@@ -207,11 +207,14 @@ func Serve(ctx context.Context, path string, webUID uint32, current func() monit
 					}
 					reply = sshcheck.KeyReply{Result: sshcheck.Busy}
 					networkCheck = request.Action == sshcheck.KeyAuthenticate || request.Action == sshcheck.KeyCheckCommand || request.Action == sshcheck.Discover
-					// Discovery and a login form one setup step. Give each its
+					// Discovery, login and permission review each get their
 					// own cooldown under the same exclusive connection slot.
 					if request.Action == sshcheck.TestLogin {
 						networkCheck = true
 						previous = &lastLogin
+					} else if request.Action == sshcheck.TestPermission {
+						networkCheck = true
+						previous = &lastPermission
 					}
 					// Key status reads one atomically published vault snapshot. It
 					// never writes keys or connects to a target.

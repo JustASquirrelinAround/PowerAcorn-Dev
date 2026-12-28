@@ -162,6 +162,7 @@ func (s *Server) deviceShutdown(w http.ResponseWriter, r *http.Request) {
 }
 
 type deviceEdit struct {
+	Remove      bool   `json:"remove,omitempty"`
 	From        string `json:"from"`
 	To          string `json:"to"`
 	Password    string `json:"password,omitempty"`
@@ -243,8 +244,14 @@ func (s *Server) syncDevices(w http.ResponseWriter, r *http.Request, old, next o
 		}}
 	}
 	if len(off) > 0 {
-		if _, ok := control(protection.Request{Action: protection.TurnOff, Names: off}); !ok {
+		result, ok := control(protection.Request{Action: protection.TurnOff, Names: off})
+		if !ok {
 			return fail()
+		}
+		for _, name := range off {
+			if result.Devices[name].Enabled {
+				return fail()
+			}
 		}
 	}
 	if change == nil {

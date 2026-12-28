@@ -26,10 +26,12 @@ The [home LAN safety rules](SECURITY.md) guide development. See [Testing](TESTIN
 - Troubleshooting and UPS setup report changes to managed NUT files after a verified first USB setup. The UPS devices table compares service dates, current charge and reported self-tests across UPSes.
 - Troubleshooting checks for local upsmon primary entries, server and monitor boot settings and managed USB driver states. The installer attempts rollback of replaced application files and service startup changes after detected failures. The installed timer checks machine name, IPv4 and IPv6 addresses and certificate expiry, with same-key reload in the web process. Administrators can remove individual imported inventory records and inspect recent security activity. History compares minimum charge and runtime across completed outages. Five-minute samples support 24-hour battery, runtime, load and voltage charts and CSV export. Longer windows optionally retain hourly readings for 7 or 30 days.
 - Optional native system shutdown setup supports one local primary on verified PowerAcorn USB installs, including upgrades. Debian 13 dummy-driver tests cover cold boots on amd64 and arm64. Individual USB changes require an unprotected managed configuration. An inactive, disabled managed primary can be cleaned up after host retirement. Interrupted USB additions can revert when a missing new driver cannot start and all remaining supplies are verified safe. The dashboard lists standard capabilities, supports selected Qx devices and can monitor one additional host-provisioned mutual TLS source.
-- Pending within 0.1: complete distribution and installed-hardware validation, serial and SNMP provisioning, general driver edits, active UPS controls, browser-managed remote NUT, broader secondary provisioning and NAS interoperability testing, VM validation of automatic renewal, service startup and local password recovery, hardware checks for multi-UPS setup, broader installer validation, multi-user identity and roles, installed-system validation of key rotation and broader credential support, broader privileged helper operations, other drivers, and import and editing of NUT configuration files. VM tests must verify service isolation, native upsmon independence and config recovery before release.
+- Verify service isolation, independent upsmon operation, upgrade and recovery on installed systems before release.
 - [NUT sharing](INSTALL.md#nut-network-sharing) stages a native secondary for one managed primary on supported NUT versions. Client setup remains on the NAS.
 
 ## 0.2 Protection
+
+Build 40 adds a permission check during review, clearer shutdown warnings, forced app closure for new Windows setups, credential cleanup on removal and less frequent SSH port checks. Existing commands remain unchanged. Keep this behavior stable during the 1.0 validation pass.
 
 Dev Build 24 includes the [interface review](screenshots/visual-review/README.md) and supports [independent SSH shutdown switches](INSTALL.md#remote-device-shutdown) with persistent progress, first-use fingerprints, device-specific thresholds, connection retries, permission checks, a brief timer pause for missed readings and network timing warnings. Thresholds remain independent. Validate preset paths and permissions on physical equipment before claiming compatibility.
 
@@ -50,10 +52,16 @@ Installed automation supports a browser-managed remote SMTP relay with required 
 
 ## 0.3 Reliability
 
-Verify upgrades, long-running monitoring, history retention, backup restore and interruption handling on supported distributions.
+Verify upgrades from older builds, a week of monitoring, history retention and backup restore. Interrupt setup in isolated Debian, Ubuntu and Fedora installations. Check service startup, automated certificate renewal, local password recovery and key rotation.
 
 ## 1.0 Stable
 Test multiple UPSes and devices, independent native protection, recoverable setup and accessible management on supported Linux systems.
+
+Record exact models and software versions for a USB outage, native host shutdown, SSH shutdown, power restoration and restart. Check multi-UPS behavior and a Raspberry Pi ARM64 install. Keep unverified guides clearly marked. Verify Windows shutdown privilege and forced app closure on an actual PC before claiming compatibility.
+
+## Later
+
+Consider serial and SNMP setup, more drivers, general NUT configuration editing, browser-managed remote sources, additional NAS clients, multi-user roles and broader credential support after 1.0. Active UPS output controls are outside the current scope.
 
 ## Release gates
 All safety invariant tests pass, no unresolved critical security bugs, reproducible build instructions, tested native NUT independence and rollback, documented limits and operator warnings. Owner approves release and license. No delivery dates assumed.

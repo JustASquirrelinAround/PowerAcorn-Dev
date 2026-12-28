@@ -1756,6 +1756,10 @@ test('one device save pins the fingerprint, stores the password and restores the
       sshPassword: revision === 1 ? ' fixture ' : 'new fixture' })
     expect(req).not.toHaveProperty('shutdown')
     expect(Object.values(req).filter(value => value === req.sshPassword)).toHaveLength(1)
+    if (req.command) {
+      expect(req).toMatchObject({ command: 'sudo -S /usr/syno/sbin/synopoweroff', fingerprint: pin, loginCheck: loginOK.loginCheck })
+      return route.fulfill({ json: { result: 'authenticated', permission: 'allowed' } })
+    }
     logins++
     if (logins === 2) expect(req.fingerprint).toBe(pin)
     return route.fulfill({ json: logins === 1 ? { result: 'password-interrupted', fingerprint: pin } : loginOK })
@@ -1866,10 +1870,15 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(dialog).toContainText('Password login verified')
   await expect(dialog).toContainText(pin)
   await nextStep(page)
-  await page.getByLabel('Use the saved SSH password for sudo').click()
+  const sudo = page.getByLabel('Use the saved SSH password for sudo')
+  await expect(sudo).toBeChecked()
+  await sudo.click()
+  await expect(dialog.getByLabel('Shutdown command', { exact: true })).toHaveValue('sudo -n /usr/syno/sbin/synopoweroff')
+  await sudo.click()
   await expect(page.getByRole('dialog')).toContainText('Shutdown command and timing')
   await nextStep(page)
   await expect(page.getByRole('dialog')).toContainText('Review and save')
+  await expect(dialog).toContainText('Login and shutdown permission verified')
   const save = page.getByRole('button', { name: /^Save / })
   await expect(save).toHaveCount(1)
   await save.click()
@@ -3658,6 +3667,8 @@ test('manual shutdown needs confirmation for each real command and leaves the sw
     if (tests.length === 1) return route.fulfill({ status: 401, contentType: 'text/plain',
       headers: { 'X-PowerAcorn-Error': '1' }, body: 'The administrator password was incorrect.' })
     if (tests.length === 2) return route.fulfill({ json: { kind: 'shutdown_completed', detail: 'Shutdown command completed.' } })
+    if (tests.length === 5) return route.fulfill({ status: 502 })
+    if (tests.length === 6) return route.fulfill({ json: { kind: 'unknown' } })
     if (tests.length === 3) return route.fulfill({ json: { kind: 'shutdown_uncertain', detail: "Shutdown sent, couldn't confirm" } })
     return route.abort()
   })
@@ -3673,6 +3684,12 @@ test('manual shutdown needs confirmation for each real command and leaves the sw
   ] })
   await open.click()
   await expect(dialog.getByRole('alert')).toContainText('Wait for a current utility power reading')
+  for (const flag of ['BOOST', 'TRIM', 'RB']) {
+    await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
+      devices: [{ id: 'rack', state: 'online', flags: 'OL ' + flag, charge: 80 }] })
+    await expect(dialog.getByRole('alert')).toContainText(flag === 'RB' ? 'battery needs replacing' : 'correcting the utility voltage')
+    await expect(password).toHaveCount(0)
+  }
   await expect(password).toHaveCount(0)
   await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
     { id: 'rack', state: 'online', flags: 'OL CHRG', charge: 80 },
@@ -3698,18 +3715,19 @@ test('manual shutdown needs confirmation for each real command and leaves the sw
   await expect(dialog.getByRole('status')).toContainText('Check Gateway to confirm it powered off')
   await expect(submit).toHaveCount(0)
   expect(tests).toEqual(['wrong', 'fixture'].map(password => ({ name: 'Gateway', revision: 'r1', password })))
-  for (const message of ["Shutdown sent, couldn't confirm", 'No reply from the shutdown test']) {
+  for (const message of ["Shutdown sent, couldn't confirm", 'No reply from the shutdown test', 'Couldn’t confirm shutdown', 'Couldn’t confirm shutdown']) {
     await dialog.getByRole('button', { name: 'Close' }).click()
     await open.click()
     await expect(password).toHaveValue('')
     await password.fill('fixture')
     await submit.click()
     await expect(dialog.getByRole('alert')).toContainText(message)
+    await expect(dialog.getByRole('alert')).toContainText('won’t retry')
     await expect(submit).toHaveCount(0)
   }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('switch', { name: 'Shutdown for Gateway' })).not.toBeChecked()
-  expect(tests).toHaveLength(4)
+  expect(tests).toHaveLength(6)
 })
 
 test('per-device shutdown controls keep preview local and login separate from enabling', async ({ page, signIn }, info) => {
@@ -3767,9 +3785,10 @@ test('per-device shutdown controls keep preview local and login separate from en
   }
   await captureSetup(page, info, 'device-switches')
   await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
-    { id: 'rack', state: 'online', flags: 'OL', charge: 100 },
+    { id: 'rack', state: 'online', flags: 'OL', charge: 100, readings: { 'battery.runtime.low': 180 } },
   ] })
   await gateway.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('NUT may shut down the PowerAcorn server first')
   await expect(page.getByRole('dialog')).toContainText('Server rack UPS is online.')
   await expect(page.getByRole('alert')).toContainText('could cut network access to Storage')
   await captureSetup(page, info, 'router-order', false)
@@ -4204,7 +4223,6 @@ test('each SSH guide explains how to prepare that device before login', async ({
     'Windows · OpenSSH': 'Windows Hello PIN',
     'pfSense or OPNsense': 'Admin Access',
     'Linux · Debian or Ubuntu': 'OpenSSH Server',
-    'Linux · systemd': 'sshd',
   }
   expect(options.sort()).toEqual(Object.keys(instructions).sort())
   for (const [name, hint] of Object.entries(instructions)) {
@@ -4220,7 +4238,7 @@ test('each SSH guide explains how to prepare that device before login', async ({
 })
 
 for (const [guide, expected, setup] of [
-  ['Windows · OpenSSH', 'shutdown.exe /s /t 0', 'Windows Hello PIN'],
+  ['Windows · OpenSSH', 'shutdown.exe /s /f /t 0', 'Windows Hello PIN'],
   ['macOS', 'sudo -S /sbin/shutdown -h now', 'Remote Login'],
 ]) {
   test('guided setup for ' + guide, async ({ page, signIn }, info) => {
@@ -4245,7 +4263,9 @@ for (const [guide, expected, setup] of [
     const hold = new Promise<void>(resolve => { finish = resolve })
     await page.route('**/api/v1/protected-devices/ssh-login', async route => {
       await hold
-      await route.fulfill({ json: loginOK })
+      const req = route.request().postDataJSON()
+      if (req.command) expect(req.command).toBe(expected)
+      await route.fulfill({ json: req.command ? { result: 'authenticated', permission: 'unconfirmed' } : loginOK })
     })
     await dialog.getByLabel('Device SSH password').fill('fixture-only')
     await dialog.getByLabel('Confirm SSH password').fill('fixture-only')
@@ -4257,14 +4277,58 @@ for (const [guide, expected, setup] of [
     await expect(dialog).toContainText('Password login verified')
     await dialog.screenshot({ path: info.outputPath('verified.png') })
     await nextStep(page)
-    await expect(dialog.getByLabel('Shutdown command', { exact: true })).toHaveValue(expected)
+    const field = dialog.getByLabel('Shutdown command', { exact: true })
+    await expect(field).toHaveValue(expected)
+    if (guide.startsWith('Windows')) {
+      const force = dialog.getByLabel('Force apps to close')
+      await expect(force).toBeChecked()
+      await expect(dialog.getByText(/Unsaved work will be lost/).first()).toBeVisible()
+      await force.click()
+      await expect(field).toHaveValue('shutdown.exe /s /t 0')
+      await force.click()
+    }
     await nextStep(page)
     await expect(dialog).toContainText('Review and save')
     await expect(dialog).toContainText('Step 6 of 6')
     await expect(dialog).toContainText('desktop@192.168.1.25')
     await expect(dialog).toContainText(expected)
     await expect(dialog).not.toContainText('fixture-only')
-    await expect(dialog.getByRole('button', { name: 'Save device' })).toBeVisible()
+    await expect(dialog).toContainText('Could not confirm shutdown permission')
+    await expect(dialog.getByRole('button', { name: 'Save device' })).toBeEnabled()
+    await expect(dialog.getByRole('button', { name: 'Save device' })).toBeInViewport({ ratio: 1 })
     await dialog.screenshot({ path: info.outputPath('review.png') })
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.route('**/api/v1/protected-devices/ssh-login', route => route.fulfill({ json: { result: 'host-key-mismatch' } }))
+    await nextStep(page)
+    await expect(dialog.getByRole('alert')).toContainText('SSH fingerprint changed')
+    await expect(dialog.getByRole('button', { name: 'Save device' })).toBeDisabled()
   })
 }
+
+test('confirmed removal deletes the selected device and requests credential cleanup', async ({ page, signIn }) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const ssh = { ip: '192.168.1.20', user: 'desktop', port: 22, fingerprint: loginOK.fingerprint, shutdown: 'shutdown.exe /s /t 0' }
+  const settings = { batteries: {}, devices: { PC: { adapter: 'ssh', ups: 'rack', address: ssh.ip, ssh } },
+    shutdown: {}, recovery: {}, notifications: [] }
+  let requests = 0
+  await page.route('**/api/v1/operations-settings', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { revision: '1', settings } })
+    expect(route.request().postDataJSON()).toEqual({ revision: '1', settings: { ...settings, devices: {} }, edit: { from: 'PC', remove: true } })
+    requests++
+    return route.fulfill({ json: { revision: '2', settings: { ...settings, devices: {} } } })
+  })
+  await signIn(page)
+  await openShutdown(page, 'Other devices')
+  await page.getByRole('button', { name: 'Edit PC' }).click()
+  const dialog = page.getByRole('dialog')
+  await nextStep(page)
+  await nextStep(page)
+  await expect(dialog.getByLabel('Device guide')).toContainText('Windows')
+  await expect(dialog.getByLabel('Force apps to close')).not.toBeChecked()
+  await dialog.getByRole('button', { name: 'Remove this device' }).click()
+  await expect(dialog).toContainText('delete the saved password')
+  expect(requests).toBe(0)
+  await dialog.getByRole('button', { name: 'Remove device' }).click()
+  await expect(dialog).toBeHidden()
+  expect(requests).toBe(1)
+})

@@ -21,6 +21,8 @@ func TestLoginPolicyQueriesNeverStartShutdown(t *testing.T) {
 	}{
 		{"login only", "", "", nil, nil},
 		{"Windows", "shutdown.exe /s /t 0", Allowed, []string{"where.exe shutdown.exe", "whoami.exe /priv /fo csv /nh | findstr.exe /i SeShutdownPrivilege"}, []sshtest.Reply{{Output: "C:\\Windows\\System32\\shutdown.exe\r\n"}, {Output: `"SeShutdownPrivilege","Shut down the system","Disabled"`}}},
+		{"Windows force close", "shutdown.exe /s /f /t 0", Allowed, []string{"where.exe shutdown.exe", "whoami.exe /priv /fo csv /nh | findstr.exe /i SeShutdownPrivilege"}, []sshtest.Reply{{Output: "C:\\Windows\\System32\\shutdown.exe\r\n"}, {Output: `"SeShutdownPrivilege","Shut down the system","Disabled"`}}},
+		{"Windows custom flags", "shutdown.exe /s /f /d /t 0", Unconfirmed, []string{"where.exe shutdown.exe", "whoami.exe /priv /fo csv /nh | findstr.exe /i SeShutdownPrivilege"}, []sshtest.Reply{{Output: "C:\\Windows\\System32\\shutdown.exe\r\n"}, {Output: `"SeShutdownPrivilege","Shut down the system","Disabled"`}}},
 		{"Windows restricted", "shutdown.exe /s /t 0", Unconfirmed, []string{windowsPath, windowsPrivilege}, []sshtest.Reply{{Output: `C:\Windows\System32\shutdown.exe`}, {Status: 1}}},
 		{"Windows missing", "shutdown.exe /s /t 0", Unconfirmed, []string{windowsPath}, []sshtest.Reply{{Status: 1}}},
 		{"Mac", "sudo -S /sbin/shutdown -h now", Allowed, []string{"sudo -S -p PowerAcornPasswordRequest -k -l -- /sbin/shutdown -h now"}, []sshtest.Reply{{Prompt: true, Output: "/sbin/shutdown -h now"}}},

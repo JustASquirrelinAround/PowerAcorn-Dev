@@ -21,8 +21,31 @@ const fastInterval = 10 * time.Second
 type link struct {
 	UPS                               string
 	LastSeen, DownSince, BackAt, Sent time.Time `json:",omitzero"`
-	checked                           time.Time
+	checked, polled, nextTCP          time.Time
+	backoff                           time.Duration
 	misses                            int
+}
+
+// Ping is cheap. A connection closed before login can trip SSH log filters.
+// Back off even on success. A skipped fallback says nothing about the host.
+const maxBackoff = 15 * time.Minute
+
+func (l *link) observe(now time.Time, result probeResult, fast bool) string {
+	l.polled = now
+	if result.deferred {
+		return ""
+	}
+	if result.tcp {
+		l.backoff = min(maxBackoff, max(time.Minute, 2*l.backoff))
+		if fast {
+			l.backoff = 30 * time.Second
+		}
+		l.nextTCP = now.Add(l.backoff)
+	} else {
+		l.backoff = 0
+		l.nextTCP = time.Time{}
+	}
+	return l.sample(now, result.ok)
 }
 
 func (l *link) sample(now time.Time, ok bool) string {
@@ -73,6 +96,7 @@ type recovery struct {
 	Battery          bool
 	Restored         time.Time `json:",omitzero"`
 	Warned, Complete bool
+	nextSummary      time.Time
 }
 
 func (r *recovery) power(now time.Time, power string) {
@@ -182,7 +206,7 @@ func (a *manager) watchDevices(ctx context.Context, j *history.Journal) {
 
 // One observer owns the cache. Never hold the shutdown lock during a
 // network check, history write, disk operation or SMTP preference lookup.
-func (a *manager) checkLinks(ctx context.Context, o *observations, check func(context.Context, string) bool, delay time.Duration) bool {
+func (a *manager) checkLinks(ctx context.Context, o *observations, check func(context.Context, string, bool) probeResult, delay time.Duration) bool {
 	groups := map[string][]target{}
 	active := map[string]bool{}
 	a.mu.Lock()
@@ -208,7 +232,9 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 	snap, now := a.snapshot(), a.now().UTC()
 	type probe struct {
 		target
-		ok bool
+		fast, allowTCP bool
+		result         probeResult
+		skipped        bool
 	}
 	var due []*probe
 	for ups, members := range groups {
@@ -222,6 +248,12 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 		if before != *r {
 			dirty = true
 		}
+		// Keep recovery evidence contemporaneous even when individual hosts
+		// have backed off differently or the warning is scheduled hours later.
+		sweep := !r.Complete && !r.Restored.IsZero() && now.Sub(r.Restored) >= delay && !now.Before(r.nextSummary)
+		if sweep {
+			r.nextSummary = now.Add(maxBackoff)
+		}
 		for _, t := range members {
 			l := o.Links[t.endpoint]
 			if l == nil || l.UPS != ups {
@@ -229,22 +261,46 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 				o.Links[t.endpoint] = l
 				dirty = true
 			}
-			if t.sent.After(l.Sent) && t.sent.After(l.BackAt) {
+			sent := t.sent.After(l.Sent) && t.sent.After(l.BackAt)
+			if sent {
 				l.Sent = t.sent.UTC()
 				dirty = true
 			}
 			interval := 30 * time.Second
-			if r.fast(now) || l.pending(now) {
+			fast := r.fast(now) || l.pending(now)
+			if fast {
 				interval = fastInterval
 			}
-			if now.Before(l.checked) || now.Sub(l.checked) >= interval {
-				due = append(due, &probe{target: t})
+			reset := before.Battery != r.Battery || sent || now.Before(l.polled)
+			if reset {
+				l.nextTCP = time.Time{}
+				l.backoff = 0
+			}
+			if sweep || now.Before(l.polled) || now.Sub(l.polled) >= interval {
+				due = append(due, &probe{target: t, fast: fast, allowTCP: sweep || !now.Before(l.nextTCP)})
 			}
 		}
 	}
 	var wg sync.WaitGroup
 	for _, p := range due {
-		wg.Go(func() { p.ok = check(ctx, p.endpoint) })
+		wg.Go(func() {
+			a.mu.Lock()
+			d := a.devices[p.name]
+			if d == nil || d.Plan.Account.Endpoint != p.endpoint || d.Plan.UPS != p.ups || d.sending || (d.Failures > 0 && d.Failures < maxFailures && !d.Attempted) {
+				p.skipped = true
+				a.mu.Unlock()
+				return
+			}
+			probeCtx, cancel := context.WithCancel(ctx)
+			d.cancelProbe = cancel
+			a.mu.Unlock()
+			p.result = check(probeCtx, p.endpoint, p.allowTCP)
+			a.mu.Lock()
+			d.cancelProbe = nil
+			p.skipped = probeCtx.Err() != nil || a.devices[p.name] != d
+			a.mu.Unlock()
+			cancel()
+		})
 	}
 	wg.Wait()
 	if ctx.Err() != nil {
@@ -255,12 +311,12 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 	a.mu.Lock()
 	for _, p := range due {
 		d := a.devices[p.name]
-		if d == nil || d.Plan.Account.Endpoint != p.endpoint || d.Plan.UPS != p.ups {
+		if p.skipped || d == nil || d.sending || d.sentAt != p.sent || d.Plan.Account.Endpoint != p.endpoint || d.Plan.UPS != p.ups {
 			delete(groups, p.ups)
 			continue
 		}
 		l := o.Links[p.endpoint]
-		if kind := l.sample(now, p.ok); kind != "" {
+		if kind := l.observe(now, p.result, p.fast); kind != "" {
 			dirty = true
 			events = append(events, history.Event{Device: p.ups, Target: p.name, Kind: kind})
 		}

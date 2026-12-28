@@ -383,11 +383,28 @@ func (s *Server) operationSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer lock.Close()
+	var cleanup credentialRemoval
+	if edit := update.Edit; edit != nil && edit.Remove {
+		_, exists := current.Settings.Devices[edit.From]
+		_, retained := update.Settings.Devices[edit.From]
+		if !exists || retained || *edit != (deviceEdit{From: edit.From, Remove: true}) || len(update.Settings.Devices)+1 != len(current.Settings.Devices) {
+			problem(w, "Reload and select one device to remove.", 409)
+			return
+		}
+		for name, d := range update.Settings.Devices {
+			if !reflect.DeepEqual(d, current.Settings.Devices[name]) {
+				problem(w, "Save other device edits separately.", 409)
+				return
+			}
+		}
+		cleanup.name = edit.From
+		update.Edit = nil
+	}
 	move, ok := s.prepareMove(w, r, current.Settings, update.Settings, update.Edit, current.Revision)
 	if !ok {
 		return
 	}
-	if !s.checkRemovedSSHBindings(w, r, current.Settings.Devices, update.Settings.Devices, move) {
+	if !s.checkRemovedSSHBindings(w, r, current.Settings.Devices, update.Settings.Devices, move, &cleanup) {
 		return
 	}
 	committed := false
@@ -428,6 +445,15 @@ func (s *Server) operationSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	committed = true
+	// Do not delete working credentials if settings could not be written.
+	if !cleanup.finish(s, r) {
+		if writeState(s.settings.dir, settingsFile, current.Settings) != nil {
+			problem(w, "Device removed, but SSH credentials may remain. Check storage and the automation service.", 503)
+		} else {
+			problem(w, "Could not finish removing the SSH login. Shutdown is off. Reload the device and retry removal.", 503)
+		}
+		return
+	}
 	if move != nil && move.replacing && !move.replace(s, r, update.Edit.SSHPassword) {
 		problem(w, "Device settings saved, but the password change could not be confirmed. Reload the device and test the connection.", 503)
 		return

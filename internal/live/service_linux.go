@@ -49,6 +49,7 @@ type device struct {
 	previous    monitor.Device
 	sampled     time.Time
 	sending     bool
+	cancelProbe context.CancelFunc
 	interrupted bool
 }
 
@@ -429,6 +430,9 @@ func (a *manager) observe(ctx context.Context) {
 			continue
 		}
 		d.interrupted = false
+		if d.cancelProbe != nil {
+			d.cancelProbe()
+		}
 		d.sending = true
 		a.jobs.Add(1)
 		go a.attempt(ctx, d, d.record, v, s.Sampled)

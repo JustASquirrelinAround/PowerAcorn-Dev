@@ -139,7 +139,7 @@ func inspectCommand(client *ssh.Client, command string, password []byte) Permiss
 			return Unconfirmed
 		}
 		output, found := probeCommand(client, windowsPrivilege, nil)
-		if found && strings.HasPrefix(strings.ToLower(output), `"seshutdownprivilege",`) && strings.EqualFold(command, "shutdown.exe /s /t 0") {
+		if found && strings.HasPrefix(strings.ToLower(output), `"seshutdownprivilege",`) && (strings.EqualFold(command, "shutdown.exe /s /t 0") || strings.EqualFold(command, "shutdown.exe /s /f /t 0")) {
 			return Allowed
 		}
 		return Unconfirmed

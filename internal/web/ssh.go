@@ -224,13 +224,9 @@ func (s *Server) manageSSHKey(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if input.Action != sshcheck.KeyStatus {
-		kind := "key"
-		if input.Purpose != "" {
-			kind = input.Purpose
-		}
 		success := reply.Result == sshcheck.KeyReady || reply.Result == sshcheck.PasswordReady ||
 			reply.Result == sshcheck.KeyRemoved || reply.Result == sshcheck.Authenticated || reply.Result == sshcheck.SudoListed
-		s.audit(r, string(input.Action)+"-ssh-"+kind, valid && success)
+		s.audit(r, credentialAction(input.Action, input.Purpose), valid && success)
 	}
 	if !valid {
 		problem(w, "Could not confirm the SSH credential operation. Check the PowerAcorn automation service and try again.", http.StatusServiceUnavailable)
@@ -251,9 +247,40 @@ func (s *Server) manageSSHKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, reply)
 }
 
+func credentialAction(action sshcheck.KeyAction, purpose string) string {
+	if purpose == "" {
+		purpose = "key"
+	}
+	return string(action) + "-ssh-" + purpose
+}
+
+// A confirmed removal can only retire unshared credentials for that exact
+// account. Resolve revisions before switching off and keep the password last
+// so an interrupted cleanup can be retried from the restored mapping.
+type credentialRemoval struct {
+	name     string
+	requests []sshcheck.KeyRequest
+}
+
+func (c credentialRemoval) finish(s *Server, r *http.Request) bool {
+	for _, q := range c.requests {
+		reply, err := s.sshKey(context.WithoutCancel(r.Context()), q)
+		ok := err == nil && reply.Valid() && (reply.Result == sshcheck.KeyRemoved || reply.Result == sshcheck.KeyMissing)
+		s.audit(r, credentialAction(q.Action, q.Purpose), ok)
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // checkRemovedSSHBindings requires settings.mu so a credential cannot be created for a mapping during its removal.
-func (s *Server) checkRemovedSSHBindings(w http.ResponseWriter, r *http.Request, current, next map[string]protectedDevice, move *sshMove) bool {
+func (s *Server) checkRemovedSSHBindings(w http.ResponseWriter, r *http.Request, current, next map[string]protectedDevice, move *sshMove, cleanup *credentialRemoval) bool {
 	if s.sshKey == nil {
+		if d := current[cleanup.name]; d.SSH != nil && d.SSH.Fingerprint != "" {
+			problem(w, "Check the automation service before removing this device.", 503)
+			return false
+		}
 		return true
 	}
 	retained := make(map[sshcheck.Account]bool)
@@ -262,7 +289,7 @@ func (s *Server) checkRemovedSSHBindings(w http.ResponseWriter, r *http.Request,
 			retained[device.SSH.account()] = true
 		}
 	}
-	for _, device := range current {
+	for name, device := range current {
 		if device.SSH == nil || device.SSH.Fingerprint == "" {
 			continue
 		}
@@ -272,6 +299,17 @@ func (s *Server) checkRemovedSSHBindings(w http.ResponseWriter, r *http.Request,
 		}
 		for _, purpose := range []string{"", sshcheck.SudoKeyPurpose, sshcheck.PasswordPurpose} {
 			reply, err := s.sshKey(r.Context(), sshcheck.KeyRequest{Account: account, Action: sshcheck.KeyStatus, Purpose: purpose})
+			if name == cleanup.name && err == nil && reply.Valid() {
+				expected := reply.Fingerprint
+				if purpose == sshcheck.PasswordPurpose {
+					expected = reply.Revision
+				}
+				q := sshcheck.KeyRequest{Account: account, Action: sshcheck.KeyRemove, Purpose: purpose, Expected: expected}
+				if q.Valid() && (reply.Result == sshcheck.PasswordReady || reply.Result == sshcheck.KeyReady) {
+					cleanup.requests = append(cleanup.requests, q)
+					continue
+				}
+			}
 			if err == nil && reply.Valid() && reply.Result == sshcheck.PasswordReady {
 				if move != nil && purpose == sshcheck.PasswordPurpose && account == move.before.Account {
 					move.before.Expected = reply.Revision

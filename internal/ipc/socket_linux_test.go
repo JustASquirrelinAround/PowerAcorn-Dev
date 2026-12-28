@@ -303,6 +303,17 @@ func TestPasswordMessageFitsPeerCheckedSocket(t *testing.T) {
 	if reply, err := SSHKey(t.Context(), path, uid, r); err != nil || !reply.Valid() || reply.Result != sshcheck.PasswordReady {
 		t.Fatal("password IPC failed", err)
 	}
+	review := r
+	review.Action, review.Expected, review.Draft = sshcheck.TestPermission, "", strings.Repeat("a", 256)
+	path = start(t, uid, monitor.Snapshot{}, nil, nil, func(_ context.Context, req sshcheck.KeyRequest) sshcheck.KeyReply {
+		if !reflect.DeepEqual(req, review) {
+			t.Error("truncated permission review")
+		}
+		return sshcheck.KeyReply{Result: sshcheck.Authenticated, Permission: sshcheck.Unconfirmed}
+	})
+	if reply, err := SSHKey(t.Context(), path, uid, review); err != nil || !reply.Valid() || reply.Permission != sshcheck.Unconfirmed {
+		t.Fatal("permission review IPC failed", err)
+	}
 }
 
 func shortSocketDir(t *testing.T) string {
@@ -386,6 +397,9 @@ func TestSSHSetupCanDiscoverThenLogInOnce(t *testing.T) {
 		if q.Action == sshcheck.Discover {
 			return sshcheck.KeyReply{Result: sshcheck.Discovered, Fingerprint: pin}
 		}
+		if q.Action == sshcheck.TestPermission && q.Draft == "/sbin/poweroff" && string(q.Secret) == " fixture " && q.Fingerprint == pin {
+			return sshcheck.KeyReply{Result: sshcheck.Authenticated, Permission: sshcheck.Allowed}
+		}
 		if q.Action != sshcheck.TestLogin || string(q.Secret) != " fixture " || q.Fingerprint != pin {
 			t.Error("unexpected draft request")
 		}
@@ -409,7 +423,14 @@ func TestSSHSetupCanDiscoverThenLogInOnce(t *testing.T) {
 	if request.Valid() {
 		t.Fatal("accepted a command")
 	}
+	request.Action = sshcheck.TestPermission
+	check(sshcheck.Authenticated)
+	check(sshcheck.Busy)
 	request.Draft = ""
+	if request.Valid() {
+		t.Fatal("missing draft")
+	}
+	request.Action = sshcheck.TestLogin
 	request.Fingerprint = ""
 	if request.Valid() {
 		t.Fatal("accepted an unpinned login")

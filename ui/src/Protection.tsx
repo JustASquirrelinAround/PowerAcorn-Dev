@@ -8,7 +8,7 @@ import Help from './Help'
 import { useSSHLoginStep } from './SSHLoginStep'
 import SSHPassword, { type PasswordEntry } from './SSHPassword'
 import StepForm from './StepForm'
-import SSHFields, { CommandFields, GuideChoice, guideFor, PrepareSSH, type Guide } from './SSHFields'
+import SSHFields, { CommandFields, GuideChoice, guideFor, PrepareSSH, WindowsWarning, type Guide } from './SSHFields'
 import { input, without, type SettingsEditor } from './operations'
 import { displayName, type useTelemetry } from './telemetry'
 
@@ -61,7 +61,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     setPreset(choice)
     setNetworkPreset(choice.label === 'Ubiquiti UniFi OS console')
     if (!customized || !command) {
-      setCommand(choice.label === 'macOS' ? choice.command.replace('sudo -n ', 'sudo -S ') : choice.command)
+      setCommand(choice.command)
       setCustomized(false)
     }
   }
@@ -144,7 +144,6 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
       </div>
       {firstUse && settings.devices[firstUse]?.ssh?.fingerprint && <p className="table-description" role="status">
         Saved SSH fingerprint for {firstUse} · <code className="ssh-account">{settings.devices[firstUse].ssh.fingerprint}</code>
-        <br />Select Test connection to check whether this account can shut down the device.
       </p>}
       <DeviceList key={credentialRevision} telemetry={telemetry} settings={settings} names={names} revision={revision}
         edit={edit} busy={busy} share={setSharing} />
@@ -152,7 +151,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     </section>
     {sharing && <Secondary ups={sharing} close={() => setSharing(undefined)} />}
     {selected !== null && <EditDialog title={record ? 'Edit device' : 'Add device'} close={() => { login.reset(); setSelected(null) }} busy={busy || removing}>
-      <StepForm onBack={() => setShowPasswords(false)} onAdvance={form => {
+      <StepForm onBack={() => { setShowPasswords(false); login.clearReview() }} onAdvance={form => {
         setShowPasswords(false)
         if (!creating) return
         const fields = new FormData(form)
@@ -210,12 +209,13 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               busy={busy || removing} removing={setRemoving} removed={() => { setEnabled(false); refreshCredentials(n => n + 1) }} />
           </> },
           ...verify ? [login.step] : [],
-          { title: 'Shutdown command and timing', fields: <>
+          { title: 'Shutdown command and timing', onNext: creating ? login.review : undefined, fields: <>
             {!creating && <GuideChoice preset={preset} choose={chooseGuide} />}
             <CommandFields command={command} preset={preset} setCommand={value => { setCommand(value); setCustomized(true) }} />
             <label className="check-label"><Check checked={router} onCheckedChange={setNetworkChoice} /> This device provides the network</label>
             <small>Select this for a router or switch that connects PowerAcorn to other devices. Give those devices time to shut down first.</small>
-            <ThresholdFields value={thresholdFor(settings, selected)} later={!record?.threshold && !referenced && router} />
+            <ThresholdFields telemetry={telemetry} ups={powerSource} value={thresholdFor(settings, selected)} later={!record?.threshold && !referenced && router} />
+            {creating && command.trim() && <small>Next checks permissions over SSH. It won’t shut down the device.</small>}
             {enabled && !command.trim() && <p className="caution">Clearing the command turns shutdown off.</p>}
             {confirm && <>
               <label htmlFor="edit-password">Administrator password</label>
@@ -223,25 +223,28 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               <small>Enter your PowerAcorn password to confirm the new address, account or command.</small>
             </>}
           </> },
-          ...creating ? [{ title: 'Review and save', fields: <>
+          ...creating ? [{ title: 'Review and save', blocked: login.blocked, fields: <>
             <div className="live-plan">
               <strong>{review.name} · {displayName(powerSource, names)}</strong>
               <p>{review.login}</p>
               {command.trim() ? <><code>{command}</code><p>{review.timing}</p></> : <p>No shutdown command set.</p>}
             </div>
-            <p>Saving encrypts the device password. Automatic shutdown stays off until you turn it on.</p>
-            {command.trim() ? <p>After saving, use <strong>Test connection</strong> to check whether this account can shut down the device. <strong>Test shutdown…</strong> can turn it off immediately, so save your work first.</p> :
-              <p>Add a shutdown command before you turn on automatic shutdown.</p>}
+            <small>Saving encrypts the password. Automatic shutdown stays off.</small>
+            {command.trim() ? login.reviewFields : <p>Add a shutdown command before you turn on automatic shutdown.</p>}
+            <WindowsWarning command={command} />
             {router && <p className="caution">Shutting down this device can cut off the network. Set it to shut down last.</p>}
           </> }] : [],
         ] : [],
-      ]} actions={<Button type="submit" className="action" disabled={busy || removing}>{busy ? 'Saving…' : 'Save device'}</Button>} />
+      ]} actions={<Button type="submit" className="action" disabled={busy || removing || login.pending || (creating && login.blocked)}>{busy ? 'Saving…' : 'Save device'}</Button>} />
       {record && <Help title="Remove this device">
-        <p>Remove {selected} from PowerAcorn’s device list.</p>
-        {record.ssh && <p>If you saved a password, remove it in the SSH connection step first.</p>}
-        <Button type="button" className="action destructive" disabled={busy || removing} onClick={() => {
+        <p>Remove {selected} and turn off its automatic shutdown? Event history will stay available.</p>
+        {record.ssh && <p>PowerAcorn will delete the saved password and old SSH keys unless another device uses this login. This won’t change the device itself.</p>}
+        <Button type="button" className="action destructive" disabled={busy || removing || login.pending} onClick={() => {
           if (selected) void save({ ...settings, devices: without(settings.devices, selected),
-            shutdown: withoutDevice(settings.shutdown, selected), recovery: withoutDevice(settings.recovery, selected) }, `Device removed for ${selected}.`).then(saved => { if (saved) setSelected(null) })
+            shutdown: withoutDevice(settings.shutdown, selected), recovery: withoutDevice(settings.recovery, selected) }, `Removed ${selected}.`, { from: selected, remove: true }).then(saved => {
+              if (saved) { login.reset(); setSelected(null) }
+              else refreshCredentials(n => n + 1)
+            })
         }}>Remove device</Button>
       </Help>}
     </EditDialog>}

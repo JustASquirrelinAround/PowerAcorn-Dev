@@ -26,9 +26,9 @@ Require the current administrator password on every test. This keeps someone at 
 
 ## Checking permissions
 
-For a new or replacement SSH password, compare both entries in the browser. Only one copy goes to the login check. Verify the host key before supplying it and stop after authentication. Never open a shell or run a command during setup. Check an explicit host policy even before saving. The login result cannot authorize shutdown.
+For a new or replacement SSH password, compare both entries in the browser. Only one copy goes to the login check. Verify the host key before supplying it. Step four disconnects after authentication. Step six may sign in again with the supplied password to check the proposed command. Require the successful login receipt for that exact session, settings revision, endpoint, account, fingerprint and password. Only use read-only queries. Never start the shutdown command in setup. Check an explicit host policy even before saving. The login result cannot authorize shutdown.
 
-Test connection uses read-only queries. For sudo, query policy for the exact saved executable and arguments. A passwordless listing alone cannot prove passwordless execution. Treat ambiguous results as unconfirmed. When the user selects `sudo -S`, answer one matching sudo prompt on the pinned SSH channel using the encrypted login credential. Never place it in command text. Discard remote output after classification.
+Setup review and Test connection use the same read-only queries. For sudo, query policy for the exact proposed or saved executable and arguments. A passwordless listing alone cannot prove passwordless execution. Treat ambiguous results as unconfirmed. When the user selects `sudo -S`, answer one matching sudo prompt on the pinned SSH channel using the supplied or saved login credential. Never place it in command text. Discard remote output after classification.
 
 ## Deciding whether to add a control
 
@@ -42,10 +42,12 @@ The installed web service checks the fixed GitHub releases endpoint over HTTPS o
 
 Only a local administrator can install updates. The root CLI verifies the signed checksum list against the embedded release key before executing the installer. Both the installer and the architecture-specific archive must match. Only HTTPS redirects to GitHub's release asset host are accepted. The installer independently checks the payload signature and build number. Treat the root-only configuration archive as sensitive because it includes master keys.
 
-Keep backup files and shutdown CSVs private. They can reveal network addresses, usernames or command text. Store passwords only through the password field. The diagnostics download includes UPS identifiers and selected readings and strips command text, target names and raw event details. Removal retains credentials and application state for reinstallation. Protect the server and its data accordingly.
+Keep backup files and shutdown CSVs private. They can reveal network addresses, usernames or command text. Store passwords only through the password field. The diagnostics download includes UPS identifiers and selected readings and strips command text, target names and raw event details. Uninstalling PowerAcorn retains credentials and application state for reinstallation. Protect the server and its data accordingly.
 
 ## Device checks
 
-Only administrators can see protected device names and replies. Only an enabled plan supplies a private numeric address and port. Background probes send no credentials or commands and never affect SSH trust, automatic decisions or native NUT. TCP fallback may appear in the remote SSH log as a connection closed before login. Keep the recovery cache private to automation. Recovery email can include device names and requires an explicit event selection.
+Only administrators can see protected device names and replies. Only an enabled plan supplies a private numeric address and port. Background probes send no credentials or commands and never affect SSH trust, automatic decisions or native NUT. TCP fallback may appear in the remote SSH log as a connection closed before login. To limit log noise and avoid triggering SSH blocking rules, back off TCP attempts to 15 minutes on steady power. Cancel checks during automatic delivery and pause through connection retries. Deferred checks do not refresh the last reply. Keep the recovery cache private to automation. Recovery email can include device names and requires an explicit event selection.
 
-For the Windows preset, Test connection uses fixed where.exe and whoami.exe queries with a filter for SeShutdownPrivilege. Discard remote output and report uncertain results as unconfirmed. The Mac guide uses the same pinned SSH session and sudo prompt handling as Linux.
+When removing one device, check the settings revision, stop automatic delivery, save the updated settings and remove only credentials no longer referenced by any mapping. Match the password revision and old key fingerprints. Remote authorized keys remain the owner’s responsibility.
+
+For the Windows preset, permission review uses fixed where.exe and whoami.exe queries with a filter for SeShutdownPrivilege. Recognize both the original immediate shutdown and the new forced app closure command. Discard remote output and report uncertain results as unconfirmed. The Mac guide uses the same pinned SSH session and sudo prompt handling as Linux.
