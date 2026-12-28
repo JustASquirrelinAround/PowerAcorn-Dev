@@ -744,7 +744,8 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .network-state::before { content: ''; background: currentColor; width: .55rem; height: .55rem; border-radius: 50%; flex: none }
 .network-state:is([data-state=online],[data-state=back]) { color: var(--accent) }
 .network-state[data-state=unreachable] { color: var(--error-line) }
-.network-state[data-state=sent] { color: light-dark(#875100,#ffd599) }
+.network-state[data-state=last-seen] { color: light-dark(#875100,#ffd599) }
+.network-state[data-state=sent] { color: light-dark(#155884,#94d4ff) }
 .protected-status ul { list-style: none; margin: 0; padding: 0 }
 .protected-status ul li {
   display: grid;
@@ -768,13 +769,13 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 }
 @media (max-width: 480px) {
   .protected-status ul li { grid-template-columns: minmax(0,1fr) auto }
-  .protected-status li .network-state { max-width: 9rem }
+  .protected-status li .network-state { max-width: 10.5rem; text-wrap: balance }
   .protected-status li small, .protected-status li span:not(.network-state) { grid-column: 1/-1; text-align: start }
 }
-.prepare-ssh > strong { display: block }
 .step-fields .ssh-report.review { margin: 0; padding: 0; border: none; background: transparent }
 .step-fields .ssh-report.review .caution { color: var(--ink) }
-.prepare-ssh ol { margin: .75rem 0; padding-left: 1.5rem }
+.prepare-ssh { font-size: .925rem }
+.prepare-ssh ol { margin: .5rem 0; padding-left: 1.5rem }
 .prepare-ssh li { padding-left: .35rem; margin-block: .65rem }
 .ssh-password-feedback {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;

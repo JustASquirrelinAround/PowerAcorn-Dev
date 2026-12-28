@@ -190,7 +190,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
           <Option value="native-nut">{nutClientLabel}</Option>
         </Choice>
         <small id="mapping-adapter-help">{configuringSSH ?
-          'SSH lets PowerAcorn shut down this device. Use NUT if it monitors the UPS itself.' :
+          'SSH lets PowerAcorn shut down this device.' :
           'The device uses Network UPS Tools (NUT) to decide when to shut down. Saving here only records which UPS powers it.'}</small>
         {creating && <GuideChoice preset={preset} choose={chooseGuide} />}
         {!configuringSSH && <Help title="How do I connect this device to the UPS?">
@@ -199,9 +199,11 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
         </Help>}
         </> },
         ...configuringSSH ? [
-          ...creating ? [{ title: 'Prepare the device', fields: <PrepareSSH preset={preset} /> }] : [],
           { title: 'SSH connection', blocked: !passwordReady, onNext: verify ? login.test : undefined, fields: <>
-            {!creating && <Help title="Device setup instructions"><PrepareSSH preset={preset} /></Help>}
+            <Help key={preset.label} expanded={creating}
+              title={preset.command ? 'Set up SSH on ' + preset.label : 'Set up SSH on your device'}>
+              <PrepareSSH preset={preset} />
+            </Help>
             <SSHFields settings={record?.ssh} address={address.trim()} onLoginChange={setLoginChanged} />
             <SSHPassword visible={showPasswords} onVisibilityChange={setShowPasswords}
               entry={entry} onEntry={setEntry} keep={keep} onSaved={setSavedRevision}
@@ -230,6 +232,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               {command.trim() ? <><code>{command}</code><p>{review.timing}</p></> : <p>No shutdown command set.</p>}
             </div>
             <small>Saving encrypts the password. Automatic shutdown stays off.</small>
+            {command.trim() && <small>After saving, use Test shutdown only when it’s safe to turn off this device.</small>}
             {command.trim() ? login.reviewFields : <p>Add a shutdown command before you turn on automatic shutdown.</p>}
             <WindowsWarning command={command} />
             {router && <p className="caution">Shutting down this device can cut off the network. Set it to shut down last.</p>}

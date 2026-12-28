@@ -63,9 +63,10 @@ type DevicePlan struct {
 }
 
 type Availability struct {
-	State    string    `json:"state"`
-	Checked  time.Time `json:"checked,omitzero"`
-	LastSeen time.Time `json:"lastSeen,omitzero"`
+	State       string    `json:"state"`
+	Checked     time.Time `json:"checked,omitzero"`
+	LastSeen    time.Time `json:"lastSeen,omitzero"`
+	SeenSeconds int64     `json:"seenSeconds,omitempty"`
 }
 
 type DeviceState struct {

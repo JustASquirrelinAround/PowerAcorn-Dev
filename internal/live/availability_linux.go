@@ -17,6 +17,7 @@ import (
 
 const availabilityPath = "/var/lib/poweracorn-automation"
 const fastInterval = 10 * time.Second
+const replyFreshness = 45 * time.Second
 
 type link struct {
 	UPS                               string
@@ -75,7 +76,14 @@ func (l link) pending(now time.Time) bool {
 func (l link) status(now time.Time) protection.Availability {
 	v := protection.Availability{Checked: l.checked, LastSeen: l.LastSeen, State: "unknown"}
 	switch {
-	case l.checked.IsZero() || now.Sub(l.checked) > 45*time.Second || now.Before(l.checked):
+	case l.checked.IsZero() || now.Before(l.checked):
+	case now.Sub(l.checked) > replyFreshness:
+		// An intentionally deferred port check is neither a new reply nor a
+		// miss. Only show the age while the observer is still polling.
+		if l.checked.Equal(l.LastSeen) && l.polled.After(l.checked) && !now.Before(l.polled) && now.Sub(l.polled) <= replyFreshness {
+			v.State = "last-seen"
+			v.SeenSeconds = int64(now.Sub(l.LastSeen) / time.Second)
+		}
 	case !l.DownSince.IsZero():
 		v.State = "unreachable"
 		if !l.Sent.IsZero() && !l.DownSince.Before(l.Sent) && l.DownSince.Sub(l.Sent) < 5*time.Minute {
@@ -114,6 +122,7 @@ func (r recovery) fast(now time.Time) bool {
 type target struct {
 	name, ups, endpoint string
 	sent                time.Time
+	dispatched          bool
 }
 type observations struct {
 	Links  map[string]*link
@@ -128,7 +137,7 @@ func (o *observations) summary(ups string, members []target, now time.Time, dela
 	var missing []string
 	for _, t := range members {
 		l := o.Links[t.endpoint]
-		if l.checked.Before(r.Restored) || now.Sub(l.checked) > 45*time.Second {
+		if l.checked.Before(r.Restored) || now.Sub(l.checked) > replyFreshness {
 			return "", ""
 		}
 		if !l.DownSince.IsZero() {
@@ -211,7 +220,10 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 	active := map[string]bool{}
 	a.mu.Lock()
 	for name, d := range a.devices {
-		t := target{name, d.Plan.UPS, d.Plan.Account.Endpoint, d.sentAt}
+		t := target{
+			name: name, ups: d.Plan.UPS, endpoint: d.Plan.Account.Endpoint, sent: d.sentAt,
+			dispatched: d.Attempted && shutdownKind(d.Result) != history.ShutdownFailed,
+		}
 		groups[t.ups] = append(groups[t.ups], t)
 		active[t.endpoint] = true
 	}
@@ -244,7 +256,8 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 			o.Groups[ups] = r
 		}
 		before := *r
-		r.power(now, a.reading(snap, ups).ObservationPower())
+		power := a.reading(snap, ups).ObservationPower()
+		r.power(now, power)
 		if before != *r {
 			dirty = true
 		}
@@ -276,8 +289,11 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 				l.nextTCP = time.Time{}
 				l.backoff = 0
 			}
-			if sweep || now.Before(l.polled) || now.Sub(l.polled) >= interval {
-				due = append(due, &probe{target: t, fast: fast, allowTCP: sweep || !now.Before(l.nextTCP)})
+			if (before.Battery && !r.Battery) || sweep || now.Before(l.polled) || now.Sub(l.polled) >= interval {
+				// Keep ping active. Reserve the SSH port for the real login
+				// until this device has dispatched during this outage.
+				allowTCP := power == "online" || (power == "on battery" && t.dispatched)
+				due = append(due, &probe{target: t, fast: fast, allowTCP: allowTCP && (sweep || !now.Before(l.nextTCP))})
 			}
 		}
 	}
@@ -320,7 +336,7 @@ func (a *manager) checkLinks(ctx context.Context, o *observations, check func(co
 			dirty = true
 			events = append(events, history.Event{Device: p.ups, Target: p.name, Kind: kind})
 		}
-		d.availability = l.status(now)
+		d.availability = *l
 	}
 	a.mu.Unlock()
 	fresh := a.snapshot()

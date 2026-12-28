@@ -43,7 +43,7 @@ type record struct {
 }
 
 type device struct {
-	availability protection.Availability
+	availability link
 	sentAt       time.Time
 	record
 	previous    monitor.Device
@@ -290,11 +290,9 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 	}
 	r.Devices = map[string]protection.DeviceState{}
 	for name, d := range a.devices {
-		v := d.availability
-		if age := a.now().Sub(v.Checked); age > 45*time.Second || age < 0 {
-			v.State = "unknown"
-		}
-		if !d.sentAt.IsZero() && d.sentAt.After(v.Checked) && a.now().Sub(d.sentAt) < 30*time.Second {
+		now := a.now()
+		v := d.availability.status(now)
+		if d.sentAt.After(v.Checked) && !now.Before(d.sentAt) && now.Sub(d.sentAt) < 30*time.Second {
 			v.State = "sent"
 		}
 		r.Devices[name] = protection.DeviceState{

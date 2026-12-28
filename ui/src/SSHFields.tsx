@@ -137,11 +137,11 @@ export default function SSHFields({ settings, address, onLoginChange }: {
         <TextField.Root name="ssh-port" onChange={e => checkLogin(e.target.form)} required type="number" min="1" max="65535" defaultValue={settings?.port ?? 22} />
       </label>
     </div>
-    <small id="ssh-ip-help">Use a local address like 192.168.1.20 or fd12::20. The usual SSH port is 22.</small>
+    <small id="ssh-ip-help">Use a local address like 192.168.1.20 or fd12::20.</small>
     <label htmlFor="ssh-user">SSH username</label>
     <TextField.Root id="ssh-user" name="ssh-user" onChange={e => checkLogin(e.target.form)} required maxLength={64} defaultValue={settings?.user}
       aria-describedby="ssh-user-help" autoComplete="off" autoCapitalize="none" spellCheck={false} />
-    <small id="ssh-user-help">Use the account you chose on the device.</small>
+    <small id="ssh-user-help">Use the account you chose on the device. PowerAcorn checks new logins without running a command.</small>
     {settings?.fingerprint ? <Help title="Saved SSH fingerprint">
       <code className="ssh-account">{settings.fingerprint}</code>
       <input type="hidden" name="ssh-fingerprint" value={settings.fingerprint} />
@@ -169,16 +169,16 @@ export function GuideChoice({ preset, choose }: { preset: Guide; choose: (value:
     }}>
       {templates.map(item => <Option key={item.label} value={item.label}>{item.label}</Option>)}
     </Choice>
-    <small>Choose a guide for a suggested command.</small>
+    <small>{preset.command
+      ? 'Commands can vary by model and version. Check yours before turning on shutdown.'
+      : 'Choose a guide for a suggested command.'}</small>
   </>
 }
 
 export function PrepareSSH({ preset }: { preset: Guide }) {
   return <div className="prepare-ssh">
-    <strong>{preset.command ? preset.label : 'Custom SSH device'}</strong>
-    {preset.command && <small>This guide suggests a command. The login check won’t shut down your device. Use Test shutdown after saving to verify the command when it’s safe to turn the device off.</small>}
     <ol>{preset.steps.map(step => <li key={step}>{step}</li>)}</ol>
-    <p>Have the device’s IP address and login ready. Use port 22 unless the device shows a different SSH port.</p>
+    <p>Use port 22 unless the device shows a different SSH port.</p>
     <small>Keep SSH on your home or office network. Don’t forward the SSH port on your router.</small>
   </div>
 }

@@ -1798,8 +1798,11 @@ test('one device save pins the fingerprint, stores the password and restores the
   const guide = page.getByLabel('Device guide')
   await choose(guide, 'Synology NAS · DSM')
   await nextStep(page)
-  await expect(page.getByRole('dialog')).toContainText('Terminal & SNMP')
-  await nextStep(page)
+  const setupHelp = page.getByRole('button', { name: 'Set up SSH on Synology NAS · DSM' })
+  await expect(setupHelp).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText(/Terminal & SNMP/)).toBeVisible()
+  await setupHelp.click()
+  await expect(page.getByText(/Terminal & SNMP/)).toBeHidden()
   await page.getByLabel('SSH IP address').fill('192.168.1.20')
   await page.getByLabel('SSH port').fill('2222')
   await page.getByLabel('SSH username').fill('upsops')
@@ -1833,7 +1836,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(confirm).toHaveAttribute('aria-invalid', 'true')
   expect(await confirm.evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('')
   await confirm.press('Enter')
-  await expect(page.getByRole('dialog')).toContainText('Step 3 of 6')
+  await expect(page.getByRole('dialog')).toContainText('Step 2 of 5')
   await captureSetup(page, info, 'ssh-mismatch', false)
   await expect(feedback).toHaveCSS('color', 'rgb(166, 57, 49)')
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -1864,7 +1867,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(password).toHaveAttribute('type', 'password')
   await expect(confirm).toHaveAttribute('type', 'password')
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Step 4 of 6')
+  await expect(dialog).toContainText('Step 3 of 5')
   await expect(dialog).toContainText('Login not confirmed')
   await expect(dialog.getByRole('button', { name: 'Next' })).toBeDisabled()
   await expect(dialog).not.toContainText(' fixture ')
@@ -1890,6 +1893,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(page.getByRole('button', { name: 'SSH access' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Edit Storage' }).click()
   await nextStep(page)
+  await expect(setupHelp).toHaveAttribute('aria-expanded', 'false')
   await expect(password).toHaveValue('')
   await expect(password).not.toHaveAttribute('required', '')
   await expect(reveal).toHaveCount(0)
@@ -4226,6 +4230,7 @@ test('network replies on the selected UPS stay separate from shutdown outcomes',
   await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: {
     NAS: plan('online'), Router: plan('back'), Workstation: plan('offline-after-shutdown'),
     'Windows desktop': plan('unreachable'), 'Mac mini': plan('sent'), Office: plan('online', 'desk'),
+    Laptop: { ...plan('last-seen'), availability: { ...plan('last-seen').availability, seenSeconds: 249 } },
     Printer: { ...plan('online'), enabled: false },
   } }))
   await signIn(page)
@@ -4234,7 +4239,8 @@ test('network replies on the selected UPS stay separate from shutdown outcomes',
     { id: 'desk', state: 'online', flags: 'OL', charge: 95 },
   ] })
   const card = page.getByRole('region', { name: 'Protected devices' })
-  await expect(card).toContainText('2 of 5 reachable')
+  await expect(card).toContainText('2 of 6 reachable')
+  await expect(card.getByRole('listitem').filter({ hasText: 'Laptop' })).toContainText('Last seen 4 min ago')
   await expect(card).toContainText('Last seen')
   await expect(card).not.toContainText('Printer')
   await expect(card).not.toContainText('Office')
@@ -4283,7 +4289,10 @@ test('each SSH guide explains how to prepare that device before login', async ({
   expect(options.sort()).toEqual(Object.keys(instructions).sort())
   for (const [name, hint] of Object.entries(instructions)) {
     await choose(guide, name)
+    if (name !== 'Custom command') await expect(dialog.getByText(/Commands can vary by model/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
     await nextStep(page)
+    await expect(dialog.getByLabel('SSH username')).toBeVisible()
     const steps = dialog.getByRole('list')
     await expect(steps).toContainText(hint)
     await expect(dialog.getByText(/Use port 22 unless/)).toBeVisible()
@@ -4312,8 +4321,9 @@ for (const [guide, expected, setup] of [
     await choose(dialog.getByLabel('Device guide'), guide)
     await nextStep(page)
     await expect(dialog.getByText(new RegExp(setup)).first()).toBeVisible()
+    await expect(dialog).toContainText('Step 2 of 5')
     await dialog.screenshot({ path: info.outputPath('prepare.png') })
-    await nextStep(page)
+    await dialog.getByRole('button', { name: 'Set up SSH on ' + guide }).click()
     await dialog.getByLabel('SSH username').fill('desktop')
     let finish!: () => void
     const hold = new Promise<void>(resolve => { finish = resolve })
@@ -4326,7 +4336,7 @@ for (const [guide, expected, setup] of [
     await dialog.getByLabel('Device SSH password').fill('fixture-only')
     await dialog.getByLabel('Confirm SSH password').fill('fixture-only')
     await nextStep(page)
-    await expect(dialog).toContainText('Step 4 of 6')
+    await expect(dialog).toContainText('Step 3 of 5')
     await expect(dialog).toContainText('Checking SSH login')
     await expect(dialog.getByRole('button', { name: 'Next' })).toBeDisabled()
     finish()
@@ -4345,7 +4355,7 @@ for (const [guide, expected, setup] of [
     }
     await nextStep(page)
     await expect(dialog).toContainText('Review and save')
-    await expect(dialog).toContainText('Step 6 of 6')
+    await expect(dialog).toContainText('Step 5 of 5')
     await expect(dialog).toContainText('desktop@192.168.1.25')
     await expect(dialog).toContainText(expected)
     await expect(dialog).not.toContainText('fixture-only')
