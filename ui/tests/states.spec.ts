@@ -2904,9 +2904,16 @@ test('sidebar lists six destinations and keeps the current page in compact navig
     await settings.press('ArrowDown')
     await page.getByRole('menuitem', { name: destination }).press('Enter')
     await expect(main.getByRole('heading', { name: destination, level: 1 })).toBeVisible()
+    // The page heading renders before the settings request finishes.
+    const firstControl = destination === 'Backup and restore'
+      ? main.getByRole('link', { name: 'Download settings backup' })
+      : main.getByRole('switch', { name: 'Check GitHub for updates every 24 hours' })
+    await expect(firstControl).toBeVisible()
+    await expect(firstControl).toBeEnabled()
     await expect(main).toBeFocused()
     await expect(main).toHaveCSS('outline-style', 'none')
     await page.keyboard.press('Tab')
+    await expect(firstControl).toBeFocused()
     await expect(main.locator(':focus-visible')).toHaveCSS('outline-style', 'solid')
   }
 })
