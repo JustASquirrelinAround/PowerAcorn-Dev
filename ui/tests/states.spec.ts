@@ -3313,13 +3313,16 @@ test('monitor distinguishes shutdown readiness from fresh readings', async ({ pa
       await expect(page.locator('.server-supply')).toHaveText(message)
     }
   }
-  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { settings: { batteries: {} } } }))
+  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: {
+    revision: '1', settings: { batteries: {}, devices: {}, shutdown: {}, recovery: {}, notifications: [] },
+  } }))
   await click('Setup checklist')
   await expect(page.getByRole('button', { name: 'Email alerts Not set up' })).toBeVisible()
   await expect(page.getByText('1 of 4 complete')).toBeVisible()
   await page.screenshot({ path: info.outputPath('setup-checklist.png') })
   await click('Protect other devices Optional')
   await expect(page.getByRole('tab', { name: 'Other devices' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Add device' })).toBeEnabled()
   await primaryPage(page, 'UPS monitor')
   await click('Set up')
   await expect(page.getByRole('button', { name: 'Turn on server protection' })).toBeVisible()
