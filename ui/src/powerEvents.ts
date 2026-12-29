@@ -4,9 +4,9 @@ export const eventNames = {
   device_back_online: "Device back online",
   devices_recovered: "All protected devices reachable after power returns",
   devices_still_unreachable: "Devices still unreachable after power returns",
-  shutdown_completed: 'Shutdown command completed',
+  shutdown_completed: 'Shutdown command accepted',
   shutdown_failed: 'Shutdown failed',
-  shutdown_uncertain: "Shutdown sent, couldn't confirm",
+  shutdown_uncertain: 'Shutdown sent, couldn’t confirm',
   battery_review: 'Battery review due',
   battery_test: 'UPS self-test result',
   power_unstable: 'Power switching repeatedly',
@@ -27,6 +27,12 @@ export const eventNames = {
   alarm_cleared: 'UPS alarm cleared',
   forced_shutdown_reported: 'NUT signaled forced shutdown',
   forced_shutdown_cleared: 'NUT cleared the forced shutdown signal',
+}
+
+// Keep persisted details and API results compatible with older installations.
+export function resultText(detail: string) {
+  return detail.replace('Shutdown command completed.', 'Shutdown command accepted.')
+    .replace("Shutdown sent, couldn't confirm", eventNames.shutdown_uncertain)
 }
 
 export type PowerEvent = {

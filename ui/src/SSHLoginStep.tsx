@@ -27,7 +27,7 @@ export function useSSHLoginStep(from: string, revision: string) {
   async function test(form: HTMLFormElement) {
     if (request.current) return
     const fields = new FormData(form)
-    const ip = input(fields, 'ssh-ip')
+    const ip = input(fields, 'address')
     const port = Number(input(fields, 'ssh-port'))
     const user = input(fields, 'ssh-user')
     const address = ip.includes(':') ? '[' + ip + ']' : ip
@@ -69,7 +69,7 @@ export function useSSHLoginStep(from: string, revision: string) {
       const reply = await jsonRequest<Pick<Reply, 'result' | 'keyboardInteractive'> & Pick<LoginReport, 'permission'>>(
         '/api/v1/protected-devices/ssh-login', failure, {
           ...jsonBody({ from, revision, command, loginCheck: check.receipt, fingerprint: check.fingerprint,
-            ip: input(fields, 'ssh-ip'), port: Number(input(fields, 'ssh-port')), user: input(fields, 'ssh-user'),
+            ip: input(fields, 'address'), port: Number(input(fields, 'ssh-port')), user: input(fields, 'ssh-user'),
             sshPassword: fields.get('edit-ssh-password') }),
           signal: controller.signal,
         })

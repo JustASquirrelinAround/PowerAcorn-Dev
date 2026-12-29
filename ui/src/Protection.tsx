@@ -15,6 +15,15 @@ import { displayName, type useTelemetry } from './telemetry'
 import { ThresholdFields, thresholdFrom } from './ShutdownTiming'
 import { condition, DeviceList, nutClientLabel, thresholdFor } from './DeviceShutdown'
 
+// Match the private IPv4 and unique-local IPv6 destinations accepted by SSH.
+function localIP(ip: string) {
+  if (/^f[cd][0-9a-f]{2}:[0-9a-f:.]+$/i.test(ip)) {
+    try { return !!new URL('http://[' + ip + ']/').hostname } catch { return false }
+  }
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) &&
+    ip.split('.').length === 4 && ip.split('.').every(n => /^(0|[1-9]\d{0,2})$/.test(n) && Number(n) <= 255)
+}
+
 function policyTargets(policy: {target: string; additional?: string[]}) {
   return [policy.target, ...policy.additional ?? []]
 }
@@ -47,7 +56,9 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const [review, setReview] = useState({ name: '', login: '', timing: '' })
   const creating = configuringSSH && !record?.ssh
   const [command, setCommand] = useState('')
-  const [loginChanged, setLoginChanged] = useState(false)
+  const [accountChanged, setAccountChanged] = useState(false)
+  const loginChanged = accountChanged || (!!record?.ssh && record.ssh.ip !== address.trim())
+  const invalidIP = configuringSSH && !!address && !localIP(address.trim())
   const [showPasswords, setShowPasswords] = useState(false)
   const [entry, setEntry] = useState<PasswordEntry>('empty')
   const [savedRevision, setSavedRevision] = useState('')
@@ -56,7 +67,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
   const verify = creating || entry !== 'empty'
   const passwordReady = verify ? entry === 'match' : !!keep
   const moving = enabled && configuringSSH && loginChanged
-  const confirm = moving || (enabled && record?.ssh && command.trim() && (record.ssh.shutdown !== command.trim() || record.address !== address.trim()))
+  const confirm = moving || (enabled && record?.ssh && command.trim() && record.ssh.shutdown !== command.trim())
 
   function chooseGuide(choice: Guide) {
     setPreset(choice)
@@ -78,13 +89,13 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     setSavedRevision('')
     setFirstUse('')
     setEnabled(on)
-    setLoginChanged(false)
+    setAccountChanged(false)
     setPreset(guideFor(saved?.ssh))
     setCustomized(!!saved?.ssh?.shutdown)
     setCommand(saved?.ssh?.shutdown ?? '')
     setNetworkChoice(saved?.router)
     setNetworkPreset(false)
-    setAddress(saved?.address ?? '')
+    setAddress(saved?.ssh?.ip ?? saved?.address ?? '')
     setPowerSource(saved?.ups ?? ids[0])
     setAdapter(saved?.adapter ?? 'ssh')
 
@@ -101,7 +112,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
     }
     setFormError('')
     const ssh = adapter === 'ssh' ? {
-      ip: input(fields, 'ssh-ip'), port: Number(input(fields, 'ssh-port')), user: input(fields, 'ssh-user'),
+      ip: input(fields, 'address'), port: Number(input(fields, 'ssh-port')), user: input(fields, 'ssh-user'),
       guide: input(fields, 'ssh-guide') || undefined,
       fingerprint: verify ? login.check?.fingerprint ?? '' : input(fields, 'ssh-fingerprint'),
       shutdown: input(fields, 'ssh-shutdown'),
@@ -119,9 +130,11 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
       }]),
     )
     const receipt = `Device saved for ${name}.`
+    // Earlier builds stored a separate display address. Preserve it on unrelated edits.
+    const displayAddress = ssh && record?.ssh?.ip === ssh.ip ? record.address : input(fields, 'address')
     const changed = await save({
       ...settings,
-      devices: { ...devices, [name]: { adapter, ups: powerSource, address: input(fields, 'address'), ssh, threshold, router: ssh ? router : undefined } },
+      devices: { ...devices, [name]: { adapter, ups: powerSource, address: displayAddress, ssh, threshold, router: ssh ? router : undefined } },
       shutdown: retarget(settings.shutdown),
       recovery: retarget(settings.recovery),
     }, receipt, ssh || record?.ssh ? {
@@ -158,19 +171,24 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
         const fields = new FormData(form)
         setReview({
           name: input(fields, 'name'),
-          login: input(fields, 'ssh-user') + '@' + input(fields, 'ssh-ip') + ' · Port ' + input(fields, 'ssh-port'),
+          login: input(fields, 'ssh-user') + '@' + input(fields, 'address') + ' · Port ' + input(fields, 'ssh-port'),
           timing: condition(thresholdFrom(fields)),
         })
       }} busy={busy || removing || login.pending} onSubmit={submit} error={formError || error} steps={[
-        { title: 'Device details', fields: <>
+        { title: 'Device details', blocked: invalidIP, fields: <>
         <label htmlFor="mapping-name">Device name</label>
         <TextField.Root required maxLength={64} name="name" id="mapping-name" placeholder="Office NAS" defaultValue={record ? selected : ''} />
         {enabled && <small>Shutdown stays on when you rename this device or adjust the threshold.</small>}
-        <label htmlFor="mapping-address">Host name or IP address</label>
-        <TextField.Root required maxLength={253} name="address" id="mapping-address" placeholder="192.168.1.20" aria-describedby={!record ? 'mapping-ip-help' : undefined} value={address} onChange={e => setAddress(e.target.value)}
+        <label htmlFor="mapping-address">{configuringSSH ? 'Device IP address' : 'Host name or IP address'}</label>
+        <TextField.Root required maxLength={configuringSSH ? 39 : 253} name="address" id="mapping-address" placeholder="192.168.1.20"
+          aria-describedby="mapping-ip-help" aria-invalid={invalidIP} value={address} onChange={e => setAddress(e.target.value)}
           spellCheck={false} autoCapitalize="none" autoComplete="off" />
-        {!record && <small id="mapping-ip-help">Check the device’s network settings or your router’s list of connected devices.</small>}
-        {record?.ssh && address.trim() !== record.address && <small>This changes the address shown in the list. Check the IP address PowerAcorn uses for SSH in the next step.</small>}
+        <small id="mapping-ip-help" className={invalidIP ? 'feedback-error' : undefined}>
+          {configuringSSH ? 'Use a local IP address like 192.168.1.20 or fd12::20. Find it in your router’s device list.' :
+            'Check the device’s network settings or your router’s list of connected devices.'}
+        </small>
+        {configuringSSH && record?.ssh && record.address !== record.ssh.ip &&
+          <small>Previously listed as {record.address}. The saved SSH address is {record.ssh.ip}.</small>}
         <label htmlFor="mapping-ups">Which UPS powers this device?</label>
         <Choice id="mapping-ups" name="ups" value={powerSource}
           onValueChange={setPowerSource}
@@ -184,7 +202,7 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
           onValueChange={value => {
             setEntry('empty')
             setSavedRevision('')
-            setLoginChanged(false)
+            setAccountChanged(false)
             setAdapter(value === 'ssh' ? 'ssh' : 'native-nut')
           }} aria-describedby="mapping-adapter-help">
           <Option value="ssh">SSH</Option>
@@ -205,7 +223,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
               title={preset.command ? 'Set up SSH on ' + preset.label : 'Set up SSH on your device'}>
               <PrepareSSH preset={preset} />
             </Help>
-            <SSHFields settings={record?.ssh} address={address.trim()} onLoginChange={setLoginChanged} />
+            <small>Device IP address · <strong>{address.trim()}</strong>. Choose Back to change the IP address.</small>
+            <SSHFields settings={record?.ssh} onLoginChange={setAccountChanged} />
             <SSHPassword visible={showPasswords} onVisibilityChange={setShowPasswords}
               entry={entry} onEntry={setEntry} keep={keep} onSaved={setSavedRevision}
               name={selected} revision={revision} pinned={!!record?.ssh?.fingerprint}

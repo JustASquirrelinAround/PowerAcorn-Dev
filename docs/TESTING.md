@@ -29,7 +29,7 @@ node tests/screenshots.ts
 
 For later runs with the same dependencies, use `node ui/tests/screenshots.ts` from the repository root. To use a local Chrome or Chromium, skip the browser install and set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolute path. An optional argument selects a different staging directory.
 
-The script uses a fixed clock, US English and the Chicago time zone. It reads the build label from `packaging/sequence` and `packaging/preview/source`. The data in `ui/tests/screenshotData.ts` goes through the same simulated stream as the browser tests. The script intercepts dashboard requests, rejects writes and unexpected endpoints, checks the font and waits for the selected chart reading. It never needs a running installation, credentials or hardware.
+The script uses a fixed clock, US English and the Chicago time zone. It reads the build label from `packaging/sequence` and `packaging/preview/source`. The data in `ui/tests/screenshotData.ts` goes through the same simulated stream as the browser tests. The script intercepts dashboard requests, rejects writes and unexpected endpoints, checks the font and waits for the selected chart reading. It also opens Shutdown timing and checks for recorded send attempts before a simulated low-battery signal. Refresh release images after signing so the sidebar shows the matching source revision. It never needs a running installation, credentials or hardware.
 
 Review the images under `bin/screenshots/` before copying them into the matching checkouts.
 

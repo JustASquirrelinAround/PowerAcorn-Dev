@@ -1074,7 +1074,8 @@ test('installed History filters recorded power events and exports the matching r
   await expect(table.getByRole('cell', { name: '40 min' })).toBeVisible()
   await page.screenshot({ path: info.outputPath('desktop-power-history.png') })
 
-  const ups = page.getByRole('combobox', { name: 'UPS', exact: true })
+  const ups = page.getByRole('combobox', { name: 'Source', exact: true })
+  await expect(ups).toContainText('All sources')
   const type = page.getByRole('combobox', { name: 'Event type', exact: true })
   await choose(ups, '@nut')
   await expect(table.getByRole('rowheader', { name: 'Local NUT server' })).toHaveCount(2)
@@ -1130,6 +1131,13 @@ test('History separates automatic shutdown attempts and results around low batte
   await primaryPage(page, 'History')
   await page.getByRole('tab', { name: 'Outages' }).click()
   const buttons = page.getByRole('button', { name: 'Shutdown timing' })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const refresh = page.getByRole('button', { name: 'Refresh', exact: true })
+    for (const prop of ['border-color', 'color', 'background-color']) {
+      await expect(buttons.first()).toHaveCSS(prop, await refresh.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop))
+    }
+  }
   await buttons.first().click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('No low-battery signal')
@@ -1460,7 +1468,7 @@ test('imports selected local NUT devices after review and retains their inventor
   await snapshot(page, { ...current, quality: 'offline' })
   await expect(table.getByRole('rowheader', { name: /Server rack UPS.*Rack UPS 1500/ })).toBeVisible()
   await expect(table.getByRole('row').filter({ hasText: 'Rack UPS 1500' })).toContainText('Readings unavailable')
-  await expect(table.getByRole('row').filter({ hasText: 'network' })).toContainText('Shown while connected')
+  await expect(table.getByRole('row').filter({ hasText: 'network' })).toContainText('Only visible while connected')
   await expect(page.getByRole('heading', { name: 'Edit display name' })).toBeHidden()
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.setViewportSize({ width: 360, height: 900 })
@@ -1825,6 +1833,7 @@ test('one device save pins the fingerprint, stores the password and restores the
       expect(update.revision).toBe(String(revision))
       expect(update.edit).toEqual(revision === 1 ? { from: '', to: 'Storage', loginCheck: loginOK.loginCheck, sshPassword: ' fixture ' } :
         { from: 'Storage', to: 'Storage', loginCheck: loginOK.loginCheck, sshPassword: 'new fixture', expected: 'a'.repeat(32) })
+      expect(update.settings.devices.Storage.address).toBe(revision === 1 ? '192.168.1.20' : 'storage.lan')
       expect(update.settings.devices.Storage.ssh).toEqual({
         ip: '192.168.1.20', port: 2222, user: 'upsops', fingerprint: pin,
         shutdown: 'sudo -S /usr/syno/sbin/synopoweroff',
@@ -1832,6 +1841,8 @@ test('one device save pins the fingerprint, stores the password and restores the
       expect(update.settings.devices.Storage.threshold).toEqual({
         trigger: 'charge', limit: 60, secondaryTrigger: 'runtime', secondaryLimit: 15,
       })
+      // A previous installation may have stored a different display address.
+      update.settings.devices.Storage.address = 'storage.lan'
       update.settings.devices.Storage.ssh.fingerprint = pin
       settings = update.settings
       revision++
@@ -1845,7 +1856,12 @@ test('one device save pins the fingerprint, stores the password and restores the
   await openShutdown(page, 'Other devices')
   await page.getByRole('button', { name: 'Add device' }).click()
   await page.getByLabel('Device name').fill('Storage')
-  await page.getByLabel('Host name or IP address').fill('storage.lan')
+  const ip = page.getByLabel('Device IP address')
+  for (const invalid of ['storage.lan', '192.168.1.256', '8.8.8.8']) {
+    await ip.fill(invalid)
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+  }
+  await ip.fill('192.168.1.20')
   await expect(page.getByLabel('Connection method')).toHaveAttribute('data-value', 'ssh')
   const guide = page.getByLabel('Device guide')
   await choose(guide, 'Synology NAS · DSM')
@@ -1855,7 +1871,8 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(page.getByText(/Terminal & SNMP/)).toBeVisible()
   await setupHelp.click()
   await expect(page.getByText(/Terminal & SNMP/)).toBeHidden()
-  await page.getByLabel('SSH IP address').fill('192.168.1.20')
+  await expect(page.getByText('Device IP address · 192.168.1.20')).toBeVisible()
+  await expect(page.getByLabel('SSH IP address')).toHaveCount(0)
   await page.getByLabel('SSH port').fill('2222')
   await page.getByLabel('SSH username').fill('upsops')
   const password = page.getByLabel('Device SSH password')
@@ -1963,6 +1980,8 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(page.getByText('Saved SSH fingerprint for Storage', { exact: false })).toContainText(pin)
   await expect(page.getByRole('button', { name: 'SSH access' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Edit Storage' }).click()
+  await expect(ip).toHaveValue('192.168.1.20')
+  await expect(dialog).toContainText('Previously listed as storage.lan')
   await nextStep(page)
   await expect(setupHelp).toHaveAttribute('aria-expanded', 'false')
   await expect(password).toHaveValue('')
@@ -2278,7 +2297,7 @@ test('inventory review, security activity, native protection and relay delivery'
   await upsAction(page, /^Edit Server rack UPS/, 'Remove saved details')
   await dialog.getByLabel('Administrator password').fill('fixture only')
   await open('Remove from inventory')
-  await expect(page.getByText('Shown while connected')).toBeVisible()
+  await expect(page.getByText('Only visible while connected')).toBeVisible()
   await open('Troubleshooting')
   await page.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByText('Start rack at boot').locator('+ dd')).toHaveText('Generated by systemd')
@@ -2477,7 +2496,7 @@ test('remote SMTP setup, TLS check and disable, sampled history with gaps', asyn
   await dialog.getByText(/Email rules ·/).click()
   await expect(dialog.getByLabel('Battery review due')).toBeChecked()
   await expect(dialog.getByLabel('Shutdown failed')).toBeChecked()
-  await expect(dialog.getByLabel('Shutdown command completed')).not.toBeChecked()
+  await expect(dialog.getByLabel('Shutdown command accepted')).not.toBeChecked()
   await dialog.getByLabel('Server rack UPS').check()
   await click('Clear events')
   await dialog.getByLabel('Low battery', { exact: true }).check()
@@ -3298,6 +3317,9 @@ test('monitor distinguishes shutdown readiness from fresh readings', async ({ pa
   await expect(page.getByRole('button', { name: 'Email alerts Not set up' })).toBeVisible()
   await expect(page.getByText('1 of 4 complete')).toBeVisible()
   await page.screenshot({ path: info.outputPath('setup-checklist.png') })
+  await click('Protect other devices Optional')
+  await expect(page.getByRole('tab', { name: 'Other devices' })).toHaveAttribute('aria-selected', 'true')
+  await primaryPage(page, 'UPS monitor')
   await click('Set up')
   await expect(page.getByRole('button', { name: 'Turn on server protection' })).toBeVisible()
 })
@@ -3375,6 +3397,7 @@ test('setup checklist reflects each UPS and can be hidden and restored in Prefer
   expect(checks).toBe(0)
   await trigger.press('Enter')
   await expect(tasks).toContainText('4 of 4 complete')
+  await expect(tasks.getByRole('button', { name: 'Protect other devices Optional' })).toBeVisible()
   await expect(tasks.locator('[data-progress=done]')).toHaveCount(4)
   await page.screenshot({ path: info.outputPath('setup-complete.png') })
   await page.getByRole('button', { name: /Office UPS/ }).click()
@@ -3854,7 +3877,7 @@ test('manual shutdown needs confirmation for each real command and leaves the sw
   await expect(dialog.getByRole('status')).toContainText('Check Gateway to confirm it powered off')
   await expect(submit).toHaveCount(0)
   expect(tests).toEqual(['wrong', 'fixture'].map(password => ({ name: 'Gateway', revision: 'r1', password })))
-  for (const message of ["Shutdown sent, couldn't confirm", 'No reply from the shutdown test', 'Couldn’t confirm shutdown', 'Couldn’t confirm shutdown']) {
+  for (const message of ["Shutdown sent, couldn’t confirm", 'No reply from the shutdown test', 'Couldn’t confirm shutdown', 'Couldn’t confirm shutdown']) {
     await dialog.getByRole('button', { name: 'Close' }).click()
     await open.click()
     await expect(password).toHaveValue('')
@@ -3898,6 +3921,7 @@ test('per-device shutdown flags saved limits without changing them or hiding out
   const storage = page.getByRole('region', { name: 'Storage' })
   const review = page.getByRole('button', { name: 'Review shutdown timing' })
   await expect(review).toHaveCount(1)
+  await expect(storage.getByText('Shutdown at 8 min. The UPS low-runtime setting is 5 min.')).toBeVisible()
   await review.click()
   await expect(storage.getByText(/NUT may shut down/)).toBeVisible()
   await expect(storage.getByText(/Consider adding battery charge/)).toBeVisible()
@@ -3905,6 +3929,9 @@ test('per-device shutdown flags saved limits without changing them or hiding out
   await page.screenshot({ path: info.outputPath('review-timing.png'), fullPage: true })
   await page.setViewportSize({ width: 360, height: 860 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  const testBox = await storage.getByRole('button', { name: 'Test shutdown…' }).boundingBox()
+  const previewBox = await storage.getByRole('button', { name: 'Preview' }).boundingBox()
+  expect(testBox!.y).toBeGreaterThan(previewBox!.y + previewBox!.height)
   await page.screenshot({ path: info.outputPath('review-mobile.png'), fullPage: true })
   await page.getByRole('region', { name: 'Gateway' }).getByRole('button', { name: 'Preview' }).click()
   const dialog = page.getByRole('dialog')
@@ -3950,7 +3977,7 @@ test('per-device shutdown shows a new completion once and keeps warnings visible
   await page.clock.fastForward(10_001)
   await expect(notice).toHaveText('Shutdown command accepted by Gateway.')
   const warning = page.getByRole('region', { name: 'Storage' }).getByRole('status')
-  await expect(warning).toHaveText(uncertain)
+  await expect(warning).toHaveText('Shutdown sent, couldn’t confirm')
   await expect(warning).toHaveClass(/caution/)
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 900 })
@@ -4063,8 +4090,9 @@ test('per-device shutdown controls keep preview local and login separate from en
   await captureSetup(page, info, 'sudo-setup', false)
   await page.keyboard.press('Escape')
   await storage.getByRole('button', { name: 'Edit Storage' }).click()
+  await page.getByLabel('Device IP address').fill('fd12::20')
   await nextStep(page)
-  await page.getByLabel('SSH IP address').fill('fd12::20')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Next' })).toBeDisabled()
   await page.getByLabel('SSH username').fill('new-login')
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Next' })).toBeDisabled()
   await page.route('**/api/v1/protected-devices/ssh-login', route => route.fulfill({ json: loginOK }))
@@ -4299,8 +4327,10 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await expect(page.getByText('Storage')).toBeVisible()
   await expect(page.getByText('Passed')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', /synopoweroff/)
-  await expect(page.locator('.shutdown-log')).toContainText("Manual test · Shutdown sent, couldn't confirm")
-  await expect(page.locator('.shutdown-log')).toContainText('Dispatch attempted at')
+  await expect(page.locator('.shutdown-log')).toContainText('Manual test · Shutdown sent, couldn’t confirm')
+  await expect(page.locator('.shutdown-log')).toContainText('Send attempt at')
+  await expect(page.locator('.shutdown-log')).toContainText('Shutdown command accepted')
+  await expect(page.getByRole('combobox', { name: 'UPS', exact: true })).toContainText('All UPS devices')
   await expect(page.locator('.shutdown-log')).toContainText('UPS reported 40% charge and 7 min 44 s remaining')
   const exportURL = await page.getByRole('link', { name: 'Export CSV' }).getAttribute('href')
   const csv = decodeURIComponent(exportURL!.split(',', 2)[1])
@@ -4459,6 +4489,7 @@ test('network replies on the selected UPS stay separate from shutdown outcomes',
   ] })
   const card = page.getByRole('region', { name: 'Protected devices' })
   await expect(card).toContainText('2 of 6 reachable')
+  await expect(card).toContainText('Shuts down at 5 min remaining')
   await expect(card.getByRole('listitem').filter({ hasText: 'Laptop' })).toContainText('Last seen 4 min ago')
   await expect(card).toContainText('Last seen')
   await expect(card).not.toContainText('Printer')
@@ -4485,7 +4516,7 @@ test('each SSH guide explains how to prepare that device before login', async ({
   await page.getByRole('button', { name: 'Add device' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Device name').fill('Office NAS')
-  await dialog.getByLabel('Host name or IP address').fill('192.168.1.20')
+  await dialog.getByLabel('Device IP address').fill('192.168.1.20')
   await expect(dialog.getByText(/router’s list of connected devices/)).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
   await dialog.screenshot({ path: info.outputPath('device-details.png') })
@@ -4535,7 +4566,7 @@ for (const [guide, expected, setup] of [
     await page.getByRole('button', { name: 'Add device' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Device name').fill('Desktop')
-    await dialog.getByLabel('Host name or IP address').fill('192.168.1.25')
+    await dialog.getByLabel('Device IP address').fill('192.168.1.25')
     await expect(dialog.getByLabel('Connection method')).toHaveAttribute('data-value', 'ssh')
     await choose(dialog.getByLabel('Device guide'), guide)
     await nextStep(page)

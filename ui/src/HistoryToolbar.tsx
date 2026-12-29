@@ -1,5 +1,5 @@
-import { DownloadIcon, ReloadIcon } from '@radix-ui/react-icons'
-import { Button } from '@radix-ui/themes'
+import { DownloadIcon } from '@radix-ui/react-icons'
+import RefreshButton from './RefreshButton'
 import type { ReactNode } from 'react'
 
 export default function HistoryToolbar({ children, loading, refresh, file, href }: {
@@ -8,9 +8,7 @@ export default function HistoryToolbar({ children, loading, refresh, file, href 
   return <div className="panel-toolbar history-toolbar">
     {children}
     <div className="history-actions">
-      <Button className="secondary-action" type="button" disabled={loading} onClick={refresh}>
-        <ReloadIcon aria-hidden="true" />Refresh
-      </Button>
+      <RefreshButton disabled={loading} onClick={refresh} />
       {href && <a download={file} href={href}><DownloadIcon aria-hidden="true" />Export CSV</a>}
     </div>
   </div>

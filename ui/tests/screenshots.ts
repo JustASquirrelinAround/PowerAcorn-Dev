@@ -158,6 +158,17 @@ async function capture(page: Page, width: number, dark: boolean) {
     const file = desktop && views.some(([id]) => id === label) ? join(gallery, label + suffix) : dev(label)
     await page.screenshot({ ...options, path: file, fullPage: true })
     if (includeReview && file !== dev(label)) copyFileSync(file, dev(label))
+    if (label === 'history-outages') {
+      await page.getByRole('button', { name: 'Shutdown timing' }).click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toContainText('Low battery reported')
+      await expect(dialog).toContainText('before')
+      await expect(dialog).not.toContainText('Not recorded')
+      await settle(page)
+      if (desktop) await page.screenshot({ ...options, path: join(gallery, 'outage-timing' + suffix) })
+      if (includeReview) await page.screenshot({ ...options, path: dev('outage-timing') })
+      await dialog.getByRole('button', { name: 'Close' }).click()
+    }
     if (includeReview && label === 'device-shutdown') {
       await page.getByRole('region', { name: 'Router' }).getByRole('button', { name: /Test shutdown/ }).click()
       const dialog = page.getByRole('alertdialog')

@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { Badge, Button, Spinner } from '@radix-ui/themes'
 import { Fragment, useEffect, useState } from 'react'
 import { jsonRequest } from './api'
@@ -76,7 +77,7 @@ export default function Diagnostics({ names, telemetry, onSetup, onShutdown }: {
   }
   const guidance = [
     interrupted && 'Select Resume UPS setup to review the previous settings before making any other changes.',
-    !interrupted && shutdown === 'Off' && 'Choose Review server protection and check which UPS powers this server before turning it on.',
+    !interrupted && shutdown === 'Off' && 'Check which UPS powers this server before turning on protection.',
     health && health.server !== 'active' && 'Check that the local NUT server (nut-server.service) is running, then refresh service status.',
     !firstUPS && !current && 'Check the USB cable and NUT service first. Wait for current readings before changing settings.',
     health?.drivers?.some(d => d.state !== 'active') && 'Check USB permissions and reconnect the data cable. Keep the UPS power outlets on.',
@@ -92,12 +93,12 @@ export default function Diagnostics({ names, telemetry, onSetup, onShutdown }: {
   return <>
     <div className="heading">
       <h1>Troubleshooting</h1>
-      <button type="button" className="refresh-link" disabled={loading} onClick={() => {
+      <RefreshButton label="Refresh service status" disabled={loading} onClick={() => {
         setLoading(true)
         setServices(undefined)
         setError(false)
         setRefresh(value => value + 1)
-      }}>Refresh service status</button>
+      }} />
     </div>
     <section className="notice ups-setup diagnostic-summary" data-warning={!loading && issues.length > 0}>
       <h2 aria-live="polite">{loading ? 'Checking services…' : issues.length ? 'Needs attention' : 'No issues detected in the checks we ran'}</h2>
@@ -108,7 +109,8 @@ export default function Diagnostics({ names, telemetry, onSetup, onShutdown }: {
         {services && !interrupted && <Button className="secondary-action" variant="ghost" onClick={onShutdown}>Review server protection</Button>}
         <a download="poweracorn-diagnostics.json" href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(report, null, 2))}>Download diagnostics summary</a>
       </div>
-      {!!guidance.length && <><h3>What to check next</h3><ul>{guidance.map(line => <li key={line}>{line}</li>)}</ul></>}
+      {guidance.length === 1 && <p>{guidance[0]}</p>}
+      {guidance.length > 1 && <><h3>What to check next</h3><ul>{guidance.map(line => <li key={line}>{line}</li>)}</ul></>}
       <ConfigurationWarning health={health} />
       {needsNUTHelp(telemetry) && <NUTConnectionHelp />}
       <Help title="Diagnostics file contents">

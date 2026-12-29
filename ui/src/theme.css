@@ -552,13 +552,13 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 .device-line .mode-switch { justify-self: end; display: grid; grid-template-columns: 1fr max-content; gap: .35rem .6rem; justify-items: end }
 .switch-label { grid-column: 1 / -1; color: var(--ink) }
 .device-line .device-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .55rem }
-.device-tools .test-shutdown:enabled {
+.device-tools .remove-ups:enabled, .device-tools .test-shutdown:enabled {
   margin-inline-start: auto;
   color: var(--error-line);
   background: var(--surface);
   border-color: color-mix(in srgb, var(--error-line) 60%, var(--line));
 }
-.device-tools .test-shutdown:enabled:hover { background: var(--bg); border-color: var(--error-line) }
+.device-tools .remove-ups:enabled:hover, .device-tools .test-shutdown:enabled:hover { background: var(--bg); border-color: var(--error-line) }
 .live-plan.shutdown-test { border-color: var(--error-line) }
 .live-plan.shutdown-test code { color: var(--ink) }
 .timing-review {
@@ -569,6 +569,7 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 }
 .timing-review .context-help > button { padding-block: .45rem }
 .timing-review .context-help > button svg { color: var(--caution-line) }
+.timing-review > p { font-size: .92rem; padding-top: .25rem }
 .timing-review p { margin: .4rem 0 }
 .device-result, .device-return { grid-column: 1 / -1; margin: 0 }
 .device-return { border-top: 1px solid var(--line); padding-block: 1rem }
@@ -577,7 +578,8 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
   .device-source strong { min-height: 0 }
   .device-line .mode-switch { display: flex; justify-self: stretch; min-height: 2.75rem; border-top: 1px solid var(--line); padding-top: .65rem }
   .switch-label { margin-inline-end: auto }
-  .device-line .device-tools { gap: .4rem }
+  .device-line .device-tools { gap: .5rem }
+  .device-line .device-tools button.test-shutdown { flex-basis: 100% }
   .device-line .device-tools button { flex: auto; padding-inline: .35rem; font-size: .85rem }
 }
 @media (max-width: 22rem) {
@@ -590,11 +592,7 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 
 .inbox-rules .action-row { justify-content: space-between; margin-top: 0 }
 .inbox-rules .action-row h2 { padding: 0 }
-.refresh-link {
-  min-height: 2.75rem; padding: 0; background: var(--bg); color: var(--accent); border: 0;
-  cursor: pointer; text-decoration: underline; text-underline-offset: .2em
-}
-.refresh-link:disabled { color: var(--muted); cursor: wait }
+.heading .refresh-button { margin: 0; gap: .45rem }
 .diagnostic-summary .action-row { margin-bottom: .85rem }
 @media (max-width: 40rem) {
   .diagnostic-summary .action-row > * { width: 100%; justify-content: center }

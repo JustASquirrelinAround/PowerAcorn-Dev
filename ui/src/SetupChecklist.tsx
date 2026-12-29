@@ -1,5 +1,5 @@
 import { Button } from '@radix-ui/themes'
-import { CheckIcon, ChevronRightIcon, CircleIcon, ExclamationTriangleIcon, EyeNoneIcon } from '@radix-ui/react-icons'
+import { DesktopIcon, CheckIcon, ChevronRightIcon, CircleIcon, ExclamationTriangleIcon, EyeNoneIcon } from '@radix-ui/react-icons'
 import { useEffect, useState } from 'react'
 import { Toggle } from './Fields'
 import { jsonRequest } from './api'
@@ -98,6 +98,14 @@ export function SetupTasks({ navigate, shutdown, ups, name, supply, hide }: {
           </button>
         </li>
       })}
+      <li>
+        <button type="button" className="setup-task" onClick={() => navigate('Other devices')}>
+          <DesktopIcon className="task-icon" aria-hidden="true" />
+          <span>Protect other devices</span>
+          <span className="task-result">Optional</span>
+          <ChevronRightIcon aria-hidden="true" />
+        </button>
+      </li>
     </ul>
     <div className="setup-footer">
       <Button type="button" variant="ghost" className="text-action" onClick={hide}><EyeNoneIcon aria-hidden="true" />Hide checklist</Button>

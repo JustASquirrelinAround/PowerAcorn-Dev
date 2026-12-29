@@ -82,24 +82,32 @@ function timingAdvice(props: TimingProps) {
   const device = current(props)
   const { charge, warning, seconds, caution } = limits(device)
   const plan = conditions(props.value)
-  const littleTime = plan.some(({ trigger, limit }) =>
-    trigger === 'low-battery' ||
-    (trigger === 'charge' && caution > 0 && limit < caution + 15) ||
-    (trigger === 'runtime' && seconds != null && limit < seconds / 60 + 5))
+  const reasons: string[] = []
+  for (const { trigger, limit } of plan) {
+    if (trigger === 'low-battery') reasons.push('The server and this device may start shutting down at the same time.')
+    if (trigger === 'runtime' && seconds != null && limit < seconds / 60 + 5)
+      reasons.push(`Shutdown at ${limit} min. The UPS low-runtime setting is ${runtime(seconds)}.`)
+    if (trigger === 'charge' && caution > 0 && limit < caution + 15)
+      reasons.push(`Shutdown at ${limit}%. The UPS ${warning === caution ? 'charge warning' : 'low charge limit'} is ${caution}%.`)
+  }
+  const littleTime = reasons.length > 0
   const runtimePlan = plan.some(c => c.trigger === 'runtime')
   const suggestCharge = runtimePlan && caution > 0 && !plan.some(c => c.trigger === 'charge')
+  if (suggestCharge && !littleTime)
+    reasons.push(`The UPS has a ${warning === caution ? 'charge warning' : 'low charge limit'} of ${caution}%. This plan doesn’t check charge.`)
   const advice = <>
     {littleTime && <p>NUT may shut down the PowerAcorn server first. Allow more time by choosing an earlier trigger.</p>}
     {suggestCharge && <p>The UPS reports a {warning === caution ? 'charge warning' : 'low charge limit'} of {caution}%.
       Runtime can drop quickly. {plan.length === 1 ? 'Consider adding battery charge as a second condition.' : 'Consider using battery charge for one of the two conditions.'}</p>}
   </>
-  return { device, charge, warning, seconds, runtimePlan, advice: littleTime || suggestCharge ? advice : null }
+  return { device, charge, warning, seconds, runtimePlan, reasons, advice: littleTime || suggestCharge ? advice : null }
 }
 
 export function TimingReview(props: TimingProps) {
-  const { advice } = timingAdvice(props)
+  const { advice, reasons } = timingAdvice(props)
   if (!advice) return null
   return <div className="device-result timing-review">
+    <p>{reasons.join(' ')}</p>
     <Help title="Review shutdown timing">{advice}</Help>
   </div>
 }

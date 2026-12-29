@@ -122,7 +122,7 @@ export function UPSDevices({ telemetry, names, namesError, inventory, inventoryE
             {name !== id && <code translate="no">{id}</code>}
             {model && <small className="inventory-model">{model}</small>}
             {item?.remote ? <small className="inventory-model">Remote NUT · Mutual TLS</small> :
-              !record && !inventoryError && <small className="inventory-model">Shown while connected</small>}</>,
+              !record && !inventoryError && <small className="inventory-model">Only visible while connected</small>}</>,
             <Badge>{item ? powerLabel(item) : current ? 'Not reported by NUT' : 'Readings unavailable'}</Badge>,
             ...batteryCells(item?.quality ? undefined : item, settings?.batteries[id], settings ? '' : records.loading ? 'Loading…' : 'Unavailable'),
             <div className="device-tools">
@@ -132,7 +132,7 @@ export function UPSDevices({ telemetry, names, namesError, inventory, inventoryE
                 driver={item && !item.remote && !item.quality ? () => { setUSBMessage(''); setDriver(id) } : undefined}
                 features={item && !item.remote && !item.quality ? () => setInspect(id) : undefined}
                 forget={record ? () => { setNameSaved(false); setRemoved(false); setRemoving(record) } : undefined} />
-              {item && !item.remote && <Button type="button" className="secondary-action" aria-label={`Remove ${name} from NUT`}
+              {item && !item.remote && <Button type="button" className="secondary-action remove-ups" aria-label={`Remove ${name} from NUT`}
                 onClick={() => { setUSBMessage(''); setRemoveUSB(id) }}>Remove</Button>}
             </div>,
           ] }

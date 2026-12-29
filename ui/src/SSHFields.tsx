@@ -1,6 +1,5 @@
 import { Button, TextField } from '@radix-ui/themes'
 import { Check, Choice, Option } from './Fields'
-import { useState } from 'react'
 import Help from './Help'
 import type { SSHSettings } from './operations'
 
@@ -115,29 +114,17 @@ const templates = [
   },
 ]
 
-export default function SSHFields({ settings, address, onLoginChange }: {
-  settings?: SSHSettings; address: string; onLoginChange: (changed: boolean) => void
+export default function SSHFields({ settings, onLoginChange }: {
+  settings?: SSHSettings; onLoginChange: (changed: boolean) => void
 }) {
-  const [ip, setIP] = useState<string | undefined>(settings?.ip)
-  const suggested = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address) && /^\d+(\.\d+){3}$/.test(address) || /^f[cd][a-f0-9]{2}:/i.test(address) ? address : ''
-
   function checkLogin(form: HTMLFormElement | null) {
     if (!settings || !form) return
     const fields = new FormData(form)
-    onLoginChange(String(fields.get('ssh-ip')).trim() !== settings.ip ||
-      Number(fields.get('ssh-port')) !== settings.port || String(fields.get('ssh-user')).trim() !== settings.user)
+    onLoginChange(Number(fields.get('ssh-port')) !== settings.port || String(fields.get('ssh-user')).trim() !== settings.user)
   }
   return <>
-    <div className="ssh-fields">
-      <label>SSH IP address
-        <TextField.Root name="ssh-ip" required maxLength={39} value={ip ?? suggested} onChange={e => { setIP(e.target.value); checkLogin(e.target.form) }}
-          placeholder="192.168.1.20" aria-describedby="ssh-ip-help" />
-      </label>
-      <label>SSH port
-        <TextField.Root name="ssh-port" onChange={e => checkLogin(e.target.form)} required type="number" min="1" max="65535" defaultValue={settings?.port ?? 22} />
-      </label>
-    </div>
-    <small id="ssh-ip-help">Use a local address like 192.168.1.20 or fd12::20.</small>
+    <label htmlFor="ssh-port">SSH port</label>
+    <TextField.Root id="ssh-port" name="ssh-port" onChange={e => checkLogin(e.target.form)} required type="number" min="1" max="65535" defaultValue={settings?.port ?? 22} />
     <label htmlFor="ssh-user">SSH username</label>
     <TextField.Root id="ssh-user" name="ssh-user" onChange={e => checkLogin(e.target.form)} required maxLength={64} defaultValue={settings?.user}
       aria-describedby="ssh-user-help" autoComplete="off" autoCapitalize="none" spellCheck={false} />

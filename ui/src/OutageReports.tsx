@@ -88,7 +88,7 @@ export default function OutageReports({ journal }: { journal: Journal }) {
           id: String(report.key),
           cells: [
             <>{displayName(report.device, names)}
-              {report.timing.attempts.length > 0 && <div><Button variant="outline" size="1" className="timing-action"
+              {report.timing.attempts.length > 0 && <div><Button variant="outline" size="1" className="secondary-action timing-action"
                 onClick={() => setSelected(report.key)}>Shutdown timing</Button></div>}</>,
             <Timestamp value={report.started} />,
             report.restored ? <Timestamp value={report.restored} /> : 'No restoration recorded',

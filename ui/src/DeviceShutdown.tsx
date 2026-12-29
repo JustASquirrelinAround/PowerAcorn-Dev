@@ -1,3 +1,4 @@
+import { resultText } from './powerEvents'
 import { NetworkState } from './Availability'
 import { useEffect, useState, useRef } from 'react'
 import { Button, TextField } from '@radix-ui/themes'
@@ -114,7 +115,7 @@ function ShutdownResult({ name, result, resultId }: { name: string; result?: str
   }, [completed, outcome, name])
 
   if (!result || completed) return null
-  return <p className="device-result caution" role="status">{result}</p>
+  return <p className="device-result caution" role="status">{resultText(result)}</p>
 }
 
 type Props = {
@@ -206,7 +207,7 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
       return <section key={name} aria-label={name} className="device-line">
         <div className="device-name">
           <Button variant="ghost" type="button" className="record-edit" aria-label={'Edit ' + name} onClick={() => edit(name, on)} disabled={busy || saving}><span>{name}</span><span className="edit-hint">Edit</span></Button>
-          <small>{d.address}{d.ssh && d.router && ' · Provides the network'}</small>
+          <small>{d.ssh?.ip ?? d.address}{d.ssh && d.router && ' · Provides the network'}</small>
           {on && state?.availability && <NetworkState value={state.availability} />}
         </div>
         <div className="device-source"><strong>{displayName(d.ups, names)}</strong>

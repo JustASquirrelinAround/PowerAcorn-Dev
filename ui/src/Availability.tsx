@@ -38,7 +38,7 @@ export default function ProtectedStatus({ states, ups }: { states: ShutdownState
       return <li key={row.name}>
         <bdi>{row.name}</bdi>
         <NetworkState value={status} />
-        <span>{thresholdLabel(row)}</span>
+        <span>Shuts down {thresholdLabel(row, true)}</span>
         <small>{status?.lastSeen ? <>{status.state !== 'last-seen' && 'Last seen '}<Timestamp value={status.lastSeen} /></> : status?.checked ? 'No reply yet' : 'Waiting for first check'}</small>
       </li>
     })}</ul>

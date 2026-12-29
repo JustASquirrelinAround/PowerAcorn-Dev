@@ -584,14 +584,11 @@ body:has(.monitor-only, .signin) { --shell: min(72rem, 94%) }
   }
 }
 
-.ssh-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(6rem, 1fr); gap: .7rem }
-.ssh-fields label { display: grid; gap: .3rem; min-width: 0 }
 .ssh-result { padding: .75rem; border-left: 3px solid var(--accent); background: var(--select); border-radius: .3rem }
 .ssh-saved { font-weight: 650; color: var(--accent) }
 .ssh-key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; margin-block: .85rem }
 .ssh-key-actions > :is(.secondary-action, .action) { margin: 0 }
 .name-editor > .ssh-key-actions:last-child { margin-block: .4rem 0 }
-.ssh-fields label { font-weight: 600; font-size: .92rem }
 .ssh-account { overflow-wrap: anywhere }
 
 .battery-records .record-table { font-variant-numeric: tabular-nums }

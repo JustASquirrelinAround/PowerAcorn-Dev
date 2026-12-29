@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { Button, Spinner, TextField } from '@radix-ui/themes'
 import { Check, Choice, Option } from './Fields'
 import { RestoreChecklist, RestorePreview } from './RestorePreview'
@@ -34,10 +35,8 @@ function Notifications({ settings, save, busy, names, ids, clearFeedback, error:
   return <>
     <div className="heading">
       <h1>Alerts</h1>
-      <Button variant="ghost" type="button" className="text-action" disabled={loading || mailBusy || busy}
-        onClick={() => { setLoading(true); setRefresh(value => value + 1) }}>
-        {loading ? 'Refreshing…' : 'Refresh'}
-      </Button>
+      <RefreshButton disabled={loading || mailBusy || busy}
+        onClick={() => { setLoading(true); setRefresh(value => value + 1) }} />
     </div>
     <MailDelivery names={names} ids={ids} refresh={refresh} busy={mailBusy} setBusy={setMailBusy} />
     <section className="management recent inbox-rules" aria-labelledby="inbox-heading">
@@ -66,7 +65,7 @@ function Notifications({ settings, save, busy, names, ids, clearFeedback, error:
         <Timestamp value={event.at} />
         <span>{eventNames[event.kind]}{event.target && ` · ${event.target}`}{event.beforeGap && ' (detected after a reading gap)'} · {event.device ? displayName(event.device, names) : 'Local NUT server'}</span>
       </li>)}</ol> : loading ? <p role="status"><Spinner aria-hidden="true" />Loading power events…</p> : !error &&
-        <p>{settings.notifications.length ? 'No recent events match these filters.' : 'Select event types above to see alerts here.'}</p>}
+        <p>{settings.notifications.length ? 'No recent events match these filters.' : 'Choose events to see alerts here.'}</p>}
     </section>
   </>
 }

@@ -46,7 +46,7 @@ export default function OutageTiming({ timing, name, started, close }: {
       <p>{low ? <>Low battery reported <Timestamp value={low.at} />.
         {gap && ' A gap in readings prevents a reliable comparison.'}</> :
         'No low-battery signal was recorded for this outage.'}</p>
-      <RecordTable heading="timing-ups" columns={['Device', 'Command result', 'Dispatch attempt', 'Result recorded']}
+      <RecordTable heading="timing-ups" columns={['Device', 'Command result', 'Send attempt', 'Result recorded']}
         rows={attempts.map(e => ({ id: String(e.id), cells: [
           e.target, e.kind === 'shutdown_completed' ? 'Accepted' : e.kind === 'shutdown_failed' ? 'Failed' : 'Unconfirmed',
           e.timing?.dispatch ? when(e.timing.dispatch) : 'Not recorded', when(e.at),

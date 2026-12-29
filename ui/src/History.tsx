@@ -7,7 +7,7 @@ import HistoryToolbar from './HistoryToolbar'
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { csvURL } from './csv'
 import OutageReports from './OutageReports'
-import { eventNames, type PowerEvent } from './powerEvents'
+import { eventNames, resultText, type PowerEvent } from './powerEvents'
 import { displayName, type UPSNames } from './telemetry'
 
 import { Timestamp } from './DateTime'
@@ -73,12 +73,12 @@ export default memo(function History({ names, section, select }: {
   const source = (outages || tab === 'Shutdowns') && deviceFilter === '@nut' ? '' : deviceFilter
   const devices = new Set(events.flatMap(event => event.device ? [event.device] : []))
   if (source && source !== '@nut') devices.add(source)
-  const filter = <label>UPS
+  const filter = <label>{tab === 'Events' ? 'Source' : 'UPS'}
     <Choice value={source || '@all'} onValueChange={value => {
       setDeviceFilter(value === '@all' ? '' : value)
       setPage(0)
     }}>
-      <Option value="@all">{outages ? 'All UPS devices' : 'All sources'}</Option>
+      <Option value="@all">{tab === 'Events' ? 'All sources' : 'All UPS devices'}</Option>
       {!outages && tab !== 'Shutdowns' && <Option value="@nut">Local NUT server</Option>}
       {[...devices].sort().map(id => <Option value={id} key={id}>{displayName(id, names)}{displayName(id, names) !== id ? ` (${id})` : ''}</Option>)}
     </Choice>
@@ -121,7 +121,7 @@ function EventList({ journal, eventFilter, setEventFilter, page, setPage }: {
   const visible = rows.slice(start, start + pageSize)
   const href = useMemo(() => csvURL([columns, ...rows.map(event => [
     event.at, upsLabel(event, names), event.device ?? '', eventNames[event.kind],
-    event.charge?.toString() ?? '', event.runtimeSeconds?.toString() ?? '', event.beforeGap ?? '', event.target ?? '', event.detail ?? '',
+    event.charge?.toString() ?? '', event.runtimeSeconds?.toString() ?? '', event.beforeGap ?? '', event.target ?? '', resultText(event.detail ?? ''),
   ])]), [rows, names])
 
   return <>
@@ -184,7 +184,7 @@ function ShutdownHistory({ journal }: { journal: Journal }) {
   const devices = [...new Set(attempts.flatMap(e => e.target ? [e.target] : []))].sort()
   const rows = attempts.filter(e => e.target && (!target || e.target === target) && (!source || e.device === source))
   const href = csvURL([['Time (UTC)', 'Device', 'UPS', 'Command', 'Result', 'Details', 'Trigger', 'First observed (UTC)', 'Dispatch attempt (UTC)', 'Charge at trigger (%)', 'Runtime at trigger (seconds)'], ...rows.map(e =>
-    [e.at, e.target!, upsLabel(e, names), e.command ?? '', eventNames[e.kind], e.detail ?? '',
+    [e.at, e.target!, upsLabel(e, names), e.command ?? '', eventNames[e.kind], resultText(e.detail ?? ''),
       e.timing ? thresholdLabel(e.timing) : '', e.timing?.observed ?? '', e.timing?.dispatch ?? '',
       String(e.timing?.charge ?? ''), String(e.timing?.runtimeSeconds ?? '')])])
   return <>
@@ -200,7 +200,7 @@ function ShutdownHistory({ journal }: { journal: Journal }) {
     {!!rows.length && <ol className="shutdown-log">
       {rows.map(e => <li key={e.id}>
         <div><strong>{e.target}</strong> · {upsLabel(e, names)}<br /><Timestamp value={e.at} /></div>
-        <div><strong className={e.kind === 'shutdown_completed' ? 'success' : 'caution'}>{e.kind === 'shutdown_failed' ? eventNames[e.kind] : e.detail || eventNames[e.kind]}</strong>
+        <div><strong className={e.kind === 'shutdown_completed' ? 'success' : 'caution'}>{e.kind === 'shutdown_failed' ? eventNames[e.kind] : resultText(e.detail || eventNames[e.kind])}</strong>
           {e.kind === 'shutdown_failed' && <p>{e.detail}</p>}
           {e.timing && <p className="history-gap">
             Trigger met at <Timestamp value={e.timing.observed} kind="clock" /> ({thresholdLabel(e.timing)})
@@ -208,13 +208,13 @@ function ShutdownHistory({ journal }: { journal: Journal }) {
               e.timing.charge != null && e.timing.charge + '% charge',
               e.timing.runtimeSeconds != null && duration(e.timing.runtimeSeconds, true) + ' remaining',
             ].filter(Boolean).join(' and ')}</>}
-            {e.timing.dispatch && <><br />Dispatch attempted at <Timestamp value={e.timing.dispatch} kind="clock" /></>}
+            {e.timing.dispatch && <><br />Send attempt at <Timestamp value={e.timing.dispatch} kind="clock" /></>}
           </p>}
           <code>{e.command}</code>
         </div>
       </li>)}
     </ol>}
-    <footer className="history-note">A completed command means the device reported success. Check the device to confirm it powered off.</footer>
+    <footer className="history-note">An accepted command means the device reported success. Check the device to confirm it powered off.</footer>
   </>
 }
 
@@ -225,7 +225,7 @@ function upsLabel(event: PowerEvent, names: UPSNames) {
 function ReadingGap({ event }: { event: PowerEvent }) {
   if (event.target) return <small className="history-gap">{event.target}</small>
   if (event.kind === 'battery_review' && event.detail) return <small className="history-gap"><Timestamp value={event.detail} kind="calendar" /></small>
-  if (event.detail) return <small className="history-gap">{event.detail}</small>
+  if (event.detail) return <small className="history-gap">{resultText(event.detail)}</small>
   return event.beforeGap && <small className="history-gap">
     Detected after a reading gap. Last verified <Timestamp value={event.beforeGap} />.
   </small>

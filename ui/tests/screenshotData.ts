@@ -26,20 +26,28 @@ function device(ip: string, shutdown: string, minutes?: number) {
 }
 
 const devices = {
-  NAS: device('192.168.1.20', 'sudo -n /usr/syno/sbin/synopoweroff', 5),
+  NAS: device('192.168.1.20', 'sudo -S /usr/syno/sbin/synopoweroff', 5),
   Router: device('192.168.1.1', '/sbin/poweroff'),
   Desktop: device('192.168.1.30', 'sudo -n /sbin/poweroff', 10),
+}
+
+function timing(name: keyof typeof devices, minute: number, runtimeSeconds: number) {
+  const observed = Date.UTC(2026, 11, 23, 15, minute)
+  return { at: new Date(observed + 3000).toISOString(), target: name, command: devices[name].ssh.shutdown,
+    timing: { ...devices[name].threshold, observed: new Date(observed).toISOString(),
+      dispatch: new Date(observed + 1000).toISOString(), runtimeSeconds } }
 }
 
 const events = [
   { at: '14:00', kind: 'on_battery', outage: { id: 'first' }, charge: 100, runtimeSeconds: 1620 },
   { at: '14:10', kind: 'utility_restored', outage: { id: 'first', minCharge: 65, minRuntimeSeconds: 960 }, charge: 65, runtimeSeconds: 960 },
   { at: '15:00', kind: 'on_battery', outage: { id: 'second' }, charge: 100, runtimeSeconds: 1620 },
-  { at: '15:16', kind: 'shutdown_completed', target: 'Desktop', command: devices.Desktop.ssh.shutdown },
-  { at: '15:20', kind: 'shutdown_completed', target: 'NAS', command: devices.NAS.ssh.shutdown },
-  { at: '15:22', kind: 'shutdown_uncertain', target: 'Router', command: devices.Router.ssh.shutdown },
+  { ...timing('Desktop', 16, 598), kind: 'shutdown_completed' },
+  { ...timing('NAS', 20, 293), kind: 'shutdown_completed' },
+  { at: '15:22', kind: 'low_battery', outage: { id: 'second' }, charge: 14, runtimeSeconds: 118 },
+  { ...timing('Router', 22, 118), kind: 'shutdown_uncertain' },
   { at: '15:23', kind: 'utility_restored', outage: { id: 'second', minCharge: 12, minRuntimeSeconds: 95 }, charge: 12, runtimeSeconds: 95 },
-].map((event, i) => ({ ...event, id: i + 1, device: 'rack', at: '2026-12-23T' + event.at + ':00Z' })).reverse()
+].map((event, i) => ({ ...event, id: i + 1, device: 'rack', at: event.at.includes('T') ? event.at : '2026-12-23T' + event.at + ':00Z' })).reverse()
 
 const readings = [100, 84, 65, 70, 74, 79, 83, 88, 92, 95, 98, 99, 100, 81, 62, 43, 22, 14, 20, 25, 32, 38, 44, 51, 58, 66, 73, 80, 86, 91, 97, 100]
   .map((charge, i) => ({ charge, at: new Date(Date.UTC(2026, 11, 23, 14, i * 5)).toISOString() }))

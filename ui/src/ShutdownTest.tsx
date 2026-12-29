@@ -1,3 +1,4 @@
+import { resultText } from './powerEvents'
 import { Button, TextField } from '@radix-ui/themes'
 import { useRef, useState, type FormEvent } from 'react'
 import { jsonBody, jsonRequest, RequestFailure, requestMessage } from './api'
@@ -75,7 +76,7 @@ export default function ShutdownTest({ name, ssh, router, revision, close, telem
       <code>{ssh.shutdown}</code>
     </div>
     {result ? <div role={completed ? 'status' : 'alert'} className={completed ? 'ssh-saved' : 'caution'}>
-      <strong>{result.detail}</strong>
+      <strong>{resultText(result.detail)}</strong>
       {completed && <p>Check {name} to confirm it powered off.</p>}
       {result.kind === 'shutdown_uncertain' && <p>Check {name} directly. PowerAcorn won’t retry this test.</p>}
     </div> : !online && !busy ? <p role="alert" className="caution">

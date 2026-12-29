@@ -52,14 +52,14 @@ export function markersFor(states: ShutdownStates, ups: string): ShutdownMarker[
     (a.trigger === 'time-on-battery' ? a.limit - b.limit : b.limit - a.limit) || a.name.localeCompare(b.name))
 }
 
-export function thresholdLabel(value: Threshold) {
-  return conditions(value).map(oneLabel).join(' or ')
+export function thresholdLabel(value: Threshold, sentence = false) {
+  return conditions(value).map(c => oneLabel(c, sentence)).join(' or ')
 }
 
-function oneLabel({ trigger, limit }: Threshold) {
+function oneLabel({ trigger, limit }: Threshold, sentence: boolean) {
   switch (trigger) {
-    case 'charge': return limit + '% charge'
-    case 'runtime': return limit + ' min left'
+    case 'charge': return (sentence ? 'at ' : '') + limit + '% charge'
+    case 'runtime': return sentence ? 'at ' + limit + ' min remaining' : limit + ' min left'
     case 'time-on-battery': return 'after ' + limit + ' min on battery'
     case 'low-battery': return 'when the UPS reports low battery'
   }

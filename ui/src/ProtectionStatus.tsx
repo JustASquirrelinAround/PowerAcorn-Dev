@@ -108,7 +108,9 @@ export function ShutdownPage({ names, navigate }: { names: UPSNames; navigate: N
   return <>
     <section className="notice ups-setup ups-wizard">
       <h2>Server protection · {state}</h2>
-      <p>When the battery runs low, NUT can shut down this server even if PowerAcorn stops.</p>
+      <p>{state === 'Off'
+        ? 'Turn on server protection so NUT can shut down this server when the battery runs low, even if PowerAcorn stops.'
+        : 'When the battery runs low, NUT can shut down this server even if PowerAcorn stops.'}</p>
       {health?.supply && <p>Power source · <strong>{supplyLabel(health.supply, names)}</strong></p>}
       {health?.monitor === 'active' && !health.supply && <p>PowerAcorn can’t identify the server UPS. Check the power cable and the UPS named in the NUT shutdown rule.</p>}
       {recovery && <p className="caution">{recovery} Review this change first.</p>}
