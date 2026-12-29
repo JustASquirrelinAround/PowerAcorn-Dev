@@ -7,12 +7,30 @@ import (
 	"time"
 )
 
+// ShutdownTiming records observations, never a claim that equipment powered off.
+// Dispatch is the final pre-submit instant, absent for a failed login.
+type ShutdownTiming struct {
+	Observed time.Time `json:"observed"`
+	Dispatch time.Time `json:"dispatch,omitzero"`
+	Trigger  string    `json:"trigger"`
+	Limit    int       `json:"limit"`
+	Charge   *int      `json:"charge,omitempty"`
+	Runtime  *int      `json:"runtimeSeconds,omitempty"`
+}
+
 // Shutdown records the fixed transport outcome after the live manager has
 // released its lock. History and SMTP cannot authorize or retry an SSH action.
 func (j *Journal) Shutdown(ctx context.Context, ups, target, command, kind, result string) {
+	j.TimedShutdown(ctx, ups, target, command, kind, result, ShutdownTiming{})
+}
+
+func (j *Journal) TimedShutdown(ctx context.Context, ups, target, command, kind, result string, timing ShutdownTiming) {
 	r := j.recorder.Load()
 	now := time.Now().UTC()
 	event := Event{key: rand.Text(), At: now, Device: ups, Kind: kind, Target: target, Command: command, Detail: result}
+	if !timing.Observed.IsZero() {
+		event.Timing = &timing
+	}
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
 	if r == nil || r.Store.save(write, []Event{event}, now) != nil {

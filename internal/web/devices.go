@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"reflect"
 	"slices"
@@ -35,7 +36,7 @@ func (s operationSettings) devicePlan(name string) *protection.DevicePlan {
 	if d.Adapter != "ssh" || d.SSH == nil {
 		return nil
 	}
-	return &protection.DevicePlan{Name: name, Account: d.SSH.account(), Command: d.SSH.Shutdown, UPS: d.UPS, Threshold: s.threshold(name)}
+	return &protection.DevicePlan{Router: d.Router != nil && *d.Router, Name: name, Account: d.SSH.account(), Command: d.SSH.Shutdown, UPS: d.UPS, Threshold: s.threshold(name)}
 }
 
 // This separate POST cannot be triggered by reading status or changing a switch.
@@ -239,9 +240,7 @@ func (s *Server) syncDevices(w http.ResponseWriter, r *http.Request, old, next o
 				return "", nil, false
 			}
 		}
-		change = &protection.Request{Action: protection.Update, Names: []string{name}, Device: &protection.DevicePlan{
-			Name: to, UPS: d.UPS, Account: d.SSH.account(), Command: d.SSH.Shutdown, Threshold: next.threshold(to),
-		}}
+		change = &protection.Request{Action: protection.Update, Names: []string{name}, Device: next.devicePlan(to)}
 	}
 	if len(off) > 0 {
 		result, ok := control(protection.Request{Action: protection.TurnOff, Names: off})
@@ -265,4 +264,41 @@ func (s *Server) syncDevices(w http.ResponseWriter, r *http.Request, old, next o
 		off = append(off, change.Device.Name)
 	}
 	return change.Device.Name, off, true
+}
+
+// SyncNetworkRoles supplies the checkbox that pre-44 automation plans lacked.
+// This request cannot enable a plan, replace a destination or change a trigger.
+func (s *Server) SyncNetworkRoles(ctx context.Context) {
+	for attempt := 0; attempt < 5 && ctx.Err() == nil; attempt++ {
+		if s.syncNetworkRoles(ctx) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func (s *Server) syncNetworkRoles(ctx context.Context) bool {
+	s.settings.mu.Lock()
+	defer s.settings.mu.Unlock()
+	saved, err := s.settings.load()
+	if err != nil {
+		return false
+	}
+	for name, device := range saved.Settings.Devices {
+		if device.Router == nil || !*device.Router {
+			continue
+		}
+		plan := saved.Settings.devicePlan(name)
+		if plan == nil || !plan.Valid() {
+			continue
+		}
+		if _, err = s.DeviceControl(ctx, protection.Request{Action: protection.SyncRouter, Device: plan}); err != nil {
+			return false
+		}
+	}
+	return true
 }

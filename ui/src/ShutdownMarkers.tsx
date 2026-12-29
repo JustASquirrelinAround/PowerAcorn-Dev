@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { jsonRequest } from './api'
-import { shutdownEndpoint, type ShutdownStates, type Threshold } from './operations'
+import { conditions, shutdownEndpoint, type ShutdownStates, type Threshold } from './operations'
 
 export type ShutdownMarker = Threshold & { name: string }
 
@@ -52,7 +52,11 @@ export function markersFor(states: ShutdownStates, ups: string): ShutdownMarker[
     (a.trigger === 'time-on-battery' ? a.limit - b.limit : b.limit - a.limit) || a.name.localeCompare(b.name))
 }
 
-export function thresholdLabel({ trigger, limit }: Threshold) {
+export function thresholdLabel(value: Threshold) {
+  return conditions(value).map(oneLabel).join(' or ')
+}
+
+function oneLabel({ trigger, limit }: Threshold) {
   switch (trigger) {
     case 'charge': return limit + '% charge'
     case 'runtime': return limit + ' min left'
@@ -64,7 +68,7 @@ export function thresholdLabel({ trigger, limit }: Threshold) {
 export function ShutdownKey({ markers, chargeOnBar, runtimeOnBar }: {
   markers: ShutdownMarker[]; chargeOnBar: boolean; runtimeOnBar: boolean
 }) {
-  const other = markers.filter(({ trigger }) =>
+  const other = markers.filter(({ trigger, secondaryTrigger }) => secondaryTrigger ||
     !(chargeOnBar && trigger === 'charge') && !(runtimeOnBar && trigger === 'runtime'))
   if (!other.length) return null
   return <section className="shutdown-key" aria-label="Automatic shutdown">

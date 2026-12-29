@@ -2,6 +2,12 @@
 
 PowerAcorn is in public beta. The first stable release covers monitoring, native NUT protection for the server, SSH shutdown for other devices and email alerts on a private network. See [known limits](INSTALL.md#known-limits) and the [published release history](https://github.com/JustASquirrelinAround/PowerAcorn/releases) for what ships today.
 
+## Build 44
+
+- Suggest shutdown conditions using the UPS’s reported limits. Allow a second condition and give network equipment a later turn when several devices are due together.
+- Show read-only outlet delays and driver information. Capture faster readings, shutdown timing and the first observed return after a restart.
+- Repeat the [accelerated discharge test](COMPATIBILITY.md#accelerated-discharge) at normal load on isolated equipment before closing the outage gate.
+
 ## Build 43
 
 - Keep SSH port checks out of the way during an outage. Show when a protected device last replied between checks.

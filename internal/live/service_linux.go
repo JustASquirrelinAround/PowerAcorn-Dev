@@ -51,20 +51,22 @@ type device struct {
 	sending     bool
 	cancelProbe context.CancelFunc
 	interrupted bool
+	due         history.ShutdownTiming
 }
 
 type manager struct {
-	testMu   sync.Mutex // Never queue a second manual test behind a slow login.
-	mu       sync.Mutex
-	db       *sql.DB
-	devices  map[string]*device
-	held     map[string]string // switched off after delivery, until utility returns
-	snapshot func() monitor.Snapshot
-	now      func() time.Time
-	vault    credentialStore
-	send     sender
-	report   func(context.Context, string, string, string, string, string)
-	jobs     sync.WaitGroup
+	testMu      sync.Mutex // Never queue a second manual test behind a slow login.
+	mu          sync.Mutex
+	db          *sql.DB
+	devices     map[string]*device
+	held        map[string]string // switched off after delivery, until utility returns
+	snapshot    func() monitor.Snapshot
+	now         func() time.Time
+	vault       credentialStore
+	send        sender
+	report      func(context.Context, string, string, string, string, string)
+	reportTimed func(context.Context, string, string, string, string, string, history.ShutdownTiming)
+	jobs        sync.WaitGroup
 }
 
 type credentialStore interface {
@@ -92,6 +94,7 @@ func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal 
 	}
 	a.send = a.deliver
 	a.report = journal.Shutdown
+	a.reportTimed = journal.TimedShutdown
 	a.jobs.Add(1)
 	go func() { defer a.jobs.Done(); a.watchDevices(ctx, journal) }()
 	done := make(chan struct{})
@@ -208,6 +211,18 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 	defer a.mu.Unlock()
 	switch q.Action {
 	case protection.Devices:
+	case protection.SyncRouter:
+		p := *q.Device
+		if d := a.devices[p.Name]; d != nil && p.Router && !d.Plan.Router {
+			next := d.record
+			next.Plan.Router = true
+			if next.Plan == p {
+				if err := a.save(ctx, next); err != nil {
+					return r, err
+				}
+				d.record = next
+			}
+		}
 	case protection.TurnOn:
 		if len(a.devices) >= 64 {
 			return r, unavailable
@@ -252,7 +267,7 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 			next.availability = old.availability
 			next.sentAt = old.sentAt
 		}
-		if old.Plan.UPS != p.UPS || p.Threshold.Trigger != old.Plan.Threshold.Trigger {
+		if old.Plan.UPS != p.UPS || p.Threshold.UsesTimer() != old.Plan.Threshold.UsesTimer() {
 			next.Elapsed = 0
 			next.LastGood = time.Time{}
 			next.GapSince = time.Time{}
@@ -341,6 +356,12 @@ func (a *manager) observe(ctx context.Context) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.snapshot()
+	type candidate struct {
+		d       *device
+		reading monitor.Device
+	}
+	var ready []candidate
+	busyUPS := make(map[string]bool)
 	for endpoint, ups := range a.held {
 		if a.reading(s, ups).ObservationPower() == "online" {
 			if _, err := a.db.ExecContext(ctx, "DELETE FROM attempted WHERE endpoint=?", endpoint); err == nil {
@@ -356,7 +377,7 @@ func (a *manager) observe(ctx context.Context) {
 		if v.ObservationPower() == "online" {
 			// Replace the device to invalidate an in-flight login even if
 			// battery power returns before that login completes.
-			if d.Attempted || d.Elapsed != 0 || d.Failures != 0 || d.sending {
+			if d.Attempted || d.Elapsed != 0 || d.Failures != 0 || d.sending || !d.due.Observed.IsZero() {
 				next := record{Plan: d.Plan, Result: d.Result}
 				if d.Failures > 0 {
 					next.Result = ""
@@ -368,11 +389,15 @@ func (a *manager) observe(ctx context.Context) {
 			d.previous = monitor.Device{}
 			continue
 		}
+		if d.sending && !d.Plan.Router {
+			busyUPS[d.Plan.UPS] = true
+		}
 		if d.Attempted || d.Failures >= maxFailures || a.held[d.Plan.Account.Endpoint] != "" {
 			continue
 		}
 		if v.VerifiedPower() != "on battery" || v.OnBatteryTime == nil {
 			d.previous = monitor.Device{}
+			d.due = history.ShutdownTiming{}
 			d.interrupted = true
 			if s.Quality != "waiting" {
 				a.pauseTimer(ctx, d, a.now(), false)
@@ -387,6 +412,7 @@ func (a *manager) observe(ctx context.Context) {
 		// A recovered poll establishes a new baseline, never an increment.
 		// If a whole change of battery run went unseen, don't join runs.
 		if !consecutive {
+			d.due = history.ShutdownTiming{}
 			d.interrupted = true
 			if prev.ID != "" {
 				// The observer can miss a poll while NUT itself remains
@@ -402,7 +428,7 @@ func (a *manager) observe(ctx context.Context) {
 		}
 		last := d.sampled
 		d.previous, d.sampled = v, s.Sampled
-		if d.Plan.Threshold.Trigger == "time-on-battery" {
+		if d.Plan.Threshold.UsesTimer() {
 			delta := *v.OnBatteryTime - *prev.OnBatteryTime
 			interval := s.Sampled.Sub(last)
 			if interval <= 0 || interval > timerGrace || delta < 0 {
@@ -424,7 +450,32 @@ func (a *manager) observe(ctx context.Context) {
 				d.record = next
 			}
 		}
-		if d.sending || s.Sampled.Before(d.RetryAt) || !d.Plan.Threshold.Met(v, d.Elapsed) {
+		if d.sending {
+			continue
+		}
+		match, met := d.Plan.Threshold.Match(v, d.Elapsed)
+		if !met {
+			d.due = history.ShutdownTiming{}
+			continue
+		}
+		// A second limit crossed during a retry or a network handoff must
+		// not replace the observation that started this attempt.
+		if d.due.Observed.IsZero() {
+			d.due = history.ShutdownTiming{Observed: s.Sampled, Trigger: match.Trigger, Limit: match.Limit, Charge: v.Charge, Runtime: v.Runtime}
+		}
+		if s.Sampled.Before(d.RetryAt) {
+			continue
+		}
+		if !d.Plan.Router {
+			busyUPS[d.Plan.UPS] = true
+		}
+		ready = append(ready, candidate{d, v})
+	}
+	// Give peers on the same supply a head start of one normal poll.
+	// A failed or slow login cannot hold the network device indefinitely.
+	for _, c := range ready {
+		d, v := c.d, c.reading
+		if d.Plan.Router && busyUPS[d.Plan.UPS] && s.Sampled.Sub(d.due.Observed) < 2*time.Second {
 			continue
 		}
 		d.interrupted = false
@@ -433,7 +484,7 @@ func (a *manager) observe(ctx context.Context) {
 		}
 		d.sending = true
 		a.jobs.Add(1)
-		go a.attempt(ctx, d, d.record, v, s.Sampled)
+		go a.attempt(ctx, d, d.record, v, s.Sampled, d.due)
 	}
 }
 
@@ -540,7 +591,7 @@ func (a *manager) testShutdown(ctx context.Context, plan protection.DevicePlan) 
 
 // Off, edits and the last check before SSH submission share the same lock.
 // Persist an uncertain result before the request so a crash cannot replay it.
-func (a *manager) attempt(ctx context.Context, d *device, r record, before monitor.Device, sampled time.Time) {
+func (a *manager) attempt(ctx context.Context, d *device, r record, before monitor.Device, sampled time.Time, timing history.ShutdownTiming) {
 	defer a.jobs.Done()
 	claim := func() bool {
 		a.mu.Lock()
@@ -567,6 +618,7 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 		}
 		d.record = r
 		if fresh() {
+			timing.Dispatch = a.now().UTC()
 			return true
 		}
 		// Still inside the pre-submit callback. SSH has not started a
@@ -578,6 +630,7 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 		} else {
 			d.record = previous
 			d.previous = monitor.Device{}
+			d.due = history.ShutdownTiming{}
 			d.interrupted = true
 		}
 		return false
@@ -587,8 +640,8 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 	// Register before Unlock so a slow journal never holds the control lock.
 	report := result != ""
 	defer func() {
-		if report && a.report != nil {
-			a.report(ctx, r.Plan.UPS, r.Plan.Name, r.Plan.Command, kind, result)
+		if report && a.reportTimed != nil {
+			a.reportTimed(ctx, r.Plan.UPS, r.Plan.Name, r.Plan.Command, kind, result, timing)
 		}
 	}()
 	a.mu.Lock()

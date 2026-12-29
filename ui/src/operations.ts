@@ -5,7 +5,12 @@ import type { UPSNames } from './telemetry'
 
 export type BatteryRecord = { installed: string; review: string }
 export type SSHSettings = { guide?: string; ip: string; port: number; user: string; fingerprint: string; shutdown: string }
-export type Threshold = { trigger: 'runtime' | 'charge' | 'time-on-battery' | 'low-battery'; limit: number }
+export type Trigger = 'runtime' | 'charge' | 'time-on-battery' | 'low-battery'
+export type Threshold = { trigger: Trigger; limit: number; secondaryTrigger?: Trigger; secondaryLimit?: number }
+export function conditions(t: Threshold): Threshold[] {
+  const first = { trigger: t.trigger, limit: t.limit }
+  return t.secondaryTrigger ? [first, { trigger: t.secondaryTrigger, limit: t.secondaryLimit ?? 0 }] : [first]
+}
 export const shutdownEndpoint = '/api/v1/protected-devices/shutdown'
 export type ShutdownStates = Record<string, { enabled: boolean; availability?: import('./Availability').Availability; result?: string; ups: string; threshold: Threshold }>
 export type ProtectedDevice = { router?: boolean; threshold?: Threshold; address: string; ups: string; adapter: 'native-nut' | 'ssh'; ssh?: SSHSettings }

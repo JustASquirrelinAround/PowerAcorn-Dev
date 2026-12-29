@@ -63,7 +63,7 @@ func TestDeliveryRechecksPowerAndOff(t *testing.T) {
 			return ""
 		}
 		a.jobs.Add(1)
-		a.attempt(ctx, d, d.record, v, s.Sampled)
+		a.attempt(ctx, d, d.record, v, s.Sampled, d.due)
 	}
 	save()
 	online := monitor.Device{ID: v.ID, State: "online", Flags: "OL"}

@@ -12,7 +12,7 @@ import { displayName, type UPSNames } from './telemetry'
 
 const metrics = { charge: 'Battery charge (%)', runtimeSeconds: 'Runtime (seconds)', loadPercent: 'UPS load (%)', inputVolts: 'Input voltage (V)' }
 type Metric = keyof typeof metrics
-type Reading = { at: string } & Partial<Record<Metric, number>>
+type Reading = { at: string; periodSeconds?: number } & Partial<Record<Metric, number>>
 type Series = { retentionDays: number; days: number; devices: string[]; device: string; readings: Reading[] }
 
 type Point = { x: number; y: number; at: number; text: string }
@@ -76,7 +76,7 @@ function SampleInspector({ points, label }: { points: Point[]; label: string }) 
 
 function Trend({ series, metric }: { series: Series; metric: Metric }) {
   const { format: time } = useDateTime()
-  const values = series.readings.flatMap(r => r[metric] == null ? [] : [{ at: Date.parse(r.at), value: r[metric] }])
+  const values = series.readings.flatMap(r => r[metric] == null ? [] : [{ at: Date.parse(r.at), period: r.periodSeconds, value: r[metric] }])
   if (!values.length) return <p>No readings for this measurement in the selected period.</p>
   const interval = series.days > 1 ? 3_600_000 : 300_000
   const low = Math.min(...values.map(v => v.value))
@@ -90,7 +90,12 @@ function Trend({ series, metric }: { series: Series; metric: Metric }) {
     x: duration === 0 ? 50 : (at - values[0].at) / duration * 100,
     y: low === high ? 50 : 92 - (value - low) / (high - low) * 84,
   }))
-  const connected = (i: number) => i > 0 && Math.floor(points[i].at / interval) - Math.floor(points[i - 1].at / interval) === 1
+  function connected(i: number) {
+    if (!i) return false
+    const a = values[i - 1], b = values[i]
+    const bucket = a.period && b.period ? Math.max(a.period, b.period) * 1000 : interval
+    return Math.floor(b.at / bucket) - Math.floor(a.at / bucket) <= 1
+  }
   const ticks = low === high ? [{ y: 50, text: valueLabel(low) }] : [
     { y: 8, text: valueLabel(high) }, { y: 92, text: valueLabel(low) },
   ]
@@ -180,7 +185,7 @@ export default function ReadingTrends({ names, filters }: { names: UPSNames; fil
       series && <div className="reading-trends">
         {series.devices.length ? <Trend series={series} metric={metric} /> :
           <p role="status">No readings recorded yet. The first sample can take up to five minutes.</p>}
-        {series.readings.length > 0 && <p>{days === 1 ? 'Last 24 hours. One sample every five minutes.' : 'One observed reading per hour.'} Gaps indicate missing readings. CSV includes all measurements in UTC.</p>}
+        {series.readings.length > 0 && <p>{days === 1 ? 'Last 24 hours. Readings every five minutes, every five seconds on battery and every 15 seconds for five minutes after power returns. Up to 720 extra readings per UPS.' : 'One observed reading per hour.'} Gaps indicate missing readings. CSV includes all measurements in UTC.</p>}
       </div>}
     {series && <footer className="history-note retention">
       <span>Keep readings for <strong>{periodLabel(series.retentionDays)}</strong> on every UPS.</span>

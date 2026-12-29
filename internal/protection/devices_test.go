@@ -12,11 +12,11 @@ func TestDeviceThresholds(t *testing.T) {
 		threshold Threshold
 		want      bool
 	}{
-		{Threshold{"charge", 31}, true}, {Threshold{"charge", 30}, false},
-		{Threshold{"runtime", 3}, true}, {Threshold{"runtime", 2}, false},
-		{Threshold{"time-on-battery", 4}, true}, {Threshold{"time-on-battery", 5}, false},
-		{Threshold{"low-battery", 0}, true}, {Threshold{"unknown", 0}, false},
-		{Threshold{"charge", 101}, false}, {Threshold{"runtime", 0}, false},
+		{Threshold{Trigger: "charge", Limit: 31}, true}, {Threshold{Trigger: "charge", Limit: 30}, false},
+		{Threshold{Trigger: "runtime", Limit: 3}, true}, {Threshold{Trigger: "runtime", Limit: 2}, false},
+		{Threshold{Trigger: "time-on-battery", Limit: 4}, true}, {Threshold{Trigger: "time-on-battery", Limit: 5}, false},
+		{Threshold{Trigger: "low-battery", Limit: 0}, true}, {Threshold{Trigger: "unknown", Limit: 0}, false},
+		{Threshold{Trigger: "charge", Limit: 101}, false}, {Threshold{Trigger: "runtime", Limit: 0}, false},
 	} {
 		if tt.threshold.Met(d, 240) != tt.want {
 			t.Errorf("unexpected result for %+v", tt.threshold)
@@ -32,7 +32,7 @@ func TestDeviceThresholds(t *testing.T) {
 			}
 		}
 	}
-	for _, threshold := range []Threshold{{"charge", 31}, {"runtime", 3}, {"low-battery", 0}} {
+	for _, threshold := range []Threshold{{Trigger: "charge", Limit: 31}, {Trigger: "runtime", Limit: 3}, {Trigger: "low-battery", Limit: 0}} {
 		if threshold.Met(monitor.Device{State: "on battery", Flags: "OB"}, 240) {
 			t.Error("missing reading")
 		}
@@ -48,6 +48,30 @@ func TestEditableDeviceCommand(t *testing.T) {
 	for _, v := range []string{"", "a;b", "a\nb", "a | b", "$(whoami)"} {
 		if ValidCommand(v) {
 			t.Error(v)
+		}
+	}
+}
+
+func TestSecondaryTriggerValidation(t *testing.T) {
+	v := Threshold{Trigger: "runtime", Limit: 8, SecondaryTrigger: "time-on-battery", SecondaryLimit: 3}
+	d := monitor.Device{Flags: "OB", State: "on battery"}
+	if !v.UsesTimer() || !v.Met(d, 180) || v.Met(d, 179) {
+		t.Fatal(v)
+	}
+	for _, flag := range []string{"OB FSD", "OL", "OB NOCOMM", "OB OL", ""} {
+		d.Flags = flag
+		if v.Met(d, 180) {
+			t.Fatal(flag)
+		}
+	}
+	for _, invalid := range []Threshold{
+		{Trigger: "runtime", Limit: 8, SecondaryTrigger: "runtime", SecondaryLimit: 9},
+		{Trigger: "runtime", Limit: 8, SecondaryLimit: 30},
+		{Trigger: "runtime", Limit: 8, SecondaryTrigger: "charge", SecondaryLimit: 101},
+		{Trigger: "runtime", Limit: 8, SecondaryTrigger: "watts", SecondaryLimit: 10},
+	} {
+		if invalid.Valid() {
+			t.Fatal(invalid)
 		}
 	}
 }

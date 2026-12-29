@@ -584,3 +584,27 @@ func TestPermissionReviewRequiresExactVerifiedLogin(t *testing.T) {
 		t.Fatal("review changed settings")
 	}
 }
+
+func TestStartupSyncsOnlyExplicitNetworkProviders(t *testing.T) {
+	s, _ := installedFixture(t, &monitor.Snapshot{})
+	settings := emptyOperations(t)
+	threshold := protection.Threshold{Trigger: "runtime", Limit: 10, SecondaryTrigger: "charge", SecondaryLimit: 50}
+	yes, no := true, false
+	for name, role := range map[string]*bool{"Office": &yes, "Router": &no, "Gateway": nil} {
+		settings.Devices[name] = protectedDevice{Router: role, Threshold: &threshold, UPS: "rack", Adapter: "ssh", Address: "gateway.lan", SSH: &sshSettings{IP: "192.168.1.1", Port: 22, User: "admin", Fingerprint: fixtureFingerprint, Shutdown: "/sbin/poweroff"}}
+	}
+	if err := writeState(s.settings.dir, settingsFile, settings); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	s.DeviceControl = func(_ context.Context, q protection.Request) (protection.Status, error) {
+		calls++
+		if q.Action != protection.SyncRouter || !q.Valid() || !q.Device.Router || q.Device.Name != "Office" || q.Device.Threshold != threshold {
+			t.Fatal("unexpected startup action", q.Action)
+		}
+		return protection.Status{}, nil
+	}
+	if !s.syncNetworkRoles(t.Context()) || calls != 1 {
+		t.Fatal("expected only the explicit network role to be sent", calls)
+	}
+}

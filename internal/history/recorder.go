@@ -36,6 +36,8 @@ const (
 )
 
 type Event struct {
+	Timing    *ShutdownTiming `json:"timing,omitempty"`
+	recovered bool
 	Target    string            `json:"target,omitempty"`
 	Command   string            `json:"command,omitempty"`
 	Detail    string            `json:"detail,omitempty"`
@@ -92,6 +94,7 @@ func ValidKind(kind string) bool {
 }
 
 type observations struct {
+	resume   map[string]Event
 	previous map[string]deviceState
 	last     time.Time
 	lost     bool
@@ -135,6 +138,7 @@ func (o *observations) observe(snap monitor.Snapshot, now time.Time) []Event {
 			}
 			before.fresh = false
 			if device.Quality == monitor.DeviceNotListed {
+				delete(o.resume, device.ID)
 				before = deviceState{}
 			}
 			current[device.ID] = before
@@ -150,6 +154,15 @@ func (o *observations) observe(snap monitor.Snapshot, now time.Time) []Event {
 		if consecutive && observed && !before.fresh {
 			event.Kind = CommunicationRestored
 			events = append(events, event)
+		}
+		// Only bridge a restart for reporting, using the first verified sample.
+		// Do not send a misleading restoration email for an unobserved transition.
+		if last, ok := o.resume[device.ID]; ok && state.verified != "" && state.power != "" {
+			delete(o.resume, device.ID)
+			if last.At.Before(at) && at.Sub(last.At) <= retention {
+				before = deviceState{verified: "on battery", verifiedAt: last.At, outage: last.Outage, low: last.Kind == LowBattery}
+				event.recovered = true
+			}
 		}
 		events = state.powerEvents(events, event, before, consecutive && before.fresh && !before.powerGap)
 		state.powerGap = before.powerGap && state.power == ""
@@ -178,6 +191,7 @@ func (o *observations) observe(snap monitor.Snapshot, now time.Time) []Event {
 	if consecutive {
 		for _, id := range slices.Sorted(maps.Keys(o.previous)) {
 			if _, listed := current[id]; !listed {
+				delete(o.resume, id)
 				events = append(events, Event{At: at, Device: id, Kind: DeviceRemoved})
 			}
 		}
@@ -224,6 +238,7 @@ type Recorder struct {
 	elapsedFrom time.Time
 	sampled     time.Time
 	sampledIDs  map[string]bool
+	rapid       map[string]cadence
 }
 
 func (r *Recorder) Observe(ctx context.Context, snap monitor.Snapshot, now time.Time) error {
@@ -240,7 +255,19 @@ func (r *Recorder) Observe(ctx context.Context, snap monitor.Snapshot, now time.
 	if cutoff.After(now) {
 		cutoff = now
 	}
+	if r.observed.resume == nil {
+		// Recent is bounded and newest first. Do not join across a removed UPS,
+		// a completed outage, or an event whose original start has expired.
+		recent, err := r.Store.Recent(ctx, now)
+		if err != nil {
+			return err
+		}
+		r.observed.resume = unfinished(recent)
+	}
 	for _, event := range r.observed.observe(snap, now) {
+		if event.Kind == UtilityRestored {
+			r.afterReturn(event.Device, event.At)
+		}
 		event.key = rand.Text()
 		r.pending = append(r.pending, event)
 	}

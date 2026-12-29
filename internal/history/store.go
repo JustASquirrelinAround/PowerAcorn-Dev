@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"time"
@@ -74,7 +75,8 @@ func (s *Store) initialize(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS smtp_route(id INTEGER PRIMARY KEY CHECK(id=1),revision TEXT NOT NULL,sealed BLOB NOT NULL)"); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS event_details(event_key TEXT PRIMARY KEY,target TEXT NOT NULL,command TEXT NOT NULL,detail TEXT NOT NULL);
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS shutdown_timing(event_key TEXT PRIMARY KEY, timing BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS event_details(event_key TEXT PRIMARY KEY,target TEXT NOT NULL,command TEXT NOT NULL,detail TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS battery_reviews(device TEXT PRIMARY KEY,review TEXT NOT NULL);`); err != nil {
 		return err
 	}
@@ -137,6 +139,15 @@ func (s *Store) appendEvents(ctx context.Context, tx *sql.Tx, events []Event, no
 			return err
 		}
 		if inserted > 0 {
+			if event.Timing != nil {
+				raw, err := json.Marshal(event.Timing)
+				if err != nil {
+					return err
+				}
+				if _, err = tx.ExecContext(ctx, "INSERT INTO shutdown_timing VALUES(?,?)", event.key, raw); err != nil {
+					return err
+				}
+			}
 			if event.Target != "" || event.Detail != "" {
 				if _, err := tx.ExecContext(ctx, "INSERT INTO event_details VALUES(?,?,?,?)", event.key, event.Target, event.Command, event.Detail); err != nil {
 					return err
@@ -155,6 +166,9 @@ func (s *Store) appendEvents(ctx context.Context, tx *sql.Tx, events []Event, no
         ), 0))`, cutoff.Add(-retention).UnixMilli(), Limit); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM shutdown_timing WHERE event_key NOT IN (SELECT event_key FROM events)`); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM event_details WHERE event_key NOT IN (SELECT event_key FROM events UNION SELECT event_key FROM outbox)`)
 	return err
 }
@@ -162,20 +176,26 @@ func (s *Store) appendEvents(ctx context.Context, tx *sql.Tx, events []Event, no
 func (s *Store) Recent(ctx context.Context, now time.Time) ([]Event, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, observed_at, device, kind, charge, runtime,
         before_gap, outage_id, outage_interrupted, outage_min_charge, outage_min_runtime
-         ,COALESCE(target,''), COALESCE(command,''), COALESCE(detail,'')
-        FROM events LEFT JOIN event_details USING(event_key) WHERE kind NOT LIKE 'rehearsal_%' AND observed_at >= ? ORDER BY id DESC LIMIT ?`, now.Add(-retention).UnixMilli(), Limit)
+         ,COALESCE(target,''), COALESCE(command,''), COALESCE(detail,''),timing
+        FROM events LEFT JOIN event_details USING(event_key) LEFT JOIN shutdown_timing USING(event_key) WHERE kind NOT LIKE 'rehearsal_%' AND observed_at >= ? ORDER BY id DESC LIMIT ?`, now.Add(-retention).UnixMilli(), Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	events := []Event{}
 	for rows.Next() {
+		var timing []byte
 		var event Event
 		var at int64
 		var beforeGap *int64
 		if err := rows.Scan(&event.ID, &at, &event.Device, &event.Kind, &event.Charge, &event.Runtime,
-			&beforeGap, &event.Outage.ID, &event.Outage.Interrupted, &event.Outage.MinCharge, &event.Outage.MinRuntime, &event.Target, &event.Command, &event.Detail); err != nil {
+			&beforeGap, &event.Outage.ID, &event.Outage.Interrupted, &event.Outage.MinCharge, &event.Outage.MinRuntime, &event.Target, &event.Command, &event.Detail, &timing); err != nil {
 			return nil, err
+		}
+		if len(timing) > 0 {
+			if err := json.Unmarshal(timing, &event.Timing); err != nil {
+				return nil, err
+			}
 		}
 		event.At = time.UnixMilli(at).UTC()
 		if beforeGap != nil {

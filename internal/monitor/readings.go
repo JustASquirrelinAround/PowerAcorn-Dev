@@ -15,7 +15,7 @@ func numericReading(value string, minimum float64) (float64, bool) {
 
 func detailKey(key string) bool {
 	switch key {
-	case "ups.mfr", "ups.model", "device.mfr", "device.model", "ups.firmware", "driver.name", "driver.version", "driver.version.internal", "battery.type", "ups.beeper.status", "ups.test.result":
+	case "ups.mfr", "ups.model", "device.mfr", "device.model", "ups.firmware", "driver.name", "driver.version", "driver.version.internal", "driver.version.data", "battery.type", "ups.beeper.status", "ups.test.result":
 		return true
 	}
 	return false
@@ -26,12 +26,20 @@ func reportedKey(key string) bool {
 	case "ups.status", "ups.load", "input.voltage", "battery.charge", "battery.runtime":
 		return true
 	}
-	return detailKey(key) || electricalReading(key, 0)
+	return key == "ups.delay.start" || key == "ups.delay.shutdown" || detailKey(key) || electricalReading(key, 0)
 }
 
 // Publish a fixed set of useful fields from LIST VAR. Driver parameters and other variables stay private.
 func (d *Device) addReportedVariable(key, value string) {
 	switch {
+	case key == "ups.delay.start" || key == "ups.delay.shutdown":
+		if _, err := strconv.ParseUint(value, 10, 31); err != nil {
+			return
+		}
+		if d.Details == nil {
+			d.Details = make(map[string]string)
+		}
+		d.Details[key] = value
 	case detailKey(key):
 		value = strings.TrimSpace(value)
 		if value == "" || len(value) > 48 || !utf8.ValidString(value) ||

@@ -19,11 +19,31 @@ const (
 )
 
 type Threshold struct {
-	Trigger string `json:"trigger"`
-	Limit   int    `json:"limit"`
+	Trigger          string `json:"trigger"`
+	Limit            int    `json:"limit"`
+	SecondaryTrigger string `json:"secondaryTrigger,omitempty"`
+	SecondaryLimit   int    `json:"secondaryLimit,omitempty"`
 }
 
 func (t Threshold) Valid() bool {
+	if !t.validCondition() {
+		return false
+	}
+	if t.SecondaryTrigger == "" {
+		return t.SecondaryLimit == 0
+	}
+	return t.SecondaryTrigger != t.Trigger && t.secondary().validCondition()
+}
+
+func (t Threshold) secondary() Threshold {
+	return Threshold{Trigger: t.SecondaryTrigger, Limit: t.SecondaryLimit}
+}
+
+func (t Threshold) UsesTimer() bool {
+	return t.Trigger == "time-on-battery" || t.SecondaryTrigger == "time-on-battery"
+}
+
+func (t Threshold) validCondition() bool {
 	switch t.Trigger {
 	case "runtime", "time-on-battery":
 		return t.Limit >= 1 && t.Limit <= 120
@@ -36,9 +56,25 @@ func (t Threshold) Valid() bool {
 }
 
 func (t Threshold) Met(d monitor.Device, elapsed int) bool {
-	if !t.Valid() || d.VerifiedPower() != "on battery" {
-		return false
+	_, ok := t.Match(d, elapsed)
+	return ok
+}
+
+// Match uses one snapshot for both conditions. A missing measurement never
+// satisfies its condition. When both match, report the primary condition.
+func (t Threshold) Match(d monitor.Device, elapsed int) (Threshold, bool) {
+	if t.Valid() && d.VerifiedPower() == "on battery" {
+		if t.matches(d, elapsed) {
+			return Threshold{Trigger: t.Trigger, Limit: t.Limit}, true
+		}
+		if other := t.secondary(); other.matches(d, elapsed) {
+			return other, true
+		}
 	}
+	return Threshold{}, false
+}
+
+func (t Threshold) matches(d monitor.Device, elapsed int) bool {
 	switch t.Trigger {
 	case "charge":
 		return d.Charge != nil && *d.Charge >= 0 && *d.Charge <= t.Limit
@@ -55,6 +91,7 @@ func (t Threshold) Met(d monitor.Device, elapsed int) bool {
 var identifier = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 
 type DevicePlan struct {
+	Router    bool             `json:"router,omitempty"`
 	Name      string           `json:"name"`
 	UPS       string           `json:"ups"`
 	Account   sshcheck.Account `json:"account"`

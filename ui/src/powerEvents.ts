@@ -1,3 +1,4 @@
+import type { Threshold } from './operations'
 export const eventNames = {
   device_unreachable: "Device unreachable",
   device_back_online: "Device back online",
@@ -39,6 +40,7 @@ export type PowerEvent = {
   charge?: number
   runtimeSeconds?: number
   beforeGap?: string
+  timing?: Threshold & { observed: string; dispatch?: string; charge?: number; runtimeSeconds?: number }
   outage?: {
     id: string
     interrupted?: boolean

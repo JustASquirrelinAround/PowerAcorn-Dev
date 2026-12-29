@@ -33,7 +33,7 @@ export default function SampleRetention({ current, close, saved }: {
     } finally { setBusy(false) }
   }
   return <EditDialog title="Reading history" close={close} busy={busy}>
-    <p>PowerAcorn keeps five-minute readings for 24 hours. Longer periods add one reading per hour for every UPS, starting with the next sample.</p>
+    <p>PowerAcorn keeps the last 24 hours of readings, including extra samples during outages. Longer periods add one reading per hour for every UPS, starting with the next sample.</p>
     <form className="name-editor" onSubmit={submit}>
       <label htmlFor="retention-days">Keep readings for</label>
       <Choice id="retention-days" value={String(days)} disabled={busy} onValueChange={value => { setDays(Number(value)); setError('') }}>

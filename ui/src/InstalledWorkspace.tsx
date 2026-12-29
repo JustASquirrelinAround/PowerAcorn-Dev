@@ -99,7 +99,7 @@ export function UPSDevices({ telemetry, names, namesError, inventory, inventoryE
       saved={message => { setDriver(''); setUSBMessage(message); onReload() }} />}
     {removeUSB && <USBChanges names={names} initialRemove={removeUSB} close={() => setRemoveUSB('')}
       saved={message => { setRemoveUSB(''); setUSBMessage(message); onReload() }} />}
-    {inspect && <DriverCapabilities id={inspect} name={displayName(inspect, names)} close={() => setInspect('')} />}
+    {inspect && <DriverCapabilities device={live.get(inspect)?.quality ? undefined : live.get(inspect)} id={inspect} name={displayName(inspect, names)} close={() => setInspect('')} />}
     {removed && <Confirmation>Saved hardware details removed. Live devices remain visible.</Confirmation>}
     {removing && <ForgetUPS device={removing} name={displayName(removing.id, names)} close={() => setRemoving(undefined)}
       removed={records => { onInventory(records); setRemoving(undefined); setRemoved(true) }} />}

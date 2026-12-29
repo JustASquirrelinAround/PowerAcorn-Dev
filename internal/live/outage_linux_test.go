@@ -6,9 +6,11 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"poweracorn/internal/history"
 	"poweracorn/internal/monitor"
 	"poweracorn/internal/protection"
 	"poweracorn/internal/sshcheck"
@@ -476,7 +478,10 @@ func TestReportOnlyFinalOutcome(t *testing.T) {
 		f := fixture(t, "charge", 35)
 		f.outcome = result
 		var reports []string
-		f.a.report = func(_ context.Context, ups, target, command, kind, outcome string) {
+		f.a.reportTimed = func(_ context.Context, ups, target, command, kind, outcome string, timing history.ShutdownTiming) {
+			if timing.Observed.IsZero() || timing.Dispatch.IsZero() != (result == failed || result == mismatch) {
+				t.Error("incorrect timing for", result, timing)
+			}
 			if target != "NAS" || ups != "rack" || command != f.plan.Command || result != outcome {
 				t.Error(target, ups, command, outcome)
 			}
@@ -530,4 +535,128 @@ func TestIndependentUPSOutages(t *testing.T) {
 	phase("OB", "OB", "NAS,Desktop,NAS")
 	phase("OB", "OL", "NAS,Desktop,NAS")
 	phase("OB", "OB", "NAS,Desktop,NAS,Desktop")
+}
+
+// Synthetic inputs bracket the reported 8/7 minute thresholds. The
+// five-minute field export did not measure the intervening polls.
+func TestRapidDischargeAndNetworkPriority(t *testing.T) {
+	for _, test := range []struct {
+		name                 string
+		drop, cancel, forced bool
+	}{
+		{name: "separate polls"}, {name: "both crossed together", drop: true},
+		{name: "power restored", drop: true, cancel: true}, {name: "forced shutdown", drop: true, forced: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := fixture(t, "runtime", 8)
+			gateway := f.plan
+			gateway.Name = "Gateway"
+			gateway.Threshold.Limit = 7
+			gateway.Account.Endpoint = "192.168.1.10:22"
+			if err := f.a.save(t.Context(), record{Plan: gateway}); err != nil {
+				t.Fatal(err)
+			}
+			f.restart()
+			gateway.Router = true
+			if _, err := f.a.control(t.Context(), protection.Request{Action: protection.SyncRouter, Device: &gateway}); err != nil {
+				t.Fatal(err)
+			}
+			f.restart()
+			var order []string
+			var mu sync.Mutex
+			f.a.send = func(_ context.Context, r record, claim func() bool) string {
+				if !claim() {
+					return ""
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				order = append(order, r.Plan.Name)
+				return completed
+			}
+			f.step("OL", 100, 2682)
+			f.step("OB", 100, 2680)
+			f.step("OB", 72, 1477)
+			if test.drop {
+				f.step("OB", 38, 390)
+			} else {
+				f.step("OB", 40, 480)
+			}
+			if strings.Join(order, ",") != "NAS" {
+				t.Fatal(order)
+			}
+			if test.forced {
+				f.step("OB LB FSD", 35, 360)
+				f.step("OB LB FSD", 34, 330)
+				if len(order) != 1 {
+					t.Fatal(order)
+				}
+				return
+			}
+			if test.cancel {
+				f.step("OL", 38, 400)
+				if len(order) != 1 {
+					t.Fatal(order)
+				}
+				return
+			}
+			f.step("OB", 37, 380)
+			f.step("OB LB", 35, 360)
+			f.step("OB LB FSD", 35, 360)
+			if strings.Join(order, ",") != "NAS,Gateway" {
+				t.Fatal(order)
+			}
+		})
+	}
+}
+
+func TestSecondConditionAndTiming(t *testing.T) {
+	f := fixture(t, "runtime", 15)
+	f.plan.Threshold.SecondaryTrigger = "charge"
+	f.plan.Threshold.SecondaryLimit = 60
+	if err := f.a.save(t.Context(), record{Plan: f.plan}); err != nil {
+		t.Fatal(err)
+	}
+	f.restart()
+	var timing history.ShutdownTiming
+	f.a.reportTimed = func(_ context.Context, _, _, _, _, _ string, v history.ShutdownTiming) { timing = v }
+	f.step("OL", 100, 2680)
+	f.step("OB", 72, 1477)
+	f.step("OB", 60, 1200)
+	f.expect(1, 1)
+	if timing.Trigger != "charge" || timing.Limit != 60 || *timing.Charge != 60 || *timing.Runtime != 1200 || !timing.Dispatch.Equal(f.now) || !timing.Observed.Equal(f.now) {
+		t.Fatalf("%+v", timing)
+	}
+	f.restart()
+	f.step("OB", 58, 800)
+	f.step("OB", 51, 760)
+	f.expect(1, 1)
+	f.step("OL", 60, 800)
+	f.step("OB", 80, 870)
+	f.step("OB", 75, 830)
+	f.expect(2, 2)
+}
+
+func TestRetryKeepsFirstQualifyingReading(t *testing.T) {
+	f := fixture(t, "runtime", 15)
+	f.plan.Threshold.SecondaryTrigger = "charge"
+	f.plan.Threshold.SecondaryLimit = 60
+	if err := f.a.save(t.Context(), record{Plan: f.plan}); err != nil {
+		t.Fatal(err)
+	}
+	f.restart()
+	var timing history.ShutdownTiming
+	f.a.reportTimed = func(_ context.Context, _, _, _, _, _ string, v history.ShutdownTiming) { timing = v }
+	f.outcome = failed
+	f.step("OB", 65, 1300)
+	f.step("OB", 60, 1200)
+	f.expect(1, 0)
+	first := f.now
+	f.outcome = completed
+	for range 13 {
+		f.step("OB", 48, 800)
+	}
+	f.expect(2, 1)
+	if !timing.Observed.Equal(first) || !timing.Dispatch.Equal(f.now) || timing.Trigger != "charge" || *timing.Runtime != 1200 {
+		t.Fatal(timing)
+	}
 }

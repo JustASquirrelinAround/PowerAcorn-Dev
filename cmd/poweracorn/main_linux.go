@@ -127,6 +127,7 @@ func dashboard(ctx context.Context, installed bool, read func(context.Context) (
 		handler.Mail = mail
 		go handler.RunReminders(ctx)
 		handler.DeviceControl = deviceControl
+		go handler.SyncNetworkRoles(ctx)
 		handler.Samples = samples
 		go func() {
 			if err := ipc.ServeRecovery(ctx, handler.ResetAdministrator); err != nil {

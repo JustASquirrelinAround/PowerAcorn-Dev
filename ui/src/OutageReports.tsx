@@ -99,7 +99,7 @@ export default function OutageReports({ journal }: { journal: Journal }) {
       {source && <OutageChart reports={reports} />}
       <footer className="history-note">
         {!source && <span>Choose a UPS to compare battery levels across outages.</span>}
-        {reports.some(row => row.interrupted) && <span>Missing readings leave the outage duration unknown.</span>}
+        {reports.some(row => row.interrupted) && <span>Missing readings leave the outage duration unknown. Power may have returned before the first reading shown.</span>}
         {reports.some(row => !row.restored) && <span>Without a recorded return to utility power, minimums reflect the last saved event.</span>}
         <span>Times are local. CSV includes all matching outages in UTC.</span>
       </footer>

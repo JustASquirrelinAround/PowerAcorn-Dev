@@ -55,6 +55,13 @@ func (s *Store) enqueue(ctx context.Context, tx *sql.Tx, event Event, now time.T
 			return err
 		}
 	}
+	// A return first observed after a restart has no known transition time.
+	// Retire pending outage notices without sending a new restoration email.
+	if event.recovered && event.Kind == UtilityRestored {
+		_, err := tx.ExecContext(ctx, `UPDATE outbox SET status='cancelled' WHERE binding=? AND device=?
+		 AND kind IN ('on_battery','low_battery','power_unstable') AND status IN ('queued','retry') AND observed_at<=?`, s.binding, event.Device, event.At.UnixMilli())
+		return err
+	}
 	// A late retry must not announce a state that has since reversed.
 	if reverse := opposite(event.Kind); reverse != "" {
 		if event.Kind == UtilityRestored {

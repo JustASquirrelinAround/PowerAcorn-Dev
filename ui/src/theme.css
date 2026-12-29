@@ -800,3 +800,8 @@ fieldset.restore-mapping { min-width: 0; margin-inline: 0; border: 1px solid var
 .restore-checklist ol { padding-left: 1.4rem }
 .restore-checklist li { margin-block: .65rem; line-height: 1.6 }
 .restore-checklist button { margin-right: .25rem }
+
+.timing-summary { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .5rem .75rem }
+.timing-summary dt { color: var(--muted) }
+.timing-summary dd { text-align: end; margin: 0; font-variant-numeric: tabular-nums }
+.caution > p:only-child { margin: 0 }

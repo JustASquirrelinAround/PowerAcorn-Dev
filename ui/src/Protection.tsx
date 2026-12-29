@@ -12,7 +12,8 @@ import SSHFields, { CommandFields, GuideChoice, guideFor, PrepareSSH, WindowsWar
 import { input, without, type SettingsEditor } from './operations'
 import { displayName, type useTelemetry } from './telemetry'
 
-import { condition, DeviceList, nutClientLabel, ThresholdFields, thresholdFor, thresholdFrom } from './DeviceShutdown'
+import { ThresholdFields, thresholdFrom } from './ShutdownTiming'
+import { condition, DeviceList, nutClientLabel, thresholdFor } from './DeviceShutdown'
 
 function policyTargets(policy: {target: string; additional?: string[]}) {
   return [policy.target, ...policy.additional ?? []]
@@ -215,8 +216,8 @@ export function ProtectedDevices({ settings, save, busy, names, ids, error, revi
             {!creating && <GuideChoice preset={preset} choose={chooseGuide} />}
             <CommandFields command={command} preset={preset} setCommand={value => { setCommand(value); setCustomized(true) }} />
             <label className="check-label"><Check checked={router} onCheckedChange={setNetworkChoice} /> This device provides the network</label>
-            <small>Select this for a router or switch that connects PowerAcorn to other devices. Give those devices time to shut down first.</small>
-            <ThresholdFields telemetry={telemetry} ups={powerSource} value={thresholdFor(settings, selected)} later={!record?.threshold && !referenced && router} />
+            <small>Select this for a router or switch that connects PowerAcorn to other devices. Choose a later shutdown for this device. If both limits are reached together, the others get a two-second head start.</small>
+            <ThresholdFields key={powerSource} telemetry={telemetry} ups={powerSource} value={thresholdFor(settings, selected)} creating={creating && !record?.threshold && !referenced} router={router} />
             {creating && command.trim() && <small>Next checks permissions over SSH. It won’t shut down the device.</small>}
             {enabled && !command.trim() && <p className="caution">Clearing the command turns shutdown off.</p>}
             {confirm && <>

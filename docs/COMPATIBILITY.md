@@ -30,3 +30,17 @@ Treat these as starting points. Record the exact device, OS or firmware and test
 | pfSense or OPNsense | Check shell access, the shutdown program and the network path other devices need. |
 
 Use **Custom command** for other equipment. Keep passwords out of the command field. The [1.0 checklist](TESTING-1.0.md) includes a results table for new reports. For PowerAcorn server requirements, see [supported Linux hosts](INSTALL.md#host-requirements).
+
+## Accelerated discharge
+
+The maintainer reported this field test during Build 43 testing. The exports did not identify the exact build or the device firmware for this run. The server ran Debian 13.8 with NUT 2.8.1, `usbhid-ups` and CyberPower HID 0.8. The CyberPower PR750LCD3C identified itself as CPS. It reported a 35% charge warning, no low-charge limit, 300 seconds of low runtime and 20/30 seconds for outlet shutdown/startup. Actual outlet timing was unmeasured.
+
+The operator deliberately increased the load. Runtime went from 2,680 to 1,477 seconds in three minutes. At 448 seconds on battery, NUT reported low battery with 35% charge and 360 seconds remaining. Forced shutdown followed four seconds later. Those readings do not establish which internal limit caused the signal.
+
+| Device | Runtime threshold | Command result before low battery | Observed outcome |
+| --- | ---: | ---: | --- |
+| Mac mini | 8 min | 14.381 s | Command succeeded. Power-off unverified. |
+| UniFi NAS | 8 min | 13.272 s | Shutdown started. Outlet power was lost before completion. |
+| Dream Machine | 7 min | 5.491 s | Shutdown started. Outlet power was lost before completion. |
+
+The recorded times are results, so the exact trigger, dispatch and power-off times remain unknown. The operator confirmed native server shutdown and subsequent loss of outlet power. All three devices later replied on the network. Automatic restart, service readiness and the exact return of utility power remain unverified.

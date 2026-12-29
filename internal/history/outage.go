@@ -13,7 +13,7 @@ type powerBurst struct {
 	unstable     bool
 }
 
-// OutageObservation groups observations of one UPS within one recorder run for reporting.
+// OutageObservation groups observations of one UPS for reporting, including gaps across restarts.
 type OutageObservation struct {
 	ID          string `json:"id"`
 	Interrupted bool   `json:"interrupted,omitempty"`
@@ -115,4 +115,31 @@ func minimum(saved, current *int) *int {
 		return &value
 	}
 	return saved
+}
+
+// Only the latest retained outage for an identifier can be resumed.
+func unfinished(recent []Event) map[string]Event {
+	open := map[string]Event{}
+	latest := map[string]Event{}
+	closed := map[string]bool{}
+	for _, e := range recent {
+		if closed[e.Device] {
+			continue
+		}
+		switch e.Kind {
+		case DeviceRemoved, DeviceAdded, UtilityRestored:
+			closed[e.Device] = true
+		case LowBattery, OnBattery:
+			if _, ok := latest[e.Device]; !ok {
+				latest[e.Device] = e
+			}
+			if e.Kind == OnBattery {
+				closed[e.Device] = true
+				if e.Outage.ID != "" && latest[e.Device].Outage.ID == e.Outage.ID {
+					open[e.Device] = latest[e.Device]
+				}
+			}
+		}
+	}
+	return open
 }

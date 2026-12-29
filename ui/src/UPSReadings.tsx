@@ -1,3 +1,4 @@
+import { conditions } from './operations'
 import { Popover, Progress } from 'radix-ui'
 import { InfoCircledIcon } from '@radix-ui/react-icons'
 import { Badge } from '@radix-ui/themes'
@@ -95,8 +96,8 @@ type Tick = { name: string; position: number }
 
 function useGaugeLabels(markers: ShutdownMarker[], trigger: 'charge' | 'runtime') {
   const [overflow, setOverflow] = useState(false)
-  // markersFor already puts higher limits first, with ties ordered by name.
-  const ticks = useMemo(() => markers.filter(marker => marker.trigger === trigger)
+  const ticks = useMemo(() => markers.flatMap(m => conditions(m).map(c => ({ ...c, name: m.name })))
+    .filter(marker => marker.trigger === trigger).sort((a, b) => b.limit - a.limit || a.name.localeCompare(b.name))
     .map(({ name, limit }) => ({ name, position: trigger === 'runtime' ? limit * 60 : limit })), [markers, trigger])
   return { ticks, summary: ticks.length > maxBarDevices || overflow, setOverflow }
 }

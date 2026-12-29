@@ -258,3 +258,9 @@ Run `cd ui && npm run test:e2e -- -g "About shows"` after building the demo. Che
 Run `go test -race ./internal/live ./internal/sshcheck ./internal/history ./internal/web`. Cover port backoff, the 45-second transition to Last seen, stalled polling, separate endpoints, restart, return to utility, opt-in alerts and a second outage. Verify a prior test or outage cannot enable port checks on battery before dispatch. Check that an inactive plan causes no probes. Use a recording SSH fixture for Windows privilege output and exact macOS sudo policy queries. No test should execute the power command.
 
 After `make build`, run `cd ui && npm run test:e2e -- --grep 'network replies|guided setup for|remote SMTP'`. Review the signed-in panel at desktop and phone widths, check guest privacy, and verify the alert delay survives editing. Test physical Windows and Mac configurations separately before claiming compatibility.
+
+## Build 44 outage timing
+
+- Run `go test ./internal/monitor ./internal/history ./internal/protection ./internal/live ./internal/web`. Check the two-condition rule, fresh readings before submission, same-poll network priority, restored power during the handoff, one dispatch across restart, retained history gaps and sample periods.
+- In the browser suite, exercise command and timing, save and reopen both conditions, and compare CPS, APC, Eaton and missing manufacturer data. Check the timing fields and CSV in History. These tests use fixtures and never connect to the physical UPS or remote devices.
+- The rapid-discharge fixture uses synthetic readings around the reported 8- and 7-minute limits. The original exports lack the intervening polls. Keep [physical results](COMPATIBILITY.md#accelerated-discharge) separate from simulated results.

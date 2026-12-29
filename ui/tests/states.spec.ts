@@ -380,6 +380,11 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(ticks('Estimated runtime')).toHaveCount(2)
   await expect(captions).toHaveText(['Storage 35%', 'Gateway 10 min', 'NAS 5 min'])
+  Object.assign(states.Storage.threshold, { secondaryTrigger: 'runtime', secondaryLimit: 15 })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(captions).toHaveText(['Storage 35%', 'Storage 15 min', 'Gateway 10 min', 'NAS 5 min'])
+  await expect(key.getByRole('listitem').filter({ hasText: 'Storage' })).toHaveText(['Storage · 35% charge or 15 min left'])
+  await expect(key.getByRole('heading')).toContainText('5 devices')
   available = false
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(selected.getByText('Shutdown settings unavailable.')).toBeVisible()
@@ -1780,6 +1785,9 @@ test('one device save pins the fingerprint, stores the password and restores the
         ip: '192.168.1.20', port: 2222, user: 'upsops', fingerprint: pin,
         shutdown: 'sudo -S /usr/syno/sbin/synopoweroff',
       })
+      expect(update.settings.devices.Storage.threshold).toEqual({
+        trigger: 'charge', limit: 60, secondaryTrigger: 'runtime', secondaryLimit: 15,
+      })
       update.settings.devices.Storage.ssh.fingerprint = pin
       settings = update.settings
       revision++
@@ -1788,7 +1796,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   })
   await signIn(page)
   await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
-    { id: 'rack', state: 'online', flags: 'OL' },
+    { id: 'rack', state: 'online', flags: 'OL', readings: { 'battery.charge.warning': 35, 'battery.runtime.low': 300 } },
   ] })
   await openShutdown(page, 'Other devices')
   await page.getByRole('button', { name: 'Add device' }).click()
@@ -1883,6 +1891,23 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(dialog.getByLabel('Shutdown command', { exact: true })).toHaveValue('sudo -n /usr/syno/sbin/synopoweroff')
   await sudo.click()
   await expect(page.getByRole('dialog')).toContainText('Shutdown command and timing')
+  await expect(page.getByLabel('Charge remaining (%)')).toHaveValue('60')
+  await page.getByText('Add another shutdown condition').click()
+  await expect(page.getByLabel('Minutes remaining')).toHaveValue('15')
+  await page.getByLabel('Minutes remaining').fill('8')
+  await expect(dialog).toContainText('NUT may shut down the PowerAcorn server first')
+  await page.getByLabel('Minutes remaining').fill('15')
+  await page.getByText('Remove second condition').click()
+  await expect(page.getByLabel('Minutes remaining')).toHaveCount(0)
+  await page.getByText('Add another shutdown condition').click()
+  await page.getByLabel('This device provides the network').check()
+  await expect(page.getByLabel('Charge remaining (%)')).toHaveValue('50')
+  await expect(page.getByLabel('Minutes remaining')).toHaveValue('10')
+  await page.getByLabel('This device provides the network').uncheck()
+  await expect(page.getByLabel('Charge remaining (%)')).toHaveValue('60')
+  await expect(page.getByLabel('Minutes remaining')).toHaveValue('15')
+  await page.getByText('Remove second condition').scrollIntoViewIfNeeded()
+  await captureSetup(page, info, 'second-condition', false)
   await nextStep(page)
   await expect(page.getByRole('dialog')).toContainText('Review and save')
   await expect(dialog).toContainText('Login and shutdown permission verified')
@@ -1915,6 +1940,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(feedback).toBeEmpty()
   await confirmSSH(page, 'new fixture')
   expect(logins).toBe(3)
+  await expect(page.getByLabel('Minutes remaining')).toHaveValue('15')
   await expect(guide).toContainText('Synology NAS')
   await save.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -2674,6 +2700,23 @@ test('Supported features are read-only and remote UPS readings stay distinct', a
   await features.click()
   const dialog = page.getByRole('dialog', { name: 'Supported features' })
   await expect(dialog.getByText('input.transfer.high')).toBeVisible()
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()) })
+  await expect(page).toHaveTitle(/PowerAcorn/)
+  await expect(page).toHaveURL(/^https:\/\/localhost:8443/)
+  for (const [mfr, name] of [['APC', 'APC'], ['Eaton Corporation', 'Eaton'], ['', 'Not reported'], ['CPS', 'CyberPower']]) {
+    await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [
+      { id: 'rack', state: 'online', flags: 'OL', details: { 'ups.mfr': mfr, 'driver.version': '2.8.1', 'driver.name': 'usbhid-ups',
+        'ups.delay.shutdown': '20', 'ups.delay.start': '30' }, readings: { 'battery.charge.warning': 35, 'battery.runtime.low': 300 } },
+    ] })
+    await expect(dialog.locator('.timing-summary dd').first()).toHaveText(name)
+    await expect(dialog.getByText('20 sec', { exact: true })).toBeVisible()
+    await expect(dialog.getByText(/round delays/)).toHaveCount(mfr === 'CPS' ? 1 : 0)
+  }
+  await expect(page.locator('vite-error-overlay')).toHaveCount(0)
+  expect(errors).toEqual([])
+  await captureSetup(page, info, 'shutdown-timing', false)
   await expect(dialog.getByRole('button')).toHaveCount(1)
   await page.setViewportSize({ width: 360, height: 850 })
   expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -3645,7 +3688,7 @@ test('reading history can keep hourly samples and asks before shortening', async
   expect(retentionDays).toBe(30)
   await page.getByLabel('Administrator password').fill('fixture')
   await click('Shorten reading history')
-  await expect(page.getByText(/Last 24 hours. One sample/)).toBeVisible()
+  await expect(page.getByText(/Last 24 hours.*every five seconds on battery/)).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Time range' })).toHaveCount(0)
 })
 
@@ -4074,7 +4117,8 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await page.route('**/api/v1/history', route => route.fulfill({ json: [
     { id: 3, at: '2026-12-01T07:56:00Z', device: 'rack', kind: 'battery_test', detail: 'Passed' },
     { id: 2, at: '2026-12-01T07:55:00Z', device: 'rack', target: 'Gateway', kind: 'shutdown_uncertain', detail: "Manual test · Shutdown sent, couldn't confirm", command: '/sbin/poweroff' },
-    { id: 1, at: '2026-12-01T07:49:00Z', device: 'rack', target: 'Storage', kind: 'shutdown_completed', command: 'sudo -n /usr/syno/sbin/synopoweroff' },
+    { id: 1, at: '2026-12-01T07:49:00Z', device: 'rack', target: 'Storage', kind: 'shutdown_completed', command: 'sudo -n /usr/syno/sbin/synopoweroff',
+      timing: { trigger: 'runtime', limit: 8, observed: '2026-12-01T07:48:58Z', dispatch: '2026-12-01T07:48:59Z', charge: 40, runtimeSeconds: 464 } },
   ] }))
   await page.route('**/api/v1/system/updates', route => route.fulfill({ json: route.request().postDataJSON().token ?
     { newer: true, tag: 'v1.0.0' } : { private: true } }))
@@ -4087,6 +4131,12 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await expect(page.getByText('Passed')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', /synopoweroff/)
   await expect(page.locator('.shutdown-log')).toContainText("Manual test · Shutdown sent, couldn't confirm")
+  await expect(page.locator('.shutdown-log')).toContainText('Dispatch attempted at')
+  await expect(page.locator('.shutdown-log')).toContainText('UPS reported 40% charge and 7 min 44 s remaining')
+  const exportURL = await page.getByRole('link', { name: 'Export CSV' }).getAttribute('href')
+  const csv = decodeURIComponent(exportURL!.split(',', 2)[1])
+  expect(csv).toContain('2026-12-01T07:48:58Z')
+  expect(csv).toContain('2026-12-01T07:48:59Z')
   await captureSetup(page, info, 'shutdown-history')
   await openSettings(page, 'About')
   await page.getByRole('button', { name: 'Check for updates' }).click()

@@ -250,3 +250,13 @@ Keep last-reply information on utility power. Back off port connections even aft
 During the initial beta, existing installations should keep getting updates. The server saves the beta switch with a marker indicating whether the decision was made before 1.0. Older files belong to that period. A pre-1.0 installation prefers the first available stable series over later previews. On entering the stable series, ignore the old beta choice and its cached result while preserving the daily check setting. This works even if the CLI runs before the web service starts. A new opt-in survives restarts, later betas and stable upgrades.
 
 Changing channels never installs software. Turning off betas on a preview leaves the existing build in place until a newer stable release is available.
+
+## Build 44 · Leave time for remote shutdown
+
+A runtime estimate can drop several minutes between polls. In the [hardware report](COMPATIBILITY.md#accelerated-discharge), thresholds a minute apart left only seconds between command results. Use the earlier of two selected conditions to protect against a fast drop. For new plans the charge suggestion starts from the highest reported warning or low charge, with a floor of 20%. Add 25 percentage points for clients or 15 for network equipment, up to 100%. For runtime, round the low-runtime limit up to whole minutes (use five minutes if absent) and add ten minutes for clients or five for network equipment, up to 120 minutes. These starting values are editable and never replace saved settings.
+
+A second condition shares the first condition’s switch, retries and durable record of dispatch.
+
+A two-second head start helps when the same sample crosses both a NAS and a router threshold. It cannot guarantee shutdown order. Waiting for a network response could keep the router running until the battery fails. Native NUT shutdown stays independent. Do not change outlet settings or infer an effective delay from firmware, driver version or the presence of a charge warning.
+
+Keep extra readings bounded separately so a long outage does not evict the rest of the day’s baseline. Link the first observed return to an open outage after a restart for reporting only. Leave unknown intervals, missing measurements and unconfirmed power-offs explicit.

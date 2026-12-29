@@ -7,7 +7,7 @@ import (
 )
 
 func TestControlBoundary(t *testing.T) {
-	p := DevicePlan{Name: "Storage", UPS: "rack", Command: "sudo -S /sbin/poweroff", Threshold: Threshold{"charge", 35}, Account: sshcheck.Account{User: "ups", Target: sshcheck.Target{Endpoint: "[fd12::1]:22", Fingerprint: "SHA256:" + strings.Repeat("A", 43)}}}
+	p := DevicePlan{Name: "Storage", UPS: "rack", Command: "sudo -S /sbin/poweroff", Threshold: Threshold{Trigger: "charge", Limit: 35}, Account: sshcheck.Account{User: "ups", Target: sshcheck.Target{Endpoint: "[fd12::1]:22", Fingerprint: "SHA256:" + strings.Repeat("A", 43)}}}
 	for _, q := range []Request{{Action: Devices}, {Action: "reset"}, {Action: TurnOn, Device: &p}, {Action: TestShutdown, Device: &p}, {Action: Update, Device: &p, Names: []string{"NAS"}}, {Action: TurnOff, Names: []string{"NAS", "Storage"}}} {
 		if !q.Valid() {
 			t.Fatalf("rejected %s", q.Action)

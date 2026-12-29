@@ -1,3 +1,4 @@
+import { thresholdLabel } from './ShutdownMarkers'
 import { Button, Spinner, Table } from '@radix-ui/themes'
 import { Choice, Option } from './Fields'
 import ReadingTrends, { useReadingFilters } from './ReadingTrends'
@@ -25,8 +26,9 @@ function subscribeToLayout(callback: () => void) {
   return () => compactLayout.removeEventListener('change', callback)
 }
 
-function duration(seconds: number): string {
-  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`
+function duration(seconds: number, precise = false): string {
+  if (seconds < 60) return `${seconds} s`
+  return `${Math.floor(seconds / 60)} min` + (precise && seconds % 60 ? ` ${seconds % 60} s` : '')
 }
 
 export default memo(function History({ names, section, select }: {
@@ -181,8 +183,10 @@ function ShutdownHistory({ journal }: { journal: Journal }) {
   const attempts = events.filter(e => e.kind.startsWith("shutdown_"))
   const devices = [...new Set(attempts.flatMap(e => e.target ? [e.target] : []))].sort()
   const rows = attempts.filter(e => e.target && (!target || e.target === target) && (!source || e.device === source))
-  const href = csvURL([['Time (UTC)', 'Device', 'UPS', 'Command', 'Result', 'Details'], ...rows.map(e =>
-    [e.at, e.target!, upsLabel(e, names), e.command ?? '', eventNames[e.kind], e.detail ?? ''])])
+  const href = csvURL([['Time (UTC)', 'Device', 'UPS', 'Command', 'Result', 'Details', 'Trigger', 'First observed (UTC)', 'Dispatch attempt (UTC)', 'Charge at trigger (%)', 'Runtime at trigger (seconds)'], ...rows.map(e =>
+    [e.at, e.target!, upsLabel(e, names), e.command ?? '', eventNames[e.kind], e.detail ?? '',
+      e.timing ? thresholdLabel(e.timing) : '', e.timing?.observed ?? '', e.timing?.dispatch ?? '',
+      String(e.timing?.charge ?? ''), String(e.timing?.runtimeSeconds ?? '')])])
   return <>
     <HistoryToolbar file="poweracorn-shutdowns.csv" href={rows.length ? href : undefined} loading={loading} refresh={refresh}>
       {filter}
@@ -198,6 +202,14 @@ function ShutdownHistory({ journal }: { journal: Journal }) {
         <div><strong>{e.target}</strong> · {upsLabel(e, names)}<br /><Timestamp value={e.at} /></div>
         <div><strong className={e.kind === 'shutdown_completed' ? 'success' : 'caution'}>{e.kind === 'shutdown_failed' ? eventNames[e.kind] : e.detail || eventNames[e.kind]}</strong>
           {e.kind === 'shutdown_failed' && <p>{e.detail}</p>}
+          {e.timing && <p className="history-gap">
+            Trigger met at <Timestamp value={e.timing.observed} kind="clock" /> ({thresholdLabel(e.timing)})
+            {(e.timing.charge != null || e.timing.runtimeSeconds != null) && <><br />UPS reported {[
+              e.timing.charge != null && e.timing.charge + '% charge',
+              e.timing.runtimeSeconds != null && duration(e.timing.runtimeSeconds, true) + ' remaining',
+            ].filter(Boolean).join(' and ')}</>}
+            {e.timing.dispatch && <><br />Dispatch attempted at <Timestamp value={e.timing.dispatch} kind="clock" /></>}
+          </p>}
           <code>{e.command}</code>
         </div>
       </li>)}

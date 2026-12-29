@@ -98,3 +98,15 @@ If login fails, compare the identifier, role, username, file permissions and sec
 Use an **isolated VM** with NUT’s dummy driver, no real downstream clients, and a harmless recorder in place of the VM’s shutdown action for end-to-end tests. Verify boot, communication loss, recovery, and the native critical-power response with PowerAcorn stopped. Never perform a forced shutdown or cut power on the production UPS as a setup test. Keep the recorder out of the production configuration.
 
 See the [NUT configuration guide](https://networkupstools.org/docs/user-manual.chunked/Configuration_notes.html) and [PowerAcorn safety scenarios](TESTING.md#required-safety-scenarios). The [two-boot VM test](TESTING.md#native-protection-in-a-disposable-vm) covers a Debian 13 fixture. Physical equipment and full distribution installs still need validation.
+
+## Allow time for other devices
+
+When the server shuts down on critical battery, the distribution’s final NUT hook may ask the UPS to cut power to its outlets. A NAS can still be writing data at that point. Keep the server’s shutdown path independent. PowerAcorn never waits inside NUT or changes outlet delays.
+
+The time available after an SSH request depends on how long it takes to reach critical battery, the monitor’s final delay, the server’s shutdown time and any effective UPS delay. The battery can run out sooner. A one-minute difference between runtime thresholds can shrink to seconds if load rises. Charge and runtime can change independently. A charge warning alone does not establish what will trigger low battery.
+
+In **UPS devices → Edit → Supported features**, compare the reported limits, NUT driver version and outlet delays with your UPS manual. A front-panel setting such as reserved runtime may affect the UPS’s own low-battery signal. The driver settings `offdelay` and `ondelay` concern outlet shutdown and startup. A reported setting does not guarantee the actual delay.
+
+Some CyberPower USB models round down to whole minutes. A reported 20-second delay could therefore leave no extra time. The NUT [2.8.1 driver manual](https://github.com/networkupstools/nut/blob/v2.8.1/docs/man/usbhid-ups.txt) and [2.8.3 driver manual](https://github.com/networkupstools/nut/blob/v2.8.3/docs/man/usbhid-ups.txt) describe version-specific behavior. Other models vary. Start by moving remote shutdown earlier and leave the UPS settings alone.
+
+For an owner-approved test, use isolated equipment, current backups, normal load and local access to power the devices back up. Record when each device finishes, when the outlets turn off and what actually restarts. Compare those observations with the Shutdowns, Events and Readings exports. A successful SSH reply or a lost ping alone cannot establish power-off.

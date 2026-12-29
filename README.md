@@ -2,7 +2,7 @@
 
 [![License: PowerAcorn](https://img.shields.io/badge/license-PowerAcorn-8CEDC8?labelColor=30685D)](LICENSE) [![Free to use: yes](https://img.shields.io/badge/free_to_use-yes-8CEDC8?labelColor=30685D)](LICENSE)
 
-PowerAcorn is a self-hosted UPS monitor for homes and small offices. It uses [Network UPS Tools (NUT)](https://networkupstools.org/) to collect readings and shows them in a browser. During an outage, PowerAcorn can shut down a NAS, router or computer over SSH. NUT handles shutdown of the Linux server independently.
+PowerAcorn is a self-hosted UPS monitor for homes and small offices. It uses [Network UPS Tools (NUT)](https://networkupstools.org/) to collect readings and shows them in a browser. During an outage, PowerAcorn can shut down a NAS, router or computer over SSH. Choose one or two [shutdown conditions](docs/INSTALL.md#remote-device-shutdown) for each device. The first one reached while on battery starts its shutdown. NUT handles shutdown of the Linux server independently.
 
 This repository holds the source code, tests and packaging tools. Development happens on [`work`](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/tree/work). For a ready-to-install build, see [PowerAcorn releases](https://github.com/JustASquirrelinAround/PowerAcorn/releases) and the [installation guide](https://github.com/JustASquirrelinAround/PowerAcorn/blob/main/INSTALL.md).
 

@@ -1,3 +1,5 @@
+import { TimingDetails } from './ShutdownTiming'
+import type { Device } from './telemetry'
 import { useEffect, useState } from 'react'
 import EditDialog from './EditDialog'
 import { jsonRequest, requestMessage } from './api'
@@ -16,7 +18,7 @@ const meanings: Record<string, string> = {
 type Capabilities = { commands: string[]; settings: string[] }
 type Reply = { ready: boolean; message: string; capabilities?: Capabilities }
 
-export default function DriverCapabilities({ id, name, close }: { id: string; name: string; close: () => void }) {
+export default function DriverCapabilities({ id, name, device, close }: { device?: Device; id: string; name: string; close: () => void }) {
   const [data, setData] = useState<Capabilities>()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -33,6 +35,7 @@ export default function DriverCapabilities({ id, name, close }: { id: string; na
 
   return <EditDialog title="Supported features" close={close}>
     <p>{name} · <code translate="no">{id}</code></p>
+    <TimingDetails device={device} />
     <p>These are the standard controls NUT reports for this UPS. This list is read-only. Opening it sends no device commands.</p>
     {error && <p role="alert" className="setup-failure">{error}</p>}
     {!error && !data && <p role="status">Reading the driver’s capabilities…</p>}

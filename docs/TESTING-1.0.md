@@ -61,6 +61,8 @@ Start with **Test connection** and **Preview**. **Test shutdown** sends a real c
 
 ## Outage and return to utility power
 
+The [accelerated test](COMPATIBILITY.md#accelerated-discharge) confirmed native server shutdown and subsequent outlet cutoff. It left remote completion and automatic restart open. Record the exact build and repeat under normal load with earlier triggers, unchanged UPS delays and someone present. Compare the trigger observation, dispatch attempt and command result against low battery, local shutdown, actual device power-off and outlet cutoff. Verify power return and service readiness locally. Leave gaps unmeasured.
+
 Record the time of battery operation, each threshold crossing, each observed power-off, utility restoration and first successful reply. Repeat on a separate UPS to confirm devices on the unaffected supply stay up.
 
 - [ ] On the isolated rig, verify native NUT can protect its server with PowerAcorn stopped. Restore utility and confirm normal monitoring before the next run.

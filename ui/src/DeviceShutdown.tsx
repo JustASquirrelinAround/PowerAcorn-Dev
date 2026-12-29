@@ -6,20 +6,14 @@ import { jsonBody, jsonRequest, requestMessage } from './api'
 import { WindowsWarning } from './SSHFields'
 import ShutdownTest from './ShutdownTest'
 import EditDialog from './EditDialog'
-import { Choice, Option, Toggle } from './Fields'
-import { input, shutdownEndpoint as path, type ShutdownStates as States, type Operations, type Threshold } from './operations'
+import { TimingWarning } from './ShutdownTiming'
+import { Toggle } from './Fields'
+import { conditions, shutdownEndpoint as path, type ShutdownStates as States, type Operations, type Threshold } from './operations'
 import { displayName, powerLabel, type useTelemetry, type UPSNames } from './telemetry'
 import SSHLoginReport, { loginOutcome, type LoginReport } from './SSHLoginReport'
 
 export const nutClientLabel = 'NUT – Device shuts itself down'
 const unavailable = 'Could not confirm shutdown settings. Refresh the device list.'
-const triggers = {
-  charge: 'Battery charge',
-  runtime: 'Remaining runtime',
-  'time-on-battery': 'Time on battery',
-  'low-battery': 'UPS reports low battery',
-}
-
 export function thresholdFor(settings: Operations, name: string): Threshold {
   const device = settings.devices[name]
   if (device?.threshold) return device.threshold
@@ -35,11 +29,11 @@ export function thresholdFor(settings: Operations, name: string): Threshold {
   return { trigger: 'charge', limit: 20 }
 }
 
-export function thresholdFrom(fields: FormData): Threshold {
-  return { trigger: input(fields, 'trigger') as Threshold['trigger'], limit: Number(fields.get('limit')) }
+export function condition(value: Threshold) {
+  return conditions(value).map(singleCondition).join(' or ')
 }
 
-export function condition({ trigger, limit }: Threshold) {
+function singleCondition({ trigger, limit }: Threshold) {
   switch (trigger) {
     case 'charge': return 'Battery at ' + limit + '% or less'
     case 'runtime': return limit + ' min or less remaining'
@@ -50,45 +44,10 @@ export function condition({ trigger, limit }: Threshold) {
 
 type PowerSource = { telemetry: ReturnType<typeof useTelemetry>; ups: string }
 
-function TimingWarning({ telemetry, ups, value }: PowerSource & { value: Threshold }) {
-  const { connection, snapshot } = telemetry
-  const readings = connection === 'connected' && snapshot?.source === 'nut' && snapshot.quality === 'fresh'
-    ? snapshot.devices.find(d => d.id === ups && !d.remote && !d.quality)?.readings : undefined
-  const charge = readings?.['battery.charge.low']
-  const seconds = readings?.['battery.runtime.low']
-  let reason = ''
-  if (value.trigger === 'low-battery') reason = 'Waiting for low battery leaves little time.'
-  if (value.trigger === 'charge' && charge && value.limit <= charge + 5) reason = 'This UPS reports low battery at ' + charge + '%.'
-  if (value.trigger === 'runtime' && seconds && value.limit * 60 <= seconds + 60) {
-    const remaining = seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' seconds'
-    reason = 'This UPS reports low battery at ' + remaining + ' remaining.'
-  }
-  if (!reason || (value.trigger !== 'low-battery' && !value.limit)) return null
-  return <p className="caution" role="status">{reason} NUT may shut down the PowerAcorn server first. Choose an earlier trigger to give this device time to shut down.</p>
-}
-
-export function ThresholdFields({ value, later, telemetry, ups }: PowerSource & { value: Threshold; later: boolean }) {
-  const [trigger, setTrigger] = useState(value.trigger)
-  const [limit, setLimit] = useState<string>()
-  const suggested = later && trigger === 'charge' ? 10 : trigger === value.trigger ? value.limit : trigger === 'charge' ? 20 : 5
-  return <>
-    <label htmlFor="device-trigger">When should this device shut down?</label>
-    <Choice id="device-trigger" name="trigger" value={trigger} onValueChange={v => { setTrigger(v as Threshold['trigger']); setLimit(undefined) }}>
-      {Object.entries(triggers).map(([key, label]) => <Option key={key} value={key}>{label}</Option>)}
-    </Choice>
-    {trigger !== 'low-battery' && <>
-      <label htmlFor="device-limit">{trigger === 'charge' ? 'Charge remaining (%)' : trigger === 'runtime' ? 'Minutes remaining' : 'Minutes on battery'}</label>
-      <TextField.Root id="device-limit" key={trigger} required type="number" min={1} max={trigger === 'charge' ? 100 : 120}
-        name="limit" value={limit ?? suggested} onChange={event => setLimit(event.target.value)} />
-    </>}
-    <TimingWarning telemetry={telemetry} ups={ups} value={{ trigger, limit: Number(limit ?? suggested) }} />
-    {trigger === 'time-on-battery' && <small>The timer resets when utility power returns.</small>}
-  </>
-}
-
 function laterThan(router: Threshold, other: Threshold) {
-  if (router.trigger !== other.trigger || router.trigger === 'low-battery') return false
-  return router.trigger === 'time-on-battery' ? router.limit > other.limit : router.limit < other.limit
+  return conditions(router).every(r => conditions(other).some(d =>
+    r.trigger === d.trigger && r.trigger !== 'low-battery' &&
+    (r.trigger === 'time-on-battery' ? r.limit > d.limit : r.limit < d.limit)))
 }
 
 function NetworkWarning({ settings, name, states }: { settings: Operations; name: string; states?: States }) {
@@ -107,7 +66,10 @@ function NetworkWarning({ settings, name, states }: { settings: Operations; name
   </p>
 }
 
-function shutdownCondition(ups: string, { trigger, limit }: Threshold) {
+function shutdownCondition(ups: string, plan: Threshold) {
+  if (plan.secondaryTrigger) return ups + ' is on battery and either condition is met (' +
+    conditions(plan).map(c => singleCondition(c).toLowerCase()).join(' or ') + ')'
+  const { trigger, limit } = plan
   switch (trigger) {
     case 'charge': return `${ups} is on battery and its charge falls to ${limit}% or less`
     case 'runtime': return `${ups} is on battery and its estimated runtime falls to ${limit} min or less`

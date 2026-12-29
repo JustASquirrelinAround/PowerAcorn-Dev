@@ -4,6 +4,7 @@ package protection
 
 import "context"
 
+const SyncRouter = "device-network-role"
 const Update = "device-update"
 const TestShutdown = "device-shutdown-test"
 
@@ -15,7 +16,7 @@ type Request struct {
 
 func (q Request) Valid() bool {
 	switch q.Action {
-	case TurnOn, TestShutdown:
+	case SyncRouter, TurnOn, TestShutdown:
 		return q.Device != nil && q.Device.Valid() && q.Names == nil
 	case Update:
 		return q.Device != nil && q.Device.Valid() && len(q.Names) == 1 && validNames(q.Names)
