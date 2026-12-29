@@ -260,3 +260,11 @@ A second condition shares the first condition’s switch, retries and durable re
 A two-second head start helps when the same sample crosses both a NAS and a router threshold. It cannot guarantee shutdown order. Waiting for a network response could keep the router running until the battery fails. Native NUT shutdown stays independent. Do not change outlet settings or infer an effective delay from firmware, driver version or the presence of a charge warning.
 
 Keep extra readings bounded separately so a long outage does not evict the rest of the day’s baseline. Link the first observed return to an open outage after a restart for reporting only. Leave unknown intervals, missing measurements and unconfirmed power-offs explicit.
+
+## Build 45 shutdown feedback and recovery
+
+Two consecutive automatic commands can return the same message between browser polls. Save a result ID with the existing device record. Use it only for feedback. Keep the record across a normal return to utility power and never use it to authorize dispatch.
+
+A first verified utility reading after a restart can close a retained outage. Use the existing restoration email preference and report when the reading was observed. The previous suppression hid recovery from users whose server shut down normally. No outage record means there is no recovery to announce.
+
+Keep outlet delays read-only. Review threshold margins independently of the delay. The suggested network margin is the warning boundary. Only a smaller margin triggers the timing warning. A charge warning alone does not establish which limit caused low battery.

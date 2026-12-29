@@ -43,4 +43,6 @@ The operator deliberately increased the load. Runtime went from 2,680 to 1,477 s
 | UniFi NAS | 8 min | 13.272 s | Shutdown started. Outlet power was lost before completion. |
 | Dream Machine | 7 min | 5.491 s | Shutdown started. Outlet power was lost before completion. |
 
+The maintainer received emails for the switch to battery, low battery and forced shutdown. No restoration or device recovery email arrived. The exact alert selections and delivery logs for this run are unknown. Check the restoration alert after a server restart on the next test.
+
 The recorded times are results, so the exact trigger, dispatch and power-off times remain unknown. The operator confirmed native server shutdown and subsequent loss of outlet power. All three devices later replied on the network. Automatic restart, service readiness and the exact return of utility power remain unverified.

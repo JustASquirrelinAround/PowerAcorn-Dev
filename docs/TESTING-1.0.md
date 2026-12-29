@@ -47,14 +47,14 @@ Record the same disk and history measurements each day. Check **History**, **Tro
 
 Start with **Test connection** and **Preview**. **Test shutdown** sends a real command and may disconnect you. Use it only with the owner’s approval on isolated hardware while utility power is stable. Check actual power-off locally. A lost SSH reply alone proves nothing. Bring the equipment back up before testing an outage.
 
-| Device and exact model | OS or firmware | Login and permission | Manual power-off | Automatic power-off and time | Restart or manual action |
-| --- | --- | --- | --- | --- | --- |
-| UniFi console | | | | | |
-| Synology NAS | | | | | |
-| Linux computer | | | | | |
-| Windows PC | | | | | |
-| Mac | | | | | |
-| Other | | | | | |
+| Device and exact model | OS or firmware | Login and permission | Manual power-off | Automatic power-off and time | Seconds from dispatch to observed power-off | Restart or manual action |
+| --- | --- | --- | --- | --- | --- | --- |
+| UniFi console | | | | | | |
+| Synology NAS | | | | | | |
+| Linux computer | | | | | | |
+| Windows PC | | | | | | |
+| Mac | | | | | | |
+| Other | | | | | | |
 
 - [ ] Check Windows shutdown privileges and forced app closure using disposable work only. Check macOS Remote Login and sudo. Leave unverified combinations listed as [guides](COMPATIBILITY.md).
 - [ ] Check a ping-capable device and a device that blocks ping. Look for a dated last reply between SSH port checks. Confirm a delayed check never creates a missed-reply alert.
@@ -69,6 +69,9 @@ Record the time of battery operation, each threshold crossing, each observed pow
 - [ ] With PowerAcorn running, check that a short outage ending before the threshold sends nothing. A reading gap or restart alone must never initiate shutdown.
 - [ ] During a qualifying outage, confirm each device receives at most one command and the network stays available long enough. Check that no background SSH port checks precede that device’s dispatch on battery.
 - [ ] Confirm power restoration ends the outage, network checks resume and the dashboard reports returning equipment. Verify service readiness separately. Check recovery emails and History. Record anything you had to restart yourself.
+- [ ] Measure each device locally from dispatch to actual power-off. Use the same time reference as the server. If either time is missing, leave the duration unknown. A successful SSH reply or a lost ping cannot establish power-off.
+- [ ] With **Utility power restored** selected, check for one email after monitoring resumes. Compare its observation time with History. Record SMTP acceptance and inbox receipt separately. Check any selected device recovery notices separately.
+- [ ] Export **History → Readings** for each UPS using **24 hours** as soon as possible after the test. Save **Events**, **Shutdowns** and **Outages** too. Export within 24 hours and before further tests. Only the newest 720 extra readings per UPS are kept, so a long outage can replace earlier samples sooner.
 - [ ] Check a second outage can trigger protection again. Use the simulated fixtures for failed logins, interrupted delivery and clock changes.
 
 ## Release decision

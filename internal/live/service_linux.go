@@ -3,6 +3,7 @@ package live
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
@@ -40,6 +41,7 @@ type record struct {
 	GapSince  time.Time `json:",omitzero"`
 	Attempted bool
 	Result    string
+	ResultID  string `json:",omitempty"`
 }
 
 type device struct {
@@ -311,7 +313,7 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 			v.State = "sent"
 		}
 		r.Devices[name] = protection.DeviceState{
-			Availability: v, Enabled: true, Result: d.Result, UPS: d.Plan.UPS, Threshold: d.Plan.Threshold,
+			Availability: v, Enabled: true, Result: d.Result, ResultID: d.ResultID, UPS: d.Plan.UPS, Threshold: d.Plan.Threshold,
 		}
 	}
 	return r, nil
@@ -378,9 +380,9 @@ func (a *manager) observe(ctx context.Context) {
 			// Replace the device to invalidate an in-flight login even if
 			// battery power returns before that login completes.
 			if d.Attempted || d.Elapsed != 0 || d.Failures != 0 || d.sending || !d.due.Observed.IsZero() {
-				next := record{Plan: d.Plan, Result: d.Result}
-				if d.Failures > 0 {
-					next.Result = ""
+				next := record{Plan: d.Plan}
+				if d.Failures == 0 {
+					next.Result, next.ResultID = d.Result, d.ResultID
 				}
 				if a.save(ctx, next) == nil {
 					a.devices[name] = &device{record: next, availability: d.availability, sentAt: d.sentAt}
@@ -612,7 +614,7 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 		r.Attempted = true
 		r.Failures = 0
 		r.RetryAt = time.Time{}
-		r.Result = unknown
+		r.Result, r.ResultID = unknown, ""
 		if a.save(ctx, r) != nil {
 			return false
 		}
@@ -670,7 +672,9 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 	if d.Attempted && kind != history.ShutdownFailed {
 		d.sentAt = a.now()
 	}
-	d.Result = result
+	// Identify a new outcome even if two consecutive outages gave the same
+	// message between dashboard polls. This ID is never used for dispatch.
+	d.Result, d.ResultID = result, rand.Text()
 	log.Printf("%q: %s", r.Plan.Name, result)
 	if a.save(ctx, d.record) != nil {
 		log.Print("Could not record the device shutdown result")

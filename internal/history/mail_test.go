@@ -121,3 +121,69 @@ func TestReversalDuringSMTPAttempt(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+func TestRecoveryMailAfterRestart(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		events []string
+		want   int
+	}{
+		{"selected", []string{OnBattery, LowBattery, UtilityRestored}, 1},
+		{"disabled", []string{OnBattery, LowBattery}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "events.db")
+			now := time.Now().UTC().Truncate(time.Millisecond)
+			var r *Recorder
+			restart := func() {
+				if r != nil {
+					r.Store.Close()
+				}
+				s, err := Open(ctx, path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = s.prepareMail(ctx, "relay"); err != nil {
+					t.Fatal(err)
+				}
+				s.mail.current.route = savedRequest().Route
+				s.mail.current.route.Events = tc.events
+				r = &Recorder{Store: s}
+			}
+			read := func(state, flags string) {
+				now = now.Add(2 * time.Second)
+				if err := r.Observe(ctx, sample(now, state, flags), now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			restart()
+			defer func() { r.Store.Close() }()
+			read("online", "OL")
+			read("on battery", "OB")
+			read("on battery", "OB LB")
+			restart()
+			read("on battery", "OL OB")
+			read("online", "OL")
+			observed := now
+			restart()
+			read("online", "OL")
+			count := 0
+			for range 4 {
+				err := r.Store.deliver(ctx, now, func(_ context.Context, msg relay.Message) string {
+					count++
+					if msg.Kind != UtilityRestored || !msg.At.Equal(observed) || !msg.Interrupted || msg.Detail == "" {
+						t.Fatalf("unexpected recovery message: %+v", msg)
+					}
+					return relay.Accepted
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if count != tc.want {
+				t.Fatalf("got %d messages, want %d", count, tc.want)
+			}
+		})
+	}
+}

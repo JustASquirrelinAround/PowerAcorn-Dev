@@ -6,7 +6,7 @@ import { jsonBody, jsonRequest, requestMessage } from './api'
 import { WindowsWarning } from './SSHFields'
 import ShutdownTest from './ShutdownTest'
 import EditDialog from './EditDialog'
-import { TimingWarning } from './ShutdownTiming'
+import { TimingReview, TimingWarning } from './ShutdownTiming'
 import { Toggle } from './Fields'
 import { conditions, shutdownEndpoint as path, type ShutdownStates as States, type Operations, type Threshold } from './operations'
 import { displayName, powerLabel, type useTelemetry, type UPSNames } from './telemetry'
@@ -100,17 +100,18 @@ function Preview({ name, settings, names, states, telemetry }: Pick<Props, 'sett
   </>
 }
 
-function ShutdownResult({ name, result }: { name: string; result?: string }) {
+function ShutdownResult({ name, result, resultId }: { name: string; result?: string; resultId?: string }) {
   // The API retains the last result across outages. The first poll is a baseline.
   const completed = result === 'Shutdown command completed.'
-  const wasCompleted = useRef(completed)
+  const outcome = resultId ?? result
+  const previous = useRef(outcome)
   useEffect(() => {
-    const justCompleted = completed && !wasCompleted.current
-    wasCompleted.current = completed
-    if (!justCompleted) return
-    const id = toast.success('Shutdown command completed for ' + name + '.')
+    const changed = previous.current !== outcome
+    previous.current = outcome
+    if (!completed || !changed) return
+    const id = toast.success('Shutdown command accepted by ' + name + '.')
     return () => { toast.dismiss(id) }
-  }, [completed, name])
+  }, [completed, outcome, name])
 
   if (!result || completed) return null
   return <p className="device-result caution" role="status">{result}</p>
@@ -227,7 +228,8 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
             <Button variant="ghost" className="secondary-action" onClick={() => share(d.ups)}>NUT sharing</Button>}
         </div>
         {d.ssh && !ready && <p className="device-result">{d.ssh.fingerprint ? 'Edit this device to choose a shutdown command.' : 'Open Edit to finish setting up the SSH login.'}</p>}
-        {state && <ShutdownResult name={name} result={state.result} />}
+        {on && d.ssh && <TimingReview telemetry={telemetry} ups={d.ups} value={thresholdFor(settings, name)} />}
+        {state && <ShutdownResult name={name} result={state.result} resultId={state.resultId} />}
       </section>
     })}
     {dialog?.type === 'shutdown' && target?.ssh && <ShutdownTest

@@ -1,5 +1,6 @@
 import { Button, TextField } from '@radix-ui/themes'
 import { useState } from 'react'
+import Help from './Help'
 import { Choice, Option } from './Fields'
 import { input, conditions, type Threshold, type Trigger } from './operations'
 import type { Device, useTelemetry } from './telemetry'
@@ -75,13 +76,36 @@ export function TimingDetails({ device }: { device?: Device }) {
   </section>
 }
 
-export function TimingWarning(props: PowerSource & { value: Threshold }) {
+type TimingProps = PowerSource & { value: Threshold }
+
+function timingAdvice(props: TimingProps) {
   const device = current(props)
   const { charge, warning, seconds, caution } = limits(device)
-  const littleTime = conditions(props.value).some(({ trigger, limit }) =>
+  const plan = conditions(props.value)
+  const littleTime = plan.some(({ trigger, limit }) =>
     trigger === 'low-battery' ||
-    (trigger === 'charge' && caution > 0 && limit <= caution + 15) ||
-    (trigger === 'runtime' && seconds != null && limit <= seconds / 60 + 5))
+    (trigger === 'charge' && caution > 0 && limit < caution + 15) ||
+    (trigger === 'runtime' && seconds != null && limit < seconds / 60 + 5))
+  const runtimePlan = plan.some(c => c.trigger === 'runtime')
+  const suggestCharge = runtimePlan && caution > 0 && !plan.some(c => c.trigger === 'charge')
+  const advice = <>
+    {littleTime && <p>NUT may shut down the PowerAcorn server first. Allow more time by choosing an earlier trigger.</p>}
+    {suggestCharge && <p>The UPS reports a {warning === caution ? 'charge warning' : 'low charge limit'} of {caution}%.
+      Runtime can drop quickly. {plan.length === 1 ? 'Consider adding battery charge as a second condition.' : 'Consider using battery charge for one of the two conditions.'}</p>}
+  </>
+  return { device, charge, warning, seconds, runtimePlan, advice: littleTime || suggestCharge ? advice : null }
+}
+
+export function TimingReview(props: TimingProps) {
+  const { advice } = timingAdvice(props)
+  if (!advice) return null
+  return <div className="device-result timing-review">
+    <Help title="Review shutdown timing">{advice}</Help>
+  </div>
+}
+
+export function TimingWarning(props: TimingProps) {
+  const { device, charge, warning, seconds, runtimePlan, advice } = timingAdvice(props)
   const notice = delayWarning(device)
   const summary = [
     seconds != null && 'Low runtime ' + runtime(seconds),
@@ -90,9 +114,9 @@ export function TimingWarning(props: PowerSource & { value: Threshold }) {
   ].filter(Boolean)
   return <>
     <small>{summary.length ? summary.join(' · ') : 'Low battery limits unavailable. Allow extra time for shutdown.'}</small>
-    {conditions(props.value).some(c => c.trigger === 'runtime') && <small>Runtime can drop quickly under heavy load. A minute on the display can pass in seconds.</small>}
-    {(littleTime || notice) && <div role="status" className="caution">
-      {littleTime && <p>NUT may shut down the PowerAcorn server first. Allow more time by choosing an earlier trigger.</p>}
+    {runtimePlan && <small>Runtime can drop quickly under heavy load. A minute on the display can pass in seconds.</small>}
+    {(advice || notice) && <div role="status" className="caution">
+      {advice}
       {notice && <p>{notice}</p>}
     </div>}
   </>

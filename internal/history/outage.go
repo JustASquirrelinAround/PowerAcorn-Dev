@@ -97,6 +97,9 @@ func (state *deviceState) powerEvents(events []Event, event Event, before device
 		events = append(events, event)
 	} else if before.power == "on battery" && state.power == "online" {
 		event.Kind = UtilityRestored
+		if event.recovered {
+			event.Detail = "PowerAcorn first saw utility power after restarting. Power may have returned earlier."
+		}
 		events = append(events, event)
 	}
 	if state.low && !before.low {

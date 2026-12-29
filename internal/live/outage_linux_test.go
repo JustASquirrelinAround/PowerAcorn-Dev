@@ -660,3 +660,30 @@ func TestRetryKeepsFirstQualifyingReading(t *testing.T) {
 		t.Fatal(timing)
 	}
 }
+
+func TestResultIdentityAcrossOutages(t *testing.T) {
+	f := fixture(t, "charge", 35)
+	f.outcome = completed
+	resultID := func() string {
+		t.Helper()
+		status, err := f.a.control(t.Context(), protection.Request{Action: protection.Devices})
+		d := status.Devices[f.plan.Name]
+		if err != nil || d.Result != completed || d.ResultID == "" {
+			t.Fatalf("missing completion: %+v, %v", d, err)
+		}
+		return d.ResultID
+	}
+	f.battery(3)
+	first := resultID()
+	f.step("OL", 95, 1500)
+	f.restart()
+	if first != resultID() {
+		t.Fatal("return or restart replayed the previous result")
+	}
+	f.step("OL", 95, 1500)
+	f.battery(3)
+	f.expect(2, 2)
+	if first == resultID() {
+		t.Fatal("two completed commands shared a result ID")
+	}
+}

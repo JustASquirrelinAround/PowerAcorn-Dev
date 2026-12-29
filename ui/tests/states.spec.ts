@@ -1108,6 +1108,50 @@ test('installed History filters recorded power events and exports the matching r
   await page.screenshot({ path: info.outputPath('phone-power-history.png'), fullPage: true })
 })
 
+test('History separates automatic shutdown attempts and results around low battery', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const at = (time: string) => '2026-12-01T08:' + time + 'Z'
+  const start = { device: 'rack', outage: { id: 'one' } }
+  const command = { device: 'rack', kind: 'shutdown_completed', target: 'Storage', at: at('02:46.728') }
+  await page.route('**/api/v1/history', route => route.fulfill({ json: [
+    { ...start, id: 1, kind: 'on_battery', at: at('00:00') },
+    { ...command, id: 2, target: 'Manual', detail: 'Manual test · Shutdown command completed.' },
+    { ...command, id: 3, device: 'desk', target: 'Different UPS' },
+    { ...command, id: 4, timing: { observed: at('02:43'), dispatch: at('02:45') } },
+    { ...command, id: 5, target: 'Gateway', kind: 'shutdown_uncertain', at: at('02:54.509') },
+    { ...start, id: 6, kind: 'low_battery', at: at('03:00') },
+    { ...command, id: 7, target: 'Workstation', kind: 'shutdown_failed', at: at('03:02') },
+    { ...start, id: 8, kind: 'utility_restored', at: at('10:00'), outage: { id: 'one', interrupted: true } },
+    { ...command, id: 9, target: 'Outside', at: at('11:00') },
+    { ...start, id: 10, kind: 'on_battery', at: at('12:00'), outage: { id: 'two' } },
+    { ...command, id: 11, target: 'Later', at: at('13:00') },
+  ].reverse() }))
+  await signIn(page)
+  await primaryPage(page, 'History')
+  await page.getByRole('tab', { name: 'Outages' }).click()
+  const buttons = page.getByRole('button', { name: 'Shutdown timing' })
+  await buttons.first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('No low-battery signal')
+  await expect(dialog).toContainText('Later')
+  await page.keyboard.press('Escape')
+  await buttons.last().click()
+  await expect(dialog.getByRole('row')).toHaveCount(4)
+  expect(await dialog.getByRole('table').evaluate(table => table.clientWidth / table.parentElement!.clientWidth)).toBeGreaterThan(.95)
+  const storage = dialog.getByRole('row').filter({ hasText: 'Storage' })
+  await expect(storage).toContainText('15.0 s before')
+  await expect(storage).toContainText('13.3 s before')
+  await expect(dialog.getByRole('row').filter({ hasText: 'Gateway' })).toContainText('Not recorded')
+  await expect(dialog).toContainText('5.5 s before')
+  await expect(dialog).toContainText('2.0 s after')
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 880 })
+    await page.emulateMedia({ colorScheme: width === 1280 ? 'light' : 'dark' })
+    expect(await dialog.evaluate(d => d.scrollWidth - d.clientWidth)).toBe(0)
+    await page.screenshot({ path: info.outputPath('outage-timing-' + width + '.png') })
+  }
+})
+
 test('History reports recorded outages and withholds durations across reading gaps', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Server rack UPS', desk: 'Desk UPS' })
   await page.route('**/api/v1/history', route => route.fulfill({ json: [
@@ -1894,6 +1938,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   await expect(page.getByLabel('Charge remaining (%)')).toHaveValue('60')
   await page.getByText('Add another shutdown condition').click()
   await expect(page.getByLabel('Minutes remaining')).toHaveValue('15')
+  await expect(dialog).not.toContainText('NUT may shut down the PowerAcorn server first')
   await page.getByLabel('Minutes remaining').fill('8')
   await expect(dialog).toContainText('NUT may shut down the PowerAcorn server first')
   await page.getByLabel('Minutes remaining').fill('15')
@@ -1903,6 +1948,7 @@ test('one device save pins the fingerprint, stores the password and restores the
   await page.getByLabel('This device provides the network').check()
   await expect(page.getByLabel('Charge remaining (%)')).toHaveValue('50')
   await expect(page.getByLabel('Minutes remaining')).toHaveValue('10')
+  await expect(dialog).not.toContainText('NUT may shut down the PowerAcorn server first')
   await page.getByLabel('This device provides the network').uncheck()
   await expect(page.getByLabel('Charge remaining (%)')).toHaveValue('60')
   await expect(page.getByLabel('Minutes remaining')).toHaveValue('15')
@@ -3812,6 +3858,56 @@ test('manual shutdown needs confirmation for each real command and leaves the sw
   expect(tests).toHaveLength(6)
 })
 
+test('per-device shutdown flags saved limits without changing them or hiding outlet delays', async ({ page, signIn }, info) => {
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const device = (ip: string, limit: number) => ({
+    address: ip, adapter: 'ssh', ups: 'rack', threshold: { trigger: 'runtime', limit },
+    ssh: { user: 'backup', port: 22, ip, fingerprint: 'SHA256:' + 'A'.repeat(43), shutdown: '/sbin/poweroff' },
+  })
+  const devices = {
+    Storage: device('192.168.1.20', 8),
+    Gateway: { ...device('192.168.1.1', 10), router: true,
+      threshold: { trigger: 'runtime', limit: 10, secondaryTrigger: 'charge', secondaryLimit: 50 } },
+    Spare: device('192.168.1.30', 7),
+  }
+  const settings = { batteries: {}, recovery: {}, shutdown: {}, notifications: [], devices }
+  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: '1', settings } }))
+  await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: {
+    Storage: { enabled: true }, Gateway: { enabled: true },
+  } }))
+  await signIn(page)
+  await openShutdown(page, 'Other devices')
+  const reading = (readings: Record<string, number>) => snapshot(page, {
+    source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(), devices: [{
+      id: 'rack', state: 'online', flags: 'OL', readings,
+      details: { 'ups.mfr': 'CPS', 'driver.name': 'usbhid-ups', 'ups.delay.shutdown': '20' },
+    }],
+  })
+  await reading({ 'battery.charge.warning': 35, 'battery.runtime.low': 300 })
+  const storage = page.getByRole('region', { name: 'Storage' })
+  const review = page.getByRole('button', { name: 'Review shutdown timing' })
+  await expect(review).toHaveCount(1)
+  await review.click()
+  await expect(storage.getByText(/NUT may shut down/)).toBeVisible()
+  await expect(storage.getByText(/Consider adding battery charge/)).toBeVisible()
+  await expect(storage.getByText('8 min or less remaining')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('review-timing.png'), fullPage: true })
+  await page.setViewportSize({ width: 360, height: 860 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  await page.screenshot({ path: info.outputPath('review-mobile.png'), fullPage: true })
+  await page.getByRole('region', { name: 'Gateway' }).getByRole('button', { name: 'Preview' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Some CyberPower models')
+  await expect(dialog).not.toContainText('NUT may shut down')
+  await expect(dialog).not.toContainText('Consider adding battery charge')
+  await page.keyboard.press('Escape')
+  await reading({ 'battery.charge.low': 20 })
+  await expect(storage.getByText(/low charge limit of 20%/)).toBeVisible()
+  await expect(storage.getByText(/NUT may shut down/)).toHaveCount(0)
+  await reading({})
+  await expect(review).toHaveCount(0)
+})
+
 test('per-device shutdown shows a new completion once and keeps warnings visible', async ({ page, signIn }, info) => {
   await page.clock.install()
   await installedProfile(page, { rack: 'Server rack UPS' })
@@ -3825,9 +3921,10 @@ test('per-device shutdown shows a new completion once and keeps warnings visible
   const uncertain = "Shutdown sent, couldn't confirm"
   let storage = completed
   let gateway = ''
+  let gatewayID = ''
   await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: '1', settings } }))
   await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: {
-    Storage: { enabled: true, result: storage }, Gateway: { enabled: true, result: gateway },
+    Storage: { enabled: true, result: storage }, Gateway: { enabled: true, result: gateway, resultId: gatewayID },
   } }))
   await signIn(page)
   await openShutdown(page, 'Other devices')
@@ -3837,9 +3934,10 @@ test('per-device shutdown shows a new completion once and keeps warnings visible
   await expect(notice).toHaveCount(0)
 
   gateway = completed
+  gatewayID = 'first'
   storage = uncertain
   await page.clock.fastForward(10_001)
-  await expect(notice).toHaveText('Shutdown command completed for Gateway.')
+  await expect(notice).toHaveText('Shutdown command accepted by Gateway.')
   const warning = page.getByRole('region', { name: 'Storage' }).getByRole('status')
   await expect(warning).toHaveText(uncertain)
   await expect(warning).toHaveClass(/caution/)
@@ -3856,10 +3954,13 @@ test('per-device shutdown shows a new completion once and keeps warnings visible
   await page.clock.fastForward(4_000)
   await expect(warning).toHaveText(storage)
   await expect(notice).toHaveCount(0)
+  gatewayID = 'second'
+  await page.clock.fastForward(10_001)
+  await expect(notice).toHaveText('Shutdown command accepted by Gateway.')
   await openShutdown(page, 'This server')
   await openShutdown(page, 'Other devices')
   await expect(warning).toHaveText(storage)
-  await expect(page.getByText(/Shutdown command completed/)).toHaveCount(0)
+  await expect(page.getByText(/Shutdown command (completed|accepted)/)).toHaveCount(0)
 })
 
 test('per-device shutdown controls keep preview local and login separate from enabling', async ({ page, signIn }, info) => {

@@ -2,6 +2,13 @@
 
 PowerAcorn is in public beta. The first stable release covers monitoring, native NUT protection for the server, SSH shutdown for other devices and email alerts on a private network. See [known limits](INSTALL.md#known-limits) and the [published release history](https://github.com/JustASquirrelinAround/PowerAcorn/releases) for what ships today.
 
+## Build 45
+
+- Flag saved plans that may leave too little time. Keep existing thresholds and outlet settings intact.
+- Show each automatic shutdown result once and compare dispatch and result times with low battery under **History → Outages**.
+- Send the selected utility restoration alert when monitoring resumes after a recorded outage. Explain the gap in readings.
+- Record [observed shutdown durations and recovery](TESTING-1.0.md#outage-and-return-to-utility-power) during the next isolated test.
+
 ## Build 44
 
 - Suggest shutdown conditions using the UPS’s reported limits. Allow a second condition and give network equipment a later turn when several devices are due together.

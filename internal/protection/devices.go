@@ -110,6 +110,7 @@ type DeviceState struct {
 	Availability Availability `json:"availability"`
 	Enabled      bool         `json:"enabled"`
 	Result       string       `json:"result,omitempty"`
+	ResultID     string       `json:"resultId,omitempty"`
 	UPS          string       `json:"ups"`
 	Threshold    Threshold    `json:"threshold"`
 }

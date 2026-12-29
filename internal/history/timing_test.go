@@ -170,9 +170,11 @@ func TestRestartCancelsObsoleteOutageMail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var count int
-	var status string
-	if err := store.db.QueryRowContext(ctx, "SELECT count(*), min(status) FROM outbox").Scan(&count, &status); err != nil || count != 1 || status != "cancelled" {
-		t.Fatal(count, status, err)
+	for kind, want := range map[string]string{OnBattery: "cancelled", UtilityRestored: "queued"} {
+		var count int
+		var status string
+		if err := store.db.QueryRowContext(ctx, "SELECT count(*), min(status) FROM outbox WHERE kind=?", kind).Scan(&count, &status); err != nil || count != 1 || status != want {
+			t.Fatal(kind, count, status, err)
+		}
 	}
 }

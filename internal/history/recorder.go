@@ -155,8 +155,8 @@ func (o *observations) observe(snap monitor.Snapshot, now time.Time) []Event {
 			event.Kind = CommunicationRestored
 			events = append(events, event)
 		}
-		// Only bridge a restart for reporting, using the first verified sample.
-		// Do not send a misleading restoration email for an unobserved transition.
+		// The first verified reading can close a recorded outage, but it cannot
+		// establish exactly when utility power returned.
 		if last, ok := o.resume[device.ID]; ok && state.verified != "" && state.power != "" {
 			delete(o.resume, device.ID)
 			if last.At.Before(at) && at.Sub(last.At) <= retention {

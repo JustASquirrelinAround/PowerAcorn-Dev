@@ -1,3 +1,4 @@
+import OutageTiming, { outageTiming } from './OutageTiming'
 import HistoryToolbar from './HistoryToolbar'
 import type { Journal } from './History'
 import { Button } from '@radix-ui/themes'
@@ -27,7 +28,7 @@ function reportRows(events: PowerEvent[], device: string) {
     const restored = last.kind === 'utility_restored' ? last.at : undefined
     const { interrupted = false, minCharge, minRuntimeSeconds } = last.outage!
     const seconds = restored && !interrupted ? Math.floor((Date.parse(restored) - Date.parse(start.at)) / 1_000) : undefined
-    return { key: start.id, device: start.device!, started: start.at, restored, seconds, interrupted, minCharge, minRuntimeSeconds }
+    return { key: start.id, timing: outageTiming(events, start), device: start.device!, started: start.at, restored, seconds, interrupted, minCharge, minRuntimeSeconds }
   })
 }
 
@@ -67,6 +68,8 @@ export default function OutageReports({ journal }: { journal: Journal }) {
   const { events, names, source, loading, refresh, filter, feedback, error } = journal
   const [limit, setLimit] = useState(pageSize)
   const reports = useMemo(() => reportRows(events, source), [events, source])
+  const [selected, setSelected] = useState<number>()
+  const detail = reports.find(report => report.key === selected)
   const href = useMemo(() => csvURL([columns, ...reports.map(report => [
     displayName(report.device, names), report.device, report.started, report.restored ?? '',
     report.seconds?.toString() ?? '', report.minCharge?.toString() ?? '', report.minRuntimeSeconds?.toString() ?? '',
@@ -84,7 +87,9 @@ export default function OutageReports({ journal }: { journal: Journal }) {
         rows={reports.slice(0, limit).map(report => ({
           id: String(report.key),
           cells: [
-            displayName(report.device, names),
+            <>{displayName(report.device, names)}
+              {report.timing.attempts.length > 0 && <div><Button variant="outline" size="1" className="timing-action"
+                onClick={() => setSelected(report.key)}>Shutdown timing</Button></div>}</>,
             <Timestamp value={report.started} />,
             report.restored ? <Timestamp value={report.restored} /> : 'No restoration recorded',
             report.interrupted ? 'Reading gap' : report.seconds == null ? 'Unavailable' : duration(report.seconds),
@@ -93,6 +98,8 @@ export default function OutageReports({ journal }: { journal: Journal }) {
                 {report.minRuntimeSeconds != null && <div>{duration(report.minRuntimeSeconds)} runtime</div>}</>,
           ],
         }))} />
+      {detail && <OutageTiming name={displayName(detail.device, names)} started={detail.started} timing={detail.timing}
+        close={() => setSelected(undefined)} />}
       {reports.length > limit && <div className="outage-actions">
         <Button variant="ghost" type="button" className="text-action" onClick={() => setLimit(value => value + pageSize)}>Show older outages</Button>
       </div>}

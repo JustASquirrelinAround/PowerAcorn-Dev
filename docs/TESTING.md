@@ -264,3 +264,9 @@ After `make build`, run `cd ui && npm run test:e2e -- --grep 'network replies|gu
 - Run `go test ./internal/monitor ./internal/history ./internal/protection ./internal/live ./internal/web`. Check the two-condition rule, fresh readings before submission, same-poll network priority, restored power during the handoff, one dispatch across restart, retained history gaps and sample periods.
 - In the browser suite, exercise command and timing, save and reopen both conditions, and compare CPS, APC, Eaton and missing manufacturer data. Check the timing fields and CSV in History. These tests use fixtures and never connect to the physical UPS or remote devices.
 - The rapid-discharge fixture uses synthetic readings around the reported 8- and 7-minute limits. The original exports lack the intervening polls. Keep [physical results](COMPATIBILITY.md#accelerated-discharge) separate from simulated results.
+
+## Build 45 shutdown feedback and recovery
+
+Run `go test ./internal/history ./internal/live ./internal/relay`. Confirm that a restart cancels obsolete outage mail, respects the selected restoration event and queues one gap-aware notice. Verify that repeated successes have distinct IDs and a restart preserves the previous result.
+
+After building the demo, run `cd ui && npm run test:e2e -- --grep 'History separates|per-device shutdown|one device save'`. Verify the network defaults, earlier margins, separate outlet warning, charge suggestion and two consecutive successes. In Outages, check for mixed UPSes, manual tests, missing times and late results. Use the [physical checklist](TESTING-1.0.md) for actual shutdown duration and email delivery.

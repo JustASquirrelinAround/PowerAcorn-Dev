@@ -12,7 +12,7 @@ export function conditions(t: Threshold): Threshold[] {
   return t.secondaryTrigger ? [first, { trigger: t.secondaryTrigger, limit: t.secondaryLimit ?? 0 }] : [first]
 }
 export const shutdownEndpoint = '/api/v1/protected-devices/shutdown'
-export type ShutdownStates = Record<string, { enabled: boolean; availability?: import('./Availability').Availability; result?: string; ups: string; threshold: Threshold }>
+export type ShutdownStates = Record<string, { enabled: boolean; availability?: import('./Availability').Availability; result?: string; resultId?: string; ups: string; threshold: Threshold }>
 export type ProtectedDevice = { router?: boolean; threshold?: Threshold; address: string; ups: string; adapter: 'native-nut' | 'ssh'; ssh?: SSHSettings }
 export type ShutdownDraft = { secondSupply?: string; target: string; additional?: string[]; work?: number; reserve?: number; urgent?: boolean } & (
   { trigger?: 'runtime'; runtime: number } | { trigger: 'charge'; charge: number } | { trigger: 'low-battery' } | { trigger: 'time-on-battery'; elapsed: number }
