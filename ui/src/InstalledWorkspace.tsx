@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { Badge, Button, TextField } from '@radix-ui/themes'
 import Confirmation from './Confirmation'
 import { BatteryEditor, BatteryHelp, batteryCells } from './BatteryHealth'
@@ -88,7 +89,7 @@ export function UPSDevices({ telemetry, names, namesError, inventory, inventoryE
     </div>
     {records.error && !battery && <div className="operation-feedback">
       <p role="alert" className="feedback-error">{records.error}</p>
-      <Button variant="ghost" className="text-action" disabled={busy} onClick={records.reload}>Reload settings</Button>
+      <RefreshButton disabled={busy} onClick={records.reload}>Reload settings</RefreshButton>
     </div>}
     {records.message && <Confirmation>{records.message}</Confirmation>}
     {battery && settings && <BatteryEditor key={battery} ups={battery} settings={settings} busy={busy} names={names}
@@ -107,7 +108,7 @@ export function UPSDevices({ telemetry, names, namesError, inventory, inventoryE
     {(namesError || inventoryError) && <div className="operation-feedback">
       <p role="alert" className="feedback-error">{namesError && inventoryError ? 'Could not load saved devices or display names.' :
         namesError ? 'Could not load saved display names.' : 'Could not load saved devices.'}</p>
-      <Button variant="ghost" className="text-action" type="button" onClick={onReload}>Retry saved devices</Button>
+      <RefreshButton onClick={onReload}>Retry saved devices</RefreshButton>
     </div>}
     {ids.size > 0 ? (
       <section className="devices management battery-records" aria-labelledby="inventory-heading">

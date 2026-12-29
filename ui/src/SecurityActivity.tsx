@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { Report } from './Help'
 import { Button } from '@radix-ui/themes'
 import { Timestamp } from './DateTime'
@@ -56,7 +57,7 @@ export default function SecurityActivity() {
           entry.success ? 'Succeeded' : <strong>Failed</strong>],
       }))} />}
     <div className="outage-actions">
-      <Button variant="ghost" type="button" className="text-action" disabled={busy} onClick={() => void load()}>{busy ? 'Loading…' : 'Refresh activity'}</Button>
+      <RefreshButton disabled={busy} onClick={() => void load()}>{busy ? 'Loading…' : 'Refresh activity'}</RefreshButton>
       {entries && entries.length > limit && <Button variant="ghost" type="button" className="text-action" onClick={() => setLimit(limit + 10)}>Show older activity</Button>}
     </div>
   </Report>

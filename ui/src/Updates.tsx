@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, TextField } from '@radix-ui/themes'
 import { ArrowUpIcon, CheckIcon, CopyIcon } from '@radix-ui/react-icons'
@@ -111,7 +112,7 @@ export function UpdateSettings({ updates }: { updates: Updates }) {
         </span>
       </label>
       {status.checkedAt && <p>{status.failed ? 'Could not reach GitHub at ' : 'Last checked '}<Timestamp value={status.checkedAt} /></p>}
-    </> : <button type="button" className="text-action" onClick={() => void updates.refresh()}>Reload update settings</button>}
+    </> : <RefreshButton onClick={() => void updates.refresh()}>Reload update settings</RefreshButton>}
     <div className="action-row">
       <Button className="secondary-action" disabled={busy} onClick={() => void check()}>Check for updates</Button>
       {available && <Button className="action" onClick={() => updates.setDialog(available)}>View {available.tag}</Button>}

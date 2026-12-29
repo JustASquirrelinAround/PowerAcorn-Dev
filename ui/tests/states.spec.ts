@@ -275,7 +275,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   const runtime = page.getByRole('progressbar', { name: 'Estimated runtime' })
   const selected = page.getByRole('region', { name: 'Selected UPS readings' })
   await expect(key.getByRole('listitem')).toHaveText([
-    'Workstation · after 3 min on battery', 'Switch · when the UPS reports low battery',
+    'Workstation · Shuts down after 3 min on battery', 'Switch · Shuts down when the UPS reports low battery',
   ])
   await expect(runtime).toHaveAttribute('aria-valuemax', '1620')
   await expect(runtime).toHaveAttribute('aria-valuetext', '18 min')
@@ -363,8 +363,8 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   await expect(selected.locator('.gauge i')).toHaveCount(0)
   await expect(scale).toHaveCount(0)
   await expect(key.getByRole('listitem')).toHaveText([
-    'NAS · 5 min left', 'Gateway · 4 min left', 'Storage · 35% charge',
-    'Workstation · after 3 min on battery', 'Switch · when the UPS reports low battery',
+    'NAS · Shuts down at 5 min remaining', 'Gateway · Shuts down at 4 min remaining', 'Storage · Shuts down at 35% charge',
+    'Workstation · Shuts down after 3 min on battery', 'Switch · Shuts down when the UPS reports low battery',
   ])
   await page.getByRole('button', { name: /Office UPS/ }).click()
   await expect(captions).toHaveText(['Desktop 90 min'])
@@ -386,7 +386,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   Object.assign(states.Storage.threshold, { secondaryTrigger: 'runtime', secondaryLimit: 15 })
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(captions).toHaveText(['Storage 35%', 'Storage 15 min', 'Gateway 10 min', 'NAS 5 min'])
-  await expect(key.getByRole('listitem').filter({ hasText: 'Storage' })).toHaveText(['Storage · 35% charge or 15 min left'])
+  await expect(key.getByRole('listitem').filter({ hasText: 'Storage' })).toHaveText(['Storage · Shuts down at 35% charge or at 15 min remaining'])
   await expect(key.getByRole('heading')).toContainText('5 devices')
   available = false
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -504,7 +504,7 @@ test('shutdown markers wrap at spaces and keep long device names readable', asyn
   const section = readings.getByRole('region', { name: 'Automatic shutdown' })
   const runtime = readings.getByRole('progressbar', { name: 'Estimated runtime' })
   await expect(section.getByRole('listitem')).toHaveText([
-    'Office Workstation · 45 min left', network + ' · 27 min left', 'Dream Machine · 5 min left',
+    'Office Workstation · Shuts down at 45 min remaining', network + ' · Shuts down at 27 min remaining', 'Dream Machine · Shuts down at 5 min remaining',
   ])
   await expect(runtime).toHaveAccessibleDescription('Automatic shutdown on battery. 3 devices · 5 to 45 min')
   await expect(captions.first()).toBeHidden()
@@ -528,7 +528,7 @@ test('shutdown markers wrap at spaces and keep long device names readable', asyn
   const controller = 'ServerRoomNetworkStorageArrayController01'
   plans[controller] = at(80, 'charge')
   await refresh()
-  await expect(section.getByRole('listitem')).toHaveText([controller + ' · 80% charge'])
+  await expect(section.getByRole('listitem')).toHaveText([controller + ' · Shuts down at 80% charge'])
   await expect(readings.getByRole('progressbar', { name: 'Battery charge' }))
     .toHaveAccessibleDescription('Automatic shutdown on battery. 1 device · 80%')
   await expect(captions.filter({ visible: true })).toHaveCount(3)
@@ -559,7 +559,7 @@ test('shutdown markers summarize crowded bars and list their exact settings', as
   await expect(section).toHaveCount(0)
   settings.Backup = at('runtime', 8)
   await refresh()
-  const list = ['Backup · 8 min left', 'Storage · 8 min left', 'Server · 6 min left', 'Gateway · 3 min left']
+  const list = ['Backup · Shuts down at 8 min remaining', 'Storage · Shuts down at 8 min remaining', 'Server · Shuts down at 6 min remaining', 'Gateway · Shuts down at 3 min remaining']
   await expect(details).toHaveText(list)
   await expect(section.getByRole('heading')).toHaveText('Automatic shutdown · 6 devices total')
   await expect(runtime).toHaveAccessibleDescription('30 min before outage Automatic shutdown on battery. 4 devices · 3 to 8 min')
@@ -578,7 +578,7 @@ test('shutdown markers summarize crowded bars and list their exact settings', as
   settings.Camera = at('charge', 40)
   await refresh()
   await expect(charge).toHaveAccessibleDescription('Automatic shutdown on battery. 4 devices · 20% to 50%')
-  await expect(details).toHaveText([...list, 'Office · 50% charge', 'Camera · 40% charge', 'Desk · 30% charge', 'Lab · 20% charge'])
+  await expect(details).toHaveText([...list, 'Office · Shuts down at 50% charge', 'Camera · Shuts down at 40% charge', 'Desk · Shuts down at 30% charge', 'Lab · Shuts down at 20% charge'])
   await expect(readings.locator('.gauge-elbow')).toHaveCount(0)
   for (const device of Object.values(settings)) {
     if (device.threshold.trigger === 'runtime') device.threshold.limit = 5
@@ -716,6 +716,10 @@ test('Sharing and access enables and disables the HTTP monitor and reports a por
   await expect(page).toHaveTitle('Sharing and access · PowerAcorn')
   const panel = page.getByRole('region', { name: 'HTTP monitor', exact: true })
   await expect(panel.getByText('Off', { exact: true })).toBeVisible()
+  const refresh = panel.getByRole('button', { name: 'Refresh status' })
+  await expect(refresh.locator('svg')).toBeVisible()
+  await Promise.all([page.waitForResponse('**/api/v1/system/http-monitor'), refresh.click()])
+  await expect(refresh).toBeEnabled()
   const configure = panel.getByRole('button', { name: 'Configure HTTP monitor' })
   await configure.click()
   const dialog = page.getByRole('dialog', { name: 'Configure HTTP monitor' })
@@ -835,7 +839,10 @@ test('bookmarked workspaces support Back and Forward and can sign out another br
   await page.reload()
   await expect(page).toHaveTitle('Password and sign-ins · PowerAcorn')
   await expect(page.getByText('Password confirmations')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Refresh sessions' })).toBeVisible()
+  const refresh = page.getByRole('button', { name: 'Refresh sessions' })
+  await expect(refresh.locator('svg')).toBeVisible()
+  await refresh.click()
+  await expect(refresh).toBeEnabled()
   await expect(browsers.getByText('192.168.1.51')).toBeVisible()
   await page.emulateMedia({ colorScheme: 'light' })
   await page.screenshot({ path: info.outputPath('desktop-administrator-sessions.png'), fullPage: true })
@@ -2324,6 +2331,7 @@ test('inventory review, security activity, native protection and relay delivery'
   const resetEvent = page.getByRole('row').filter({ hasText: 'Reset administrator password' })
   await expect(resetEvent).toContainText('Linux root')
   await expect(resetEvent).toContainText('Host terminal')
+  await expect(page.getByRole('button', { name: 'Refresh activity' }).locator('svg')).toBeVisible()
   await open('Refresh activity')
   await expect(page.getByRole('table', { name: 'Security activity' }).getByText('Remove saved UPS')).toBeVisible()
   await page.screenshot({ path: info.outputPath('desktop-security-activity.png'), fullPage: true })
@@ -3931,10 +3939,16 @@ test('per-device shutdown flags saved limits without changing them or hiding out
   const review = page.getByRole('button', { name: 'Review shutdown timing' })
   await expect(review).toHaveCount(1)
   await expect(storage.getByText('Shutdown at 8 min. The UPS low-runtime setting is 5 min.')).toBeVisible()
+  const suggestion = storage.getByText(/Consider shutting down at/)
+  await expect(suggestion).toHaveText('Consider shutting down at 15 min remaining or 60% charge.')
+  await expect(suggestion).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Spare' }).locator('.timing-review')).toHaveCount(0)
   await review.click()
   await expect(storage.getByText(/NUT may shut down/)).toBeVisible()
   await expect(storage.getByText(/Consider adding battery charge/)).toBeVisible()
-  await expect(storage.getByText('8 min or less remaining')).toBeVisible()
+  await expect(storage.getByText('Shuts down at 8 min remaining')).toBeVisible()
+  await expect(page.getByText('Shuts down at 10 min remaining or at 50% charge')).toBeVisible()
+  await expect(page.getByText('When enabled, shuts down at 7 min remaining')).toBeVisible()
   await page.screenshot({ path: info.outputPath('review-timing.png'), fullPage: true })
   await page.setViewportSize({ width: 360, height: 860 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
@@ -3951,8 +3965,49 @@ test('per-device shutdown flags saved limits without changing them or hiding out
   await reading({ 'battery.charge.low': 20 })
   await expect(storage.getByText(/low charge limit of 20%.*This plan doesn’t check charge/)).toBeVisible()
   await expect(storage.getByText(/NUT may shut down/)).toHaveCount(0)
+  await expect(suggestion).toHaveText('Consider shutting down at 45% charge.')
+  await reading({ 'battery.runtime.low': 301, 'battery.charge.warning': 36 })
+  await expect(page.getByRole('region', { name: 'Gateway' }).getByText(/Consider shutting down at/))
+    .toHaveText('Consider shutting down at 11 min remaining or 51% charge.')
+  await reading({ 'battery.runtime.low': 7200, 'battery.charge.warning': 95 })
+  await expect(storage.getByText(/UPS low-runtime setting is 120 min/)).toBeVisible()
+  await expect(suggestion).toHaveCount(0)
   await reading({})
   await expect(review).toHaveCount(0)
+})
+
+test('reloading shutdown status shows low-battery alternatives only with fresh limits', async ({ page, signIn }) => {
+  await installedProfile(page, { rack: 'Rack UPS' })
+  const ip = '192.168.1.20'
+  const devices = { Storage: {
+    address: ip, adapter: 'ssh', ups: 'rack', threshold: { trigger: 'low-battery', limit: 0 },
+    ssh: { user: 'backup', port: 22, ip, fingerprint: 'SHA256:' + 'A'.repeat(43), shutdown: '/sbin/poweroff' },
+  } }
+  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: {
+    revision: '1', settings: { batteries: {}, recovery: {}, shutdown: {}, notifications: [], devices },
+  } }))
+  let available = false
+  await page.route('**/api/v1/protected-devices/shutdown', route => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill(available ? { json: { Storage: { enabled: true } } } : { status: 503 })
+  })
+  await signIn(page)
+  await openShutdown(page, 'Other devices')
+  const status = page.getByRole('status').filter({ hasText: 'Shutdown status unavailable' })
+  const refresh = status.getByRole('button', { name: 'Refresh' })
+  await expect(refresh.locator('svg')).toBeVisible()
+  available = true
+  await refresh.click()
+  await expect(page.getByRole('switch', { name: 'Shutdown for Storage' })).toBeChecked()
+  const suggestion = page.getByText(/Consider shutting down at/)
+  await expect(suggestion).toHaveCount(0)
+  for (const quality of ['fresh', 'stale'] as const) {
+    await snapshot(page, { source: 'nut', quality, sampledAt: new Date().toISOString(), devices: [
+      { id: 'rack', state: 'online', flags: 'OL', readings: { 'battery.runtime.low': 300 } },
+    ] })
+    if (quality === 'fresh') await expect(suggestion).toHaveText('Consider shutting down at 15 min remaining.')
+    else await expect(suggestion).toHaveCount(0)
+  }
 })
 
 test('per-device shutdown shows a new completion once and keeps warnings visible', async ({ page, signIn }, info) => {
@@ -4256,7 +4311,11 @@ test('failed immediate access changes keep the confirmed switch position', async
   const toggle = page.getByRole('switch', { name: 'Require sign-in for UPS readings' })
   await expect(toggle).toBeChecked()
   await toggle.click()
-  await expect(page.getByRole('button', { name: 'Reload monitor access' })).toBeVisible()
+  const reload = page.getByRole('button', { name: 'Reload monitor access' })
+  await expect(reload.locator('svg')).toBeVisible()
+  await expect(toggle).toBeChecked()
+  await reload.click()
+  await expect(reload).toHaveCount(0)
   await expect(toggle).toBeChecked()
   await expect(page.getByLabel('Show UPS names without sign-in')).toHaveCount(0)
 })
@@ -4343,6 +4402,8 @@ test('Release tools and shutdown history keep admin data in the installed worksp
   await expect(page.locator('.shutdown-log')).toContainText('UPS reported 40% charge and 7 min 44 s remaining')
   const exportURL = await page.getByRole('link', { name: 'Export CSV' }).getAttribute('href')
   const csv = decodeURIComponent(exportURL!.split(',', 2)[1])
+  expect(csv).toContain('Send attempt (UTC)')
+  expect(csv).not.toContain('Dispatch attempt')
   expect(csv).toContain('2026-12-01T07:48:58Z')
   expect(csv).toContain('2026-12-01T07:48:59Z')
   await captureSetup(page, info, 'shutdown-history')

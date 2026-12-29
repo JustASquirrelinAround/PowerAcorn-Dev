@@ -270,3 +270,13 @@ After `make build`, run `cd ui && npm run test:e2e -- --grep 'network replies|gu
 Run `go test ./internal/history ./internal/live ./internal/relay`. Confirm that a restart cancels obsolete outage mail, respects the selected restoration event and queues one gap-aware notice. Verify that repeated successes have distinct IDs and a restart preserves the previous result.
 
 After building the demo, run `cd ui && npm run test:e2e -- --grep 'History separates|per-device shutdown|one device save'`. Verify the network defaults, earlier margins, separate outlet warning, charge suggestion and two consecutive successes. In Outages, check for mixed UPSes, manual tests, missing times and late results. Use the [physical checklist](TESTING-1.0.md) for actual shutdown duration and email delivery.
+
+## Build 46 shutdown wording and timing suggestions
+
+Run `go test ./internal/relay -run TestNotificationEmail`. Check the subject and both message formats for automatic and manual successes. Opening the saved event in History should give the same result as the email.
+
+After building the demo, run `cd ui && npm run test:e2e -- --grep 'per-device shutdown flags|shutdown markers|Release tools and shutdown|bookmarked workspaces|Sharing and access enables|inventory review, security activity'`.
+
+- With an eight-minute trigger, a five-minute UPS limit and a 35% charge warning, look for 15 minutes or 60% on a regular device before expanding the timing help. The saved trigger stays at eight minutes. Check network devices, absent readings and limits too high to suggest a useful change.
+- Check the monitor list on a phone with crowded bars. Device limits should read as conditions. Check the CSV header **Send attempt (UTC)** against the attempt and result times.
+- Refresh the signed-in browsers, security activity and HTTP monitor separately. Each control should reload its own data and become available again.

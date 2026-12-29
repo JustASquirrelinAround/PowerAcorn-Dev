@@ -39,7 +39,7 @@ var descriptions = map[string]eventCopy{
 	"device_back_online":        {"Network status", "Device back online", "The device is answering network checks again.", mint},
 	"devices_recovered":         {"Power restored", "All protected devices reachable", "Every enabled SSH device on this UPS responded after power returned.", mint},
 	"devices_still_unreachable": {"Power restored", "Devices still unreachable", "Check these devices and their network connection. A missing reply doesn't prove a device is off.", amber},
-	"shutdown_completed":        {"Device shutdown", "Shutdown command completed", "The device accepted the command and returned success. This does not confirm power is off.", mint},
+	"shutdown_completed":        {"Device shutdown", "Shutdown command accepted", "The device accepted the command and returned success. This does not confirm power is off.", mint},
 	"shutdown_failed":           {"Device shutdown", "Shutdown failed", "Check the device and its SSH connection under Shutdown → Other devices.", coral},
 	"shutdown_uncertain":        {"Device shutdown", "Shutdown sent, couldn't confirm", "Check the device directly. PowerAcorn will not repeat the command during this outage.", amber},
 	"battery_review":            {"Battery service", "Battery review due", "Check the battery and the manufacturer’s advice. Update its service dates under UPS devices.", amber},
@@ -191,6 +191,11 @@ func (c Config) render(m Message) ([]byte, error) {
 		return nil, errors.New("invalid mail fields")
 	}
 	subject := strings.ReplaceAll(m.Kind, "_", " ")
+	if m.Kind == "shutdown_completed" {
+		// Use the dashboard wording in both MIME parts without changing the stored event.
+		subject = descriptions[m.Kind].Title
+		m.Detail = strings.Replace(m.Detail, "Shutdown command completed.", subject+".", 1)
+	}
 	v := c.view(m)
 	if strings.HasPrefix(m.Kind, "shutdown_") && strings.HasPrefix(m.Detail, "Manual test · ") {
 		subject = "Manual test - " + subject

@@ -1,3 +1,5 @@
+import { thresholdLabel } from './ShutdownMarkers'
+import RefreshButton from './RefreshButton'
 import { resultText } from './powerEvents'
 import { NetworkState } from './Availability'
 import { useEffect, useState, useRef } from 'react'
@@ -197,8 +199,8 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
   const target = dialog && settings.devices[dialog.name]
   return <>
     {!rows.length && <p className="table-description">Add a device to choose when it shuts down on battery.</p>}
-    {hasSSH && !states && !saving && <p className="table-description" role="status">{unreachable ? 'Shutdown status unavailable.' : 'Checking shutdown settings…'}
-      <Button variant="ghost" className="text-action" onClick={() => setRefresh(value => value + 1)}>Refresh</Button></p>}
+    {hasSSH && !states && !saving && <p className="table-description shutdown-status" role="status">{unreachable ? 'Shutdown status unavailable.' : 'Checking shutdown settings…'}
+      <RefreshButton onClick={() => setRefresh(value => value + 1)} /></p>}
     {error && !dialog && <p role="alert" className="feedback-error">{error}</p>}
     {rows.map(([name, d]) => {
       const state = states?.[name]
@@ -211,7 +213,9 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
           {on && state?.availability && <NetworkState value={state.availability} />}
         </div>
         <div className="device-source"><strong>{displayName(d.ups, names)}</strong>
-          <small>{d.ssh ? condition(thresholdFor(settings, name)) : d.adapter === 'ssh' ? 'Finish SSH setup' : nutClientLabel}</small>
+          <small>{d.ssh
+            ? (on ? 'Shuts down ' : 'When enabled, shuts down ') + thresholdLabel(thresholdFor(settings, name), true)
+            : d.adapter === 'ssh' ? 'Finish SSH setup' : nutClientLabel}</small>
         </div>
         {d.ssh && <div className="mode-switch" data-on={on}>
           <span className="switch-label">Automatic shutdown</span>
@@ -229,7 +233,7 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
             <Button variant="ghost" className="secondary-action" onClick={() => share(d.ups)}>NUT sharing</Button>}
         </div>
         {d.ssh && !ready && <p className="device-result">{d.ssh.fingerprint ? 'Edit this device to choose a shutdown command.' : 'Open Edit to finish setting up the SSH login.'}</p>}
-        {on && d.ssh && <TimingReview telemetry={telemetry} ups={d.ups} value={thresholdFor(settings, name)} />}
+        {on && d.ssh && <TimingReview router={!!d.router} telemetry={telemetry} ups={d.ups} value={thresholdFor(settings, name)} />}
         {state && <ShutdownResult name={name} result={state.result} resultId={state.resultId} />}
       </section>
     })}

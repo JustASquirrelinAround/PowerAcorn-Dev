@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { Button, Spinner } from '@radix-ui/themes'
 import Confirmation from './Confirmation'
 import { useEffect, useState } from 'react'
@@ -66,12 +67,12 @@ export default function AdministratorSessions() {
       }))} /> : !loadError && <p role="status"><Spinner aria-hidden="true" />Loading signed-in browsers…</p>}
     {message && <Confirmation>{message}</Confirmation>}
     {loadError && <p className="feedback-error" role="alert">{loadError}</p>}
-    <Button variant="ghost" type="button" className="text-action" disabled={!sessions && !loadError} onClick={() => {
+    <RefreshButton disabled={!sessions && !loadError} onClick={() => {
       setSessions(undefined)
       setLoadError('')
       setMessage('')
       setReload(value => value + 1)
-    }}>Refresh sessions</Button>
+    }}>Refresh sessions</RefreshButton>
     {selected && <EditDialog title="Sign out browser" busy={busy} close={() => setSelected(undefined)}
       confirmation={<>The browser at <code translate="no">{selected.address ?? 'an unknown address'}</code> signed in at <Timestamp value={selected.created} />. It will need to sign in again.</>}>
       {error && <p className="feedback-error" role="alert">{error}</p>}

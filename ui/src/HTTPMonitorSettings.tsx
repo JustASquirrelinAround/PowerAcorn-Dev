@@ -1,3 +1,4 @@
+import RefreshButton from './RefreshButton'
 import { Button, Spinner, TextField } from '@radix-ui/themes'
 import { Toggle } from './Fields'
 import Confirmation from './Confirmation'
@@ -83,11 +84,11 @@ export default function HTTPMonitorSettings({ blocked }: { blocked?: boolean }) 
     {message && <Confirmation>{message}</Confirmation>}
     <div className="http-monitor-actions">
       <Button type="button" className="action" disabled={loading || !current || Boolean(loadError)} onClick={open}>Configure HTTP monitor</Button>
-      <Button variant="ghost" type="button" className="text-action" disabled={loading} onClick={() => {
+      <RefreshButton disabled={loading} onClick={() => {
         setLoading(true)
         setMessage('')
         setReload(value => value + 1)
-      }}>Refresh status</Button>
+      }}>Refresh status</RefreshButton>
     </div>
     {editing && <EditDialog title="Configure HTTP monitor" busy={saving} close={() => setEditing(false)}>
       <form className="name-editor" onSubmit={event => void save(event)}>

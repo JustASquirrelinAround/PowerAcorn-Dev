@@ -592,7 +592,9 @@ body:has(.edit-dialog) [role=tabpanel] > .operation-feedback { display: none }
 
 .inbox-rules .action-row { justify-content: space-between; margin-top: 0 }
 .inbox-rules .action-row h2 { padding: 0 }
-.heading .refresh-button { margin: 0; gap: .45rem }
+.refresh-button { gap: .45rem }
+.heading .refresh-button { margin: 0 }
+.shutdown-status { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem }
 .diagnostic-summary .action-row { margin-bottom: .85rem }
 @media (max-width: 40rem) {
   .diagnostic-summary .action-row > * { width: 100%; justify-content: center }

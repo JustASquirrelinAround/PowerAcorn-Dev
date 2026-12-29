@@ -26,13 +26,16 @@ func messageParts(t *testing.T, raw []byte, event Message) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subject := "PowerAcorn - " + strings.ReplaceAll(event.Kind, "_", " ")
+	subject := strings.ReplaceAll(event.Kind, "_", " ")
+	if event.Kind == "shutdown_completed" {
+		subject = "Shutdown command accepted"
+	}
 	if strings.HasPrefix(event.Detail, "Manual test · ") {
-		subject = "PowerAcorn - Manual test - " + strings.ReplaceAll(event.Kind, "_", " ")
+		subject = "Manual test - " + subject
 	}
 	date, err := msg.Header.Date()
 	if err != nil || !date.Equal(event.At.Truncate(time.Second)) ||
-		msg.Header.Get("Subject") != subject ||
+		msg.Header.Get("Subject") != "PowerAcorn - "+subject ||
 		msg.Header.Get("Message-ID") != "<"+event.ID+"@poweracorn.local>" ||
 		msg.Header.Get("MIME-Version") != "1.0" {
 		t.Fatal("unexpected headers", msg.Header)
@@ -100,6 +103,18 @@ func TestNotificationEmail(t *testing.T) {
 		event             Message
 		plain, rich, omit []string
 	}{
+		{
+			event: Message{Kind: "shutdown_completed", Device: "rack", Target: "NAS", Detail: "Shutdown command completed."},
+			plain: []string{"Shutdown command accepted", "This does not confirm power is off."},
+			rich:  []string{"Shutdown command accepted", "This does not confirm power is off."},
+			omit:  []string{"completed", "Manual test"},
+		},
+		{
+			event: Message{Kind: "shutdown_completed", Device: "rack", Target: "NAS", Detail: "Manual test · Shutdown command completed."},
+			plain: []string{"Manual test · Shutdown command accepted."},
+			rich:  []string{"Manual shutdown test", "Manual test · Shutdown command accepted."},
+			omit:  []string{"completed"},
+		},
 		{
 			event: Message{Kind: "shutdown_uncertain", Device: "rack", Target: "NAS <2>", Detail: "Check device"},
 			plain: []string{"NAS <2>", "Check device"},

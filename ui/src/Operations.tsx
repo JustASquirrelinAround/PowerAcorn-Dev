@@ -189,7 +189,7 @@ export default function Operations({ title, telemetry, names, inventory, onResto
   return <>
     {title === 'Alerts' && !editor && <div className="heading"><h1>Alerts</h1></div>}
     {state.error && <div className="operation-feedback"><p role="alert" className="feedback-error">{state.error}</p>
-      <Button variant="ghost" type="button" className="text-action" disabled={busy} onClick={state.reload}>Reload settings</Button></div>}
+      <RefreshButton disabled={busy} onClick={state.reload}>Reload settings</RefreshButton></div>}
     {state.message && <Confirmation>{state.message}</Confirmation>}
     {state.loading && <p role="status"><Spinner aria-hidden="true" />Loading operations settings…</p>}
     {editor && state.current && title === 'Other devices' && <ProtectedDevices {...editor} telemetry={telemetry} ids={ids} revision={state.current.revision} />}

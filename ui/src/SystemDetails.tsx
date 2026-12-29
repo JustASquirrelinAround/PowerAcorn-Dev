@@ -1,7 +1,8 @@
+import RefreshButton from './RefreshButton'
 import { SystemInfo, Software, type AboutInfo } from './About'
 import type { Device, UPSNames } from './telemetry'
 import { UpdateSettings, type Updates } from './Updates'
-import { Button, Spinner } from '@radix-ui/themes'
+import { Spinner } from '@radix-ui/themes'
 import { Toggle } from './Fields'
 import Help from './Help'
 import Confirmation from './Confirmation'
@@ -72,11 +73,11 @@ export function MonitorAccessSettings({ onChanged }: { onChanged: (required: boo
     {saved && <Confirmation>Monitor access saved.</Confirmation>}
     {error && <>
       <p className="feedback-error" role="alert">{error}</p>
-      <Button variant="ghost" type="button" className="text-action" onClick={() => {
+      <RefreshButton onClick={() => {
         setError('')
         setCurrent(undefined)
         setReload(value => value + 1)
-      }}>Reload monitor access</Button>
+      }}>Reload monitor access</RefreshButton>
     </>}
   </section>
 }

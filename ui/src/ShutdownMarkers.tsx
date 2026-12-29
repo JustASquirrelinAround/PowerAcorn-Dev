@@ -59,7 +59,7 @@ export function thresholdLabel(value: Threshold, sentence = false) {
 function oneLabel({ trigger, limit }: Threshold, sentence: boolean) {
   switch (trigger) {
     case 'charge': return (sentence ? 'at ' : '') + limit + '% charge'
-    case 'runtime': return sentence ? 'at ' + limit + ' min remaining' : limit + ' min left'
+    case 'runtime': return (sentence ? 'at ' : '') + limit + ' min remaining'
     case 'time-on-battery': return 'after ' + limit + ' min on battery'
     case 'low-battery': return 'when the UPS reports low battery'
   }
@@ -78,7 +78,7 @@ export function ShutdownKey({ markers, chargeOnBar, runtimeOnBar }: {
         : markers.length === 1 ? 'device' : 'devices'}
     </span></h3>
     <ul>{other.map(marker => <li key={marker.name}>
-      <bdi>{marker.name}</bdi> · {thresholdLabel(marker)}
+      <bdi>{marker.name}</bdi> · Shuts down {thresholdLabel(marker, true)}
     </li>)}</ul>
   </section>
 }
