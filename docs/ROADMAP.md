@@ -2,7 +2,7 @@
 
 PowerAcorn is in public beta. The first stable release covers monitoring, native NUT protection for the server, SSH shutdown for other devices and email alerts on a private network. See [known limits](INSTALL.md#known-limits) and the [published release history](https://github.com/JustASquirrelinAround/PowerAcorn/releases) for what ships today.
 
-## Build 46 (in development)
+## Build 46
 
 - Show charge margin warnings below 10 percentage points and highlight gaps under five. Keep the existing suggested settings.
 - Offer [automatic power recovery](NATIVE-PROTECTION.md#automatic-power-recovery) on eligible single-supply installations. Leave it off by default and record the outcome of the NUT request separately from a physical restart.
