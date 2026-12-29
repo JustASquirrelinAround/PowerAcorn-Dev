@@ -3272,8 +3272,14 @@ test('monitor distinguishes shutdown readiness from fresh readings', async ({ pa
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await snapshot(page, { source: 'nut', quality: 'fresh', sampledAt: new Date().toISOString(),
     devices: [{ id: 'rack', state: 'online', flags: 'OL' }] })
-  for (const [value, label] of [[undefined, 'Unknown'], [active, 'On'], [{ ...active, nativePending: true }, 'Needs review'],
-    [{ ...active, logins: 0 }, 'Needs review'], [{ setup: 'clear', monitor: 'inactive' }, 'Off']] as const) {
+  for (const [value, label, message] of [
+    [undefined, 'Unknown', 'Couldn’t verify server protection.'],
+    [active, 'On', 'This server is set to shut down when Server rack UPS runs low.'],
+    [{ ...active, supply: undefined }, 'On', 'Server protection is on. The server’s UPS is unknown.'],
+    [{ ...active, nativePending: true }, 'Needs review', ''],
+    [{ ...active, logins: 0 }, 'Needs review', 'Server protection needs review. This server uses Server rack UPS.'],
+    [{ setup: 'clear', monitor: 'inactive' }, 'Off', 'Server protection is off.'],
+  ] as const) {
     setup = value
     await click('Shutdown')
     await expect(page.getByRole('heading', { name: 'Server protection · ' + label, exact: true })).toBeVisible()
@@ -3284,7 +3290,7 @@ test('monitor distinguishes shutdown readiness from fresh readings', async ({ pa
       await expect(page.getByRole('button', { name: 'Review server protection' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Resume UPS setup' })).toHaveCount(0)
     } else {
-      await expect(page.getByText('Server protection · ' + label)).toBeVisible()
+      await expect(page.locator('.server-supply')).toHaveText(message)
     }
   }
   await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { settings: { batteries: {} } } }))
@@ -3362,6 +3368,10 @@ test('setup checklist reflects each UPS and can be hidden and restored in Prefer
   const trigger = page.getByRole('button', { name: 'Setup checklist', exact: true })
   const tasks = page.getByRole('region', { name: 'Setup progress' })
   await expect(trigger).toBeVisible()
+  const protection = page.locator('.server-supply')
+  const message = 'This server is set to shut down when Server rack UPS runs low.'
+  await expect(protection).toHaveText(message)
+  await page.screenshot({ path: info.outputPath('monitor-protection.png') })
   expect(checks).toBe(0)
   await trigger.press('Enter')
   await expect(tasks).toContainText('4 of 4 complete')
@@ -3369,7 +3379,7 @@ test('setup checklist reflects each UPS and can be hidden and restored in Prefer
   await page.screenshot({ path: info.outputPath('setup-complete.png') })
   await page.getByRole('button', { name: /Office UPS/ }).click()
   await expect(tasks).toContainText('3 of 4 complete')
-  await expect(page.getByText('Server UPS · Server rack UPS', { exact: true })).toBeVisible()
+  await expect(protection).toHaveText(message)
   await expect(tasks).toContainText('Server protection · Server rack UPS')
   await expect(tasks.getByRole('button', { name: 'Battery service dates Review due' })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 820 })
@@ -3383,7 +3393,8 @@ test('setup checklist reflects each UPS and can be hidden and restored in Prefer
   await page.reload()
   await page.waitForFunction(() => Boolean(document.body.dataset.fixtureStream))
   await readings()
-  await expect(page.getByText('Server protection · On')).toBeVisible()
+  await expect(protection).toHaveText(message)
+  await page.screenshot({ path: info.outputPath('monitor-protection-mobile.png') })
   await expect(trigger).toHaveCount(0)
   expect(checks).toBe(1)
   await page.setViewportSize({ width: 1280, height: 900 })

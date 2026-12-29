@@ -45,6 +45,19 @@ export function useShutdownStatus(enabled = true) {
   } }
 }
 
+function ProtectionMessage({ state, supply }: { state: string; supply?: string }) {
+  if (state === 'Checking…') return <>Checking server protection…</>
+  if (state === 'On') return supply
+    ? <>This server is set to shut down when <strong><bdi>{supply}</bdi></strong> runs low.</>
+    : <>Server protection is on. The server’s UPS is unknown.</>
+
+  return <>
+    {state === 'Off' ? 'Server protection is off.' : state === 'Needs review'
+      ? 'Server protection needs review.' : 'Couldn’t verify server protection.'}
+    {supply && <> This server uses <strong><bdi>{supply}</bdi></strong>.</>}
+  </>
+}
+
 export function ProtectionSummary({ navigate, ups, names, status }: {
   navigate: Navigate; ups?: string; names: UPSNames; status: ReturnType<typeof useShutdownStatus>
 }) {
@@ -61,18 +74,17 @@ export function ProtectionSummary({ navigate, ups, names, status }: {
     </Button>
   </section>
   if (!ups) return null
-  const supply = health?.supply ? supplyLabel(health.supply, names) : health?.monitor === 'active' ? 'Unknown' : ''
+  const supply = health?.supply ? supplyLabel(health.supply, names) : ''
   return <Collapsible.Root className="setup-summary">
     <div>
-      <span>Server protection · <strong>{state}</strong></span>
-      {supply && <span className="server-supply">Server UPS · {supply}</span>}
+      <span className="server-supply"><ProtectionMessage state={state} supply={supply} /></span>
       <Button ref={shortcut} variant="ghost" className="text-action" onClick={() => navigate('This server')}>
         {state === 'Off' ? 'Set up' : 'Review'}
       </Button>
       {visible && <Collapsible.Trigger>Setup checklist<ChevronRightIcon aria-hidden="true" /></Collapsible.Trigger>}
     </div>
     {visible && <Collapsible.Content>
-      <SetupTasks navigate={navigate} shutdown={state} ups={ups} name={displayName(ups, names)} supply={supply} hide={() => {
+      <SetupTasks navigate={navigate} shutdown={state} ups={ups} name={displayName(ups, names)} supply={supply || (health?.monitor === 'active' ? 'Unknown' : '')} hide={() => {
         change(false)
         shortcut.current?.focus({ preventScroll: true })
         toast.success('Checklist hidden. Show it again in Settings → Preferences.')
