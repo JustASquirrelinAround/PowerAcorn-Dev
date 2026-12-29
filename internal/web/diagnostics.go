@@ -7,6 +7,7 @@ import (
 
 	"poweracorn/internal/buildinfo"
 	"poweracorn/internal/history"
+	"poweracorn/internal/protection"
 	"poweracorn/internal/setup"
 )
 
@@ -14,11 +15,12 @@ const diagnosticsPath = "/api/v1/diagnostics/status"
 const buildInfoPath = "/api/v1/system/build"
 
 type diagnosticsStatus struct {
-	Automation         string         `json:"automation"`
-	History            string         `json:"history"`
-	Setup              *setup.Health  `json:"setup,omitempty"`
-	CertificateExpires time.Time      `json:"certificateExpires,omitzero"`
-	Build              buildinfo.Info `json:"build"`
+	Recovery           *protection.RecoveryState `json:"powerRecovery,omitempty"`
+	Automation         string                    `json:"automation"`
+	History            string                    `json:"history"`
+	Setup              *setup.Health             `json:"setup,omitempty"`
+	CertificateExpires time.Time                 `json:"certificateExpires,omitzero"`
+	Build              buildinfo.Info            `json:"build"`
 }
 
 func (s *Server) buildInfo(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +71,19 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	} else {
 		setupResult <- nil
 	}
-	for historyResult != nil || setupResult != nil {
+	var recoveryResult chan *protection.RecoveryState
+	if s.DeviceControl != nil {
+		result := make(chan *protection.RecoveryState, 1)
+		recoveryResult = result
+		go func() {
+			state, err := s.DeviceControl(ctx, protection.Request{Action: protection.RecoveryStatus})
+			if err != nil {
+				state.Recovery = nil
+			}
+			result <- state.Recovery
+		}()
+	}
+	for historyResult != nil || setupResult != nil || recoveryResult != nil {
 		select {
 		case state := <-historyResult:
 			switch state {
@@ -77,6 +91,8 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 				status.Automation, status.History = "reachable", state
 			}
 			historyResult = nil
+		case status.Recovery = <-recoveryResult:
+			recoveryResult = nil
 		case status.Setup = <-setupResult:
 			setupResult = nil
 		case <-ctx.Done():

@@ -215,6 +215,12 @@ func (s *Store) send(ctx context.Context, j *Journal, now time.Time) error {
 
 func (s *Store) selected(ctx context.Context, tx *sql.Tx, event Event) (bool, error) {
 	r := s.mail.current.route
+	switch event.Kind {
+	case RecoveryCancelled, RecoveryRequested:
+		if r == nil {
+			return false, nil
+		}
+	}
 	// Existing local relays must not start sending new availability mail.
 	if r == nil && (event.Kind == DeviceDown || event.Kind == DeviceBack || event.Kind == AllBack || event.Kind == StillDown) {
 		return false, nil
@@ -226,7 +232,7 @@ func (s *Store) selected(ctx context.Context, tx *sql.Tx, event Event) (bool, er
 		return false, nil
 	}
 	// Distinct devices may finish on the same UPS within seconds.
-	if event.Kind == AllBack || event.Kind == StillDown || event.Target != "" || event.Kind == BatteryReview || event.Kind == SelfTest || r.Cooldown == 0 {
+	if event.Kind == RecoveryScheduled || event.Kind == RecoveryFailed || event.Kind == AllBack || event.Kind == StillDown || event.Target != "" || event.Kind == BatteryReview || event.Kind == SelfTest || r.Cooldown == 0 {
 		return true, nil
 	}
 	// Check the last matching pair, including reversals excluded by route filters.

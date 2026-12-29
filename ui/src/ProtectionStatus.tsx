@@ -1,3 +1,4 @@
+import PowerRecovery, { RecoveryStatus, type Recovery } from './PowerRecovery'
 import Help from './Help'
 import { pendingSetup } from './SetupRecovery'
 import { Button } from '@radix-ui/themes'
@@ -16,6 +17,7 @@ type Health = ServiceStatus['setup']
 type Navigate = (section: string) => void
 
 export function useShutdownStatus(enabled = true) {
+  const [power, setPower] = useState<Recovery>()
   const [health, setHealth] = useState<Health>()
   const [checking, setChecking] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -32,13 +34,14 @@ export function useShutdownStatus(enabled = true) {
       window.clearTimeout(timeout)
       if (stopped) return
       setHealth(result?.setup)
+      if (result?.powerRecovery) setPower(result.powerRecovery)
       setChecking(false)
-      timer = window.setTimeout(refresh, 60000)
+      timer = window.setTimeout(refresh, result?.powerRecovery?.enabled ? 10000 : 60000)
     }
     void refresh()
     return () => { stopped = true; request.abort(); window.clearTimeout(timer) }
   }, [revision, enabled])
-  return { health, state: checking ? 'Checking…' : shutdownState(health), refresh: () => {
+  return { health, power, changed: (value: Recovery) => { setPower(value); setRevision(n => n + 1) }, state: checking ? 'Checking…' : shutdownState(health), refresh: () => {
     setChecking(true)
     setHealth(undefined)
     setRevision(value => value + 1)
@@ -73,7 +76,7 @@ export function ProtectionSummary({ navigate, ups, names, status }: {
       {pending ? 'Resume UPS setup' : 'Review server protection'}
     </Button>
   </section>
-  if (!ups) return null
+  if (!ups && !status.power?.enabled) return null
   const supply = health?.supply ? supplyLabel(health.supply, names) : ''
   return <Collapsible.Root className="setup-summary">
     <div>
@@ -81,9 +84,11 @@ export function ProtectionSummary({ navigate, ups, names, status }: {
       <Button ref={shortcut} variant="ghost" className="text-action" onClick={() => navigate('This server')}>
         {state === 'Off' ? 'Set up' : 'Review'}
       </Button>
-      {visible && <Collapsible.Trigger>Setup checklist<ChevronRightIcon aria-hidden="true" /></Collapsible.Trigger>}
+      {visible && ups && <Collapsible.Trigger>Setup checklist<ChevronRightIcon aria-hidden="true" /></Collapsible.Trigger>}
     </div>
-    {visible && <Collapsible.Content>
+    {status.power?.enabled && <p role="status"><RecoveryStatus value={status.power}
+      available={!!health?.powerRecovery && health.supply === status.power.ups} /></p>}
+    {visible && ups && <Collapsible.Content>
       <SetupTasks navigate={navigate} shutdown={state} ups={ups} name={displayName(ups, names)} supply={supply || (health?.monitor === 'active' ? 'Unknown' : '')} hide={() => {
         change(false)
         shortcut.current?.focus({ preventScroll: true })
@@ -99,7 +104,7 @@ function supplyLabel(id: string, names: UPSNames) {
 }
 
 export function ShutdownPage({ names, navigate }: { names: UPSNames; navigate: Navigate }) {
-  const { state, health, refresh } = useShutdownStatus()
+  const { state, health, refresh, power, changed } = useShutdownStatus()
   const [open, setOpen] = useState(false)
   const [retiring, setRetiring] = useState<string>()
   const [sharing, setSharing] = useState(false)
@@ -136,6 +141,8 @@ export function ShutdownPage({ names, navigate }: { names: UPSNames; navigate: N
       </Help>
       {health?.supply && <ShutdownHelp />}
     </section>
+    {power && <PowerRecovery names={names} value={power} changed={changed}
+      supply={state === 'On' && health?.powerRecovery ? health.supply : undefined} />}
     {retiring && <RetireMonitor supply={retiring} name={displayName(retiring, names)} close={() => setRetiring(undefined)}
       saved={message => { setRetiring(undefined); refresh(); toast.success(message) }} />}
     {sharing && health?.supply && <Secondary ups={health.supply} close={() => setSharing(false)} />}

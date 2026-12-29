@@ -1,5 +1,9 @@
 import type { Threshold } from './operations'
 export const eventNames = {
+  recovery_scheduled: 'Power recovery scheduled',
+  recovery_requested: 'Power recovery requested',
+  recovery_cancelled: 'Power recovery canceled',
+  recovery_failed: 'Power recovery needs attention',
   device_unreachable: "Device unreachable",
   device_back_online: "Device back online",
   devices_recovered: "All protected devices reachable after power returns",

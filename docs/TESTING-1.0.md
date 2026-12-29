@@ -72,6 +72,8 @@ Record the time of battery operation, each threshold crossing, each observed pow
 - [ ] Measure each device locally from dispatch to actual power-off. Use the same time reference as the server. If either time is missing, leave the duration unknown. A successful SSH reply or a lost ping cannot establish power-off.
 - [ ] With **Utility power restored** selected, check for one email after monitoring resumes. Compare its observation time with History. Record SMTP acceptance and inbox receipt separately. Check any selected device recovery notices separately.
 - [ ] Export **History → Readings** for each UPS using **24 hours** as soon as possible after the test. Save **Events**, **Shutdowns** and **Outages** too. Export within 24 hours and before further tests. Only the newest 720 extra readings per UPS are kept, so a long outage can replace earlier samples sooner.
+- [ ] Verify recovery is off on install and upgrade. Use injected fakes to exercise stable power, interruptions, cancellation, late replies, low battery, missing commands, changed plans, failed handoff, service restart and host reboot. Confirm a canceled notice is removed from the email queue.
+- [ ] Only with separate owner approval on isolated, expendable loads, verify the distribution’s final NUT hook, output interruption on restored utility power, server startup and restart of each protected device. Record model, firmware, NUT version, delays, time of handoff and actual results. A successful SSH response or NUT request alone leaves this open.
 - [ ] Check a second outage can trigger protection again. Use the simulated fixtures for failed logins, interrupted delivery and clock changes.
 
 ## Release decision

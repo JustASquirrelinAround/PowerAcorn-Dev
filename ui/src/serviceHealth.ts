@@ -1,3 +1,4 @@
+import type { Recovery } from './PowerRecovery'
 import type { ConfigurationStatus } from './SetupRecovery'
 import type { BuildInfo } from './SystemDetails'
 
@@ -6,7 +7,8 @@ export type ServiceStatus = {
   history: string
   build?: BuildInfo
   certificateExpires?: string
-  setup?: ConfigurationStatus & { setup: string; server: string; monitor: string; monitorBoot?: string; primary?: string; supply?: string; logins?: number; serverBoot?: string; drivers?: { id: string; state: string; boot: string }[] }
+  powerRecovery?: Recovery
+  setup?: ConfigurationStatus & { powerRecovery?: boolean; setup: string; server: string; monitor: string; monitorBoot?: string; primary?: string; supply?: string; logins?: number; serverBoot?: string; drivers?: { id: string; state: string; boot: string }[] }
 }
 
 const serviceStates = {

@@ -187,3 +187,46 @@ func TestRecoveryMailAfterRestart(t *testing.T) {
 		})
 	}
 }
+
+func TestPowerReturnMail(t *testing.T) {
+	ctx := t.Context()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "events.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err = s.prepareMail(ctx, "local"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	save := func(key, kind string) {
+		now = now.Add(time.Second)
+		if err := s.save(ctx, []Event{{key: key, At: now, Device: "rack", Kind: kind, Detail: "Check the UPS."}}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("1", RecoveryScheduled)
+	save("2", RecoveryCancelled)
+	save("3", RecoveryScheduled)
+	var sent []string
+	send := func(_ context.Context, m relay.Message) string {
+		sent = append(sent, m.Kind)
+		if m.Detail != "Check the UPS." {
+			t.Fatal(m.Detail)
+		}
+		if m.Kind == RecoveryScheduled {
+			save("4", RecoveryFailed)
+			return relay.Retry
+		}
+		return relay.Accepted
+	}
+	for range 3 {
+		now = now.Add(2 * time.Minute)
+		if err := s.deliver(ctx, now, send); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sent) != 2 || sent[0] != RecoveryScheduled || sent[1] != RecoveryFailed {
+		t.Fatal(sent)
+	}
+}

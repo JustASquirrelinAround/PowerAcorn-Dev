@@ -202,7 +202,7 @@ func serveAutomation(ctx context.Context, webUID uint32, m *monitor.Monitor, liv
 		defer func() { <-historyDone }()
 		vault = sshcheck.OpenVault("/var/lib/poweracorn-automation")
 		var detach func()
-		control, keys, detach = devices.Attach(pollContext, m, vault, &journal)
+		control, keys, detach = devices.Attach(pollContext, m, vault, &journal, ipc.RequestReturn)
 		defer detach()
 	}
 	go func() {
@@ -330,7 +330,11 @@ func run(ctx context.Context, args []string) error {
 		if webUID == 0 {
 			return errors.New("web account must be unprivileged")
 		}
-		return ipc.ServeSetup(ctx, webUID, setup.Production().Handle)
+		automationUID, err := uid("poweracorn-automation")
+		if err != nil {
+			return err
+		}
+		return ipc.ServeSetup(ctx, webUID, automationUID, setup.Production())
 	}
 	if args[0] == "provision" {
 		if os.Geteuid() != 0 || len(args) != 2 {

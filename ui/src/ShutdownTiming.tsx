@@ -76,9 +76,9 @@ export function TimingDetails({ device }: { device?: Device }) {
   </section>
 }
 
-// Use the network equipment margins as the minimum head start for any plan.
+// Warning boundaries are independent of the more conservative setup suggestions.
 const runtimeMargin = 5
-const chargeMargin = 15
+const chargeMargin = 10
 
 type TimingProps = PowerSource & { value: Threshold }
 
@@ -87,6 +87,7 @@ function timingAdvice(props: TimingProps) {
   const { charge, warning, seconds, caution } = limits(device)
   const plan = conditions(props.value)
   const reasons: string[] = []
+  let chargeRisk = ''
   const suggestions = new Set<'runtime' | 'charge'>()
   const runtimePlan = plan.some(c => c.trigger === 'runtime')
   const chargePlan = plan.some(c => c.trigger === 'charge')
@@ -101,6 +102,7 @@ function timingAdvice(props: TimingProps) {
       suggestions.add('runtime')
     }
     if (trigger === 'charge' && caution > 0 && limit < caution + chargeMargin) {
+      chargeRisk = limit - caution < 5 ? 'Very little shutdown time' : 'Limited shutdown time'
       reasons.push(`Shutdown at ${limit}%. The UPS ${warning === caution ? 'charge warning' : 'low charge limit'} is ${caution}%.`)
       suggestions.add('charge')
     }
@@ -115,11 +117,11 @@ function timingAdvice(props: TimingProps) {
     {suggestCharge && <p>The UPS reports a {warning === caution ? 'charge warning' : 'low charge limit'} of {caution}%.
       Runtime can drop quickly. {plan.length === 1 ? 'Consider adding battery charge as a second condition.' : 'Consider using battery charge for one of the two conditions.'}</p>}
   </>
-  return { device, charge, warning, seconds, runtimePlan, reasons, suggestions, advice: littleTime || suggestCharge ? advice : null }
+  return { device, charge, warning, seconds, runtimePlan, chargeRisk, reasons, suggestions, advice: littleTime || suggestCharge ? advice : null }
 }
 
 export function TimingReview(props: TimingProps & { router: boolean }) {
-  const { advice, reasons, suggestions, device } = timingAdvice(props)
+  const { advice, reasons, suggestions, device, chargeRisk } = timingAdvice(props)
   if (!advice) return null
   const { seconds, caution } = limits(device)
   const alternatives: string[] = []
@@ -131,7 +133,8 @@ export function TimingReview(props: TimingProps & { router: boolean }) {
     if (trigger === 'charge' && limit >= caution + chargeMargin)
       alternatives.push(limit + '% charge')
   }
-  return <div className="device-result timing-review">
+  return <div className="device-result timing-review" data-urgent={chargeRisk === 'Very little shutdown time'}>
+    {chargeRisk && <strong>{chargeRisk}</strong>}
     <p>{reasons.join(' ')}</p>
     {alternatives.length > 0 && <p><strong>Consider shutting down at {alternatives.join(' or ')}.</strong></p>}
     <Help title="Review shutdown timing">{advice}</Help>
@@ -139,7 +142,7 @@ export function TimingReview(props: TimingProps & { router: boolean }) {
 }
 
 export function TimingWarning(props: TimingProps) {
-  const { device, charge, warning, seconds, runtimePlan, advice } = timingAdvice(props)
+  const { device, charge, warning, seconds, runtimePlan, advice, chargeRisk } = timingAdvice(props)
   const notice = delayWarning(device)
   const summary = [
     seconds != null && 'Low runtime ' + runtime(seconds),
@@ -149,7 +152,8 @@ export function TimingWarning(props: TimingProps) {
   return <>
     <small>{summary.length ? summary.join(' · ') : 'Low battery limits unavailable. Allow extra time for shutdown.'}</small>
     {runtimePlan && <small>Runtime can drop quickly under heavy load. A minute on the display can pass in seconds.</small>}
-    {(advice || notice) && <div role="status" className="caution">
+    {(advice || notice) && <div role="status" className={chargeRisk === 'Very little shutdown time' ? 'feedback-error' : 'caution'}>
+      {chargeRisk && <strong>{chargeRisk}</strong>}
       {advice}
       {notice && <p>{notice}</p>}
     </div>}
@@ -166,7 +170,7 @@ export function thresholdFrom(fields: FormData): Threshold {
 function suggested(trigger: Trigger, device: Device | undefined, router: boolean) {
   const { caution, seconds } = limits(device)
   switch (trigger) {
-    case 'charge': return Math.min(100, Math.ceil(Math.max(20, caution)) + (router ? chargeMargin : 25))
+    case 'charge': return Math.min(100, Math.ceil(Math.max(20, caution)) + (router ? 15 : 25))
     case 'runtime': return Math.min(120, Math.ceil((seconds ?? 300) / 60) + (router ? runtimeMargin : 10))
     case 'time-on-battery': return 5
     case 'low-battery': return 0

@@ -57,18 +57,22 @@ type device struct {
 }
 
 type manager struct {
-	testMu      sync.Mutex // Never queue a second manual test behind a slow login.
-	mu          sync.Mutex
-	db          *sql.DB
-	devices     map[string]*device
-	held        map[string]string // switched off after delivery, until utility returns
-	snapshot    func() monitor.Snapshot
-	now         func() time.Time
-	vault       credentialStore
-	send        sender
-	report      func(context.Context, string, string, string, string, string)
-	reportTimed func(context.Context, string, string, string, string, string, history.ShutdownTiming)
-	jobs        sync.WaitGroup
+	recovery      powerReturn
+	boot          string
+	returnBusy    bool
+	requestReturn func(context.Context, string) bool
+	testMu        sync.Mutex // Never queue a second manual test behind a slow login.
+	mu            sync.Mutex
+	db            *sql.DB
+	devices       map[string]*device
+	held          map[string]string // switched off after delivery, until utility returns
+	snapshot      func() monitor.Snapshot
+	now           func() time.Time
+	vault         credentialStore
+	send          sender
+	report        func(context.Context, string, string, string, string, string)
+	reportTimed   func(context.Context, string, string, string, string, string, history.ShutdownTiming)
+	jobs          sync.WaitGroup
 }
 
 type credentialStore interface {
@@ -78,7 +82,7 @@ type credentialStore interface {
 
 type sender func(context.Context, record, func() bool) string
 
-func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal *history.Journal) (protection.Service, func(context.Context, sshcheck.KeyRequest) sshcheck.KeyReply, func()) {
+func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal *history.Journal, requestReturn func(context.Context, string) bool) (protection.Service, func(context.Context, sshcheck.KeyRequest) sshcheck.KeyReply, func()) {
 	db, err := sql.Open("sqlite3", "file:/var/lib/poweracorn-automation/devices.db?_pragma=synchronous(FULL)")
 	a := &manager{db: db, snapshot: m.Snapshot, now: time.Now, vault: v}
 	if err == nil {
@@ -94,6 +98,7 @@ func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal 
 			return protection.Status{}, unavailable
 		}, v.Handle, func() {}
 	}
+	a.requestReturn = requestReturn
 	a.send = a.deliver
 	a.report = journal.Shutdown
 	a.reportTimed = journal.TimedShutdown
@@ -118,6 +123,11 @@ func Attach(ctx context.Context, m *monitor.Monitor, v *sshcheck.Vault, journal 
 
 func (a *manager) load(ctx context.Context) error {
 	a.devices = map[string]*device{}
+	if err := a.loadReturn(ctx); err != nil {
+		// An optional feature must not prevent normal device protection.
+		a.boot = ""
+		log.Print("Automatic power recovery unavailable")
+	}
 	if _, err := a.db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS devices(name TEXT PRIMARY KEY, data BLOB NOT NULL)"); err != nil {
 		return err
 	}
@@ -212,6 +222,15 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch q.Action {
+	case protection.SetRecovery:
+		if err := a.setReturn(ctx, *q.Recovery); err != nil {
+			return r, err
+		}
+		fallthrough
+	case protection.RecoveryStatus:
+		state := a.recovery.RecoveryState
+		r.Recovery = &state
+		return r, nil
 	case protection.Devices:
 	case protection.SyncRouter:
 		p := *q.Device
@@ -295,6 +314,13 @@ func (a *manager) control(ctx context.Context, q protection.Request) (protection
 			return r, err
 		}
 	case "reset":
+		if a.recovery.Enabled {
+			disabled := a.recovery.RecoverySettings
+			disabled.Enabled = false
+			if err := a.setReturn(ctx, disabled); err != nil {
+				return r, err
+			}
+		}
 		names := make([]string, 0, len(a.devices))
 		for name := range a.devices {
 			names = append(names, name)
@@ -358,6 +384,7 @@ func (a *manager) observe(ctx context.Context) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.snapshot()
+	a.observeReturn(ctx, s)
 	type candidate struct {
 		d       *device
 		reading monitor.Device
@@ -484,6 +511,7 @@ func (a *manager) observe(ctx context.Context) {
 		if d.cancelProbe != nil {
 			d.cancelProbe()
 		}
+		a.newAttempt(ctx, d.Plan)
 		d.sending = true
 		a.jobs.Add(1)
 		go a.attempt(ctx, d, d.record, v, s.Sampled, d.due)
@@ -595,6 +623,7 @@ func (a *manager) testShutdown(ctx context.Context, plan protection.DevicePlan) 
 // Persist an uncertain result before the request so a crash cannot replay it.
 func (a *manager) attempt(ctx context.Context, d *device, r record, before monitor.Device, sampled time.Time, timing history.ShutdownTiming) {
 	defer a.jobs.Done()
+	var eligible bool
 	claim := func() bool {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -604,6 +633,7 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 		fresh := func() bool {
 			s := a.snapshot()
 			v := a.reading(s, r.Plan.UPS)
+			eligible = a.recovery.Enabled && a.recovery.UPS == r.Plan.UPS && !nativePriority(v) && !nativePriority(before)
 			return ctx.Err() == nil && (s.Sampled.Equal(sampled) || v.SameBatteryRun(before)) && r.Plan.Threshold.Met(v, d.Elapsed)
 		}
 		if !fresh() {
@@ -649,6 +679,9 @@ func (a *manager) attempt(ctx context.Context, d *device, r record, before monit
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	d.sending = false
+	if eligible && result == completed && d.Attempted && !timing.Dispatch.IsZero() && ctx.Err() == nil && !nativePriority(a.reading(a.snapshot(), r.Plan.UPS)) {
+		a.accepted(ctx, r.Plan)
+	}
 	if result == "" || a.devices[r.Plan.Name] != d || ctx.Err() != nil {
 		// An edit or a return to utility power can cancel a login in flight.
 		// Report only if the command might already have been dispatched.

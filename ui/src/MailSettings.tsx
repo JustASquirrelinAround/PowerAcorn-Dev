@@ -14,7 +14,7 @@ const providers = [
   { name: 'Gmail', host: 'smtp.gmail.com', port: '587' },
   { name: 'Outlook.com', host: 'smtp-mail.outlook.com', port: '587' },
 ]
-const initialEvents = ['on_battery', 'low_battery', 'utility_restored', 'communication_lost', 'battery_review', 'shutdown_failed', 'shutdown_uncertain']
+const initialEvents = ['on_battery', 'low_battery', 'utility_restored', 'communication_lost', 'battery_review', 'shutdown_failed', 'shutdown_uncertain', 'recovery_scheduled', 'recovery_failed']
 
 export const mailPath = '/api/v1/notifications/mail'
 export type Route = {

@@ -37,6 +37,8 @@ The Go executable embeds the React and TypeScript dashboard. On an installed ser
 
 Automatic remote shutdown requires fresh on-battery readings that meet the device’s threshold. A restart or lost connection can’t trigger it. Once a command may have reached the device, PowerAcorn won’t send it again during that outage. See [how the outage logic works](docs/ARCHITECTURE.md#outage-state-machine) and the [safety rules](docs/SECURITY.md).
 
+If utility power returns after SSH shutdown, some devices stay off because their outlets never lost power. [Automatic power recovery](docs/NATIVE-PROTECTION.md#automatic-power-recovery) can ask NUT to shut down the server and restart the UPS output on compatible installations. It starts off. Confirm the hardware behavior before using it.
+
 Choose a threshold that gives each device time to shut down before NUT stops this server. PowerAcorn never sends an SSH shutdown in response to NUT’s forced shutdown flag (FSD). Allow extra time for a router or switch that other devices depend on.
 
 **Shutdown → Other devices → Test shutdown** lets an administrator send the saved SSH command once while the UPS is on utility power. This can turn the device off immediately. Use **Test connection** for a read-only check. See [testing a device](docs/INSTALL.md#test-a-real-shutdown).

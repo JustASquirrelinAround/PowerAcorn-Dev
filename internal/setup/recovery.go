@@ -21,6 +21,7 @@ const (
 )
 
 type Health struct {
+	PowerRecovery bool           `json:"powerRecovery,omitempty"`
 	ChangePending string         `json:"changePending,omitempty"`
 	ResetPending  bool           `json:"resetPending,omitempty"`
 	NativePending bool           `json:"nativePending,omitempty"`
@@ -190,6 +191,7 @@ func (s Service) health(ctx context.Context, intent *setupIntent, journalErr err
 		result.Additional = intent.Additional.ids()
 	} else {
 		result.Health.Configuration, result.Health.ChangedFiles = s.configurationStatus()
+		result.Health.PowerRecovery = s.supportsReturn(ctx, result.Health)
 	}
 	return result
 }

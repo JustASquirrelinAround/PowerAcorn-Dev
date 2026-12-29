@@ -105,3 +105,59 @@ func TestSetupUpgradeExclusion(t *testing.T) {
 		t.Fatal("still locked")
 	}
 }
+
+func TestPowerReturnPeerAndExpiry(t *testing.T) {
+	uid := uint32(os.Getuid())
+	const id = "pine-meadow-62451251"
+	for _, tc := range []struct {
+		name  string
+		peer  uint32
+		left  time.Duration
+		extra string
+		ok    bool
+	}{
+		{"automation", uid, 4 * time.Second, "", true},
+		{"web", uid + 1, 4 * time.Second, "", false},
+		{"expired", uid, -time.Second, "", false},
+		{"queued", uid, time.Minute, "", false},
+		{"command injection", uid, time.Second, `,"command":"load.off"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr := &net.UnixAddr{Name: filepath.Join(shortSocketDir(t), "r"), Net: "unixpacket"}
+			listener, err := net.ListenUnix("unixpacket", addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			client, err := net.DialUnix("unixpacket", nil, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			peer, err := listener.AcceptUnix()
+			if err != nil {
+				t.Fatal(err)
+			}
+			packet, err := json.Marshal(returnRequest{id, time.Now().Add(tc.left)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = client.Write([]byte(strings.TrimSuffix(string(packet), "}") + tc.extra + "}")); err != nil {
+				t.Fatal(err)
+			}
+			called := false
+			serveReturnRequest(t.Context(), peer, tc.peer, func(ctx context.Context, ups string) bool {
+				if _, ok := ctx.Deadline(); !ok || ups != id {
+					t.Fatal(ups)
+				}
+				called = true
+				return true
+			})
+			var buf [32]byte
+			n, _ := client.Read(buf[:])
+			if called != tc.ok || (string(buf[:n]) == "accepted") != tc.ok {
+				t.Fatal(called, n)
+			}
+		})
+	}
+}

@@ -61,6 +61,7 @@ type Request struct {
 }
 
 type Service struct {
+	requestFSD           func(context.Context) error
 	shareSupported       func() bool
 	shareAddress         func(string) bool
 	InspectUPS           func(context.Context, string) (*Capabilities, error)
@@ -88,7 +89,7 @@ func Production() Service {
 	tempfiles.SweepNative("/var/lib/poweracorn-setup")
 	tempfiles.Sweep(directory, ".poweracorn-setup-")
 	tempfiles.Sweep("/var/lib/poweracorn-setup", ".pending-usb-", ".managed-files-")
-	return Service{shareSupported: supportsOptionalListener, shareAddress: supportedShareAddress, InspectUPS: localCapabilities, Approvals: sshcheck.HostApprovals(), Logins: localLogins, TrustedGroup: func(gid int) bool {
+	return Service{requestFSD: nativeReturn(), shareSupported: supportsOptionalListener, shareAddress: supportedShareAddress, InspectUPS: localCapabilities, Approvals: sshcheck.HostApprovals(), Logins: localLogins, TrustedGroup: func(gid int) bool {
 		g, e := user.LookupGroup(group)
 		return e == nil && g.Gid == strconv.Itoa(gid)
 	}, Config: directory, USB: "/sys/bus/usb/devices", Backups: "/var/lib/poweracorn-setup",

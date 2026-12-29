@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"sync"
 	"syscall"
 	"time"
 
@@ -14,16 +15,109 @@ import (
 
 const SetupSocket = "/run/poweracorn-setup/setup.sock"
 
-func ServeSetup(ctx context.Context, webUID uint32, handle func(context.Context, setup.Request) setup.Result) error {
-	listener, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: SetupSocket, Net: "unixpacket"})
+const returnSocket = "/run/poweracorn-setup/return.sock"
+
+func ServeSetup(parent context.Context, webUID, automationUID uint32, svc setup.Service) error {
+	if automationUID == 0 || automationUID == webUID || webUID == 0 {
+		return errors.New("separate service accounts required")
+	}
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	var lock sync.RWMutex
+	done := make(chan error, 1)
+	go func() {
+		done <- serveLocal(ctx, returnSocket, automationUID, func(conn *net.UnixConn) {
+			serveReturnRequest(ctx, conn, automationUID, func(op context.Context, id string) bool {
+				// Read-only dashboard polls can overlap this check. Never
+				// queue a shutdown behind a setup or configuration change.
+				if !lock.TryRLock() {
+					return false
+				}
+				defer lock.RUnlock()
+				result := withSetupLock(svc.Backups, func() setup.Result {
+					return setup.Result{Ready: svc.RequestReturn(op, id)}
+				})
+				return result.Ready
+			})
+		})
+		stop()
+	}()
+	err := serveLocal(ctx, SetupSocket, webUID, func(conn *net.UnixConn) {
+		serveSetupRequest(ctx, conn, webUID, func(operation context.Context, request setup.Request) setup.Result {
+			if request.Operation == setup.SetupStatus {
+				lock.RLock()
+				defer lock.RUnlock()
+			} else {
+				lock.Lock()
+				defer lock.Unlock()
+			}
+			return withSetupLock(svc.Backups, func() setup.Result { return svc.Handle(operation, request) })
+		})
+	})
+	stop()
+	return errors.Join(err, <-done)
+}
+
+func serveReturnRequest(ctx context.Context, conn *net.UnixConn, automationUID uint32, request func(context.Context, string) bool) {
+	defer conn.Close()
+	if !authorized(conn, automationUID) || conn.SetDeadline(time.Now().Add(6*time.Second)) != nil {
+		return
+	}
+	var buf [192]byte
+	var req returnRequest
+	n, err := conn.Read(buf[:])
+	if err != nil || n == len(buf) || !decodeRequest(string(buf[:n]), &req) || !setup.IsIdentifier(req.UPS) {
+		return
+	}
+
+	if left := time.Until(req.Expires); left <= 0 || left > 5*time.Second {
+		return
+	}
+	op, cancel := context.WithDeadline(ctx, req.Expires)
+	defer cancel()
+	if request(op, req.UPS) {
+		_, _ = conn.Write([]byte("accepted"))
+	}
+}
+
+type returnRequest struct {
+	UPS     string
+	Expires time.Time
+}
+
+// RequestReturn is not a web operation. The setup helper accepts only the
+// automation service's UID, with a short deadline and no queued retries.
+func RequestReturn(ctx context.Context, id string) bool {
+	c, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unixpacket", returnSocket)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	if !authorized(c.(*net.UnixConn), 0) || c.SetDeadline(time.Now().Add(6*time.Second)) != nil {
+		return false
+	}
+	raw, err := json.Marshal(returnRequest{id, time.Now().Add(5 * time.Second)})
+	if err != nil || ctx.Err() != nil {
+		return false
+	}
+	if _, err = c.Write(raw); err != nil {
+		return false
+	}
+	var reply [32]byte
+	n, err := c.Read(reply[:])
+	return err == nil && string(reply[:n]) == "accepted"
+}
+
+func serveLocal(ctx context.Context, path string, uid uint32, handle func(*net.UnixConn)) error {
+	listener, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: path, Net: "unixpacket"})
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
-	if err := os.Chown(SetupSocket, int(webUID), -1); err != nil {
+	if err := os.Chown(path, int(uid), -1); err != nil {
 		return err
 	}
-	if err := os.Chmod(SetupSocket, 0600); err != nil {
+	if err := os.Chmod(path, 0600); err != nil {
 		return err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
@@ -36,10 +130,7 @@ func ServeSetup(ctx context.Context, webUID uint32, handle func(context.Context,
 			}
 			return err
 		}
-		// Serialize setup so two browser sessions cannot start conflicting transactions.
-		serveSetupRequest(ctx, conn, webUID, func(operation context.Context, request setup.Request) setup.Result {
-			return withSetupLock("/var/lib/poweracorn-setup", func() setup.Result { return handle(operation, request) })
-		})
+		handle(conn)
 	}
 }
 

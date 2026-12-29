@@ -50,6 +50,12 @@ func (s *Store) enqueue(ctx context.Context, tx *sql.Tx, event Event, now time.T
 	if s.binding == "" {
 		return nil
 	}
+	switch event.Kind {
+	case RecoveryScheduled, RecoveryFailed, RecoveryRequested, RecoveryCancelled, OnBattery:
+		if _, err := tx.ExecContext(ctx, `UPDATE outbox SET status='cancelled' WHERE binding=? AND device=? AND kind=? AND status IN ('retry','queued') AND observed_at<=?`, s.binding, event.Device, RecoveryScheduled, event.At.UnixMilli()); err != nil {
+			return err
+		}
+	}
 	if event.Kind == AllBack || event.Kind == OnBattery || event.Kind == StillDown {
 		if _, err := tx.ExecContext(ctx, `UPDATE outbox SET status='cancelled' WHERE binding=? AND device=? AND kind IN ('devices_recovered','devices_still_unreachable') AND status IN ('retry','queued') AND observed_at<=?`, s.binding, event.Device, event.At.UnixMilli()); err != nil {
 			return err
@@ -203,7 +209,9 @@ func (s *Store) deliver(ctx context.Context, now time.Time, send func(context.Co
 	// A reversal can arrive while the SMTP attempt holds no database lock.
 	// Check again atomically with rescheduling, even for a filtered reversal.
 	_, err = s.db.ExecContext(ctx, `UPDATE outbox SET status=CASE WHEN ?='retry' AND EXISTS (
- SELECT 1 FROM events WHERE device=? AND kind=? AND observed_at>?) THEN 'cancelled' ELSE ? END,
+ SELECT 1 FROM events WHERE device=? AND (kind=? OR (outbox.kind='recovery_scheduled'
+  AND kind IN ('recovery_scheduled','recovery_failed','recovery_requested','recovery_cancelled','on_battery')))
+  AND observed_at>?) THEN 'cancelled' ELSE ? END,
  due=? WHERE event_key=? AND status='sending'`, result, msg.Device, opposite(msg.Kind), ms, result, due.UnixMilli(), msg.ID)
 	return err
 }

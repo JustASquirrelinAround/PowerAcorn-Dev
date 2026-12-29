@@ -826,3 +826,14 @@ fieldset.restore-mapping { min-width: 0; margin-inline: 0; border: 1px solid var
 .timing-summary dt { color: var(--muted) }
 .timing-summary dd { text-align: end; margin: 0; font-variant-numeric: tabular-nums }
 .caution > p:only-child { margin: 0 }
+
+.power-recovery { margin-top: 1rem }
+.power-recovery .action-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-top: 0 }
+.power-recovery .action-row h2 { margin: 0 }
+.power-recovery .action-row label { display: inline-flex; align-items: center; gap: .65rem; margin: 0 }
+.timing-review > strong { display: block; padding-top: .6rem }
+.timing-review[data-urgent=true] {
+  background: color-mix(in srgb, var(--error-line) 10%, var(--surface));
+  border-color: var(--error-line);
+}
+.timing-review[data-urgent=true] > strong, .timing-review[data-urgent=true] .context-help > button svg { color: var(--error-line) }

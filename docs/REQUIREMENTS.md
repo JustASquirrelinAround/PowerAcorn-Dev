@@ -37,3 +37,7 @@ MUST follow [interface design and product language](DESIGN.md): original PowerAc
 
 ## Integrations
 REST API with scoped credentials; optional Prometheus, Home Assistant/MQTT, Glance, Uptime Kuma, syslog, webhooks and mDNS. No mandatory cloud or telemetry.
+
+## Optional power recovery
+
+Support a default-off, single-supply [automatic power recovery](NATIVE-PROTECTION.md#automatic-power-recovery) preference, stable utility wait, minimum device shutdown time, cancellation before handoff, status, event history and selectable email alerts. Require acceptance by every enabled SSH device on that UPS. Never initiate it from manual tests, reachability or stale readings. Keep all UPS delays read-only.

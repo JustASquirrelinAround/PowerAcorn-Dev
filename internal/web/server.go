@@ -274,6 +274,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case retentionPath:
 		s.changeRetention(w, r)
 		return
+	case returnPath:
+		s.powerReturn(w, r)
+		return
 	case devicePath + "-test":
 		s.testDeviceShutdown(w, r)
 		return

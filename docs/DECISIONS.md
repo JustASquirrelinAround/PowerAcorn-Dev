@@ -25,7 +25,7 @@ Move preparation into the SSH connection step so someone who already enabled SSH
 | Field encryption by default | Protect credentials without native DB encryption dependency |
 | Self-signed HTTPS by default | Works on a private network without DNS or a cloud account |
 | Signed releases | Privileged update supply-chain risk |
-| Device-managed startup | PowerAcorn never cycles UPS outlets |
+| Device-managed startup | Devices need AC restart enabled. Optional recovery delegates whole-supply shutdown to native NUT |
 | Multiple UPS data model early | Avoid single-device architectural assumptions |
 
 ## Foundation implementation decisions
@@ -267,4 +267,10 @@ Two consecutive automatic commands can return the same message between browser p
 
 A first verified utility reading after a restart can close a retained outage. Use the existing restoration email preference and report when the reading was observed. The previous suppression hid recovery from users whose server shut down normally. No outage record means there is no recovery to announce.
 
-Keep outlet delays read-only. Review threshold margins independently of the delay. The suggested network margin is the warning boundary. Only a smaller margin triggers the timing warning. A charge warning alone does not establish which limit caused low battery.
+Keep outlet delays read-only. Review threshold margins independently of the delay. Build 45 used the suggested network margin as the warning boundary. A charge warning alone does not establish which limit caused low battery.
+
+## Build 46
+
+Keep the suggested charge settings for new devices. For saved and edited plans use two warning levels below 10 points of charge margin. Keep the five-minute runtime margin. Neither changes a saved trigger.
+
+A return to utility power can leave a router off. Prefer the existing native shutdown sequence to directly cutting power to the running server. A second load-on command could never be sent if the first one turned off the sender. Treat advertised return support as a prerequisite and require the owner to verify the equipment. Recovery starts off. Skip a whole-supply shutdown if any enabled SSH device missed its trigger. Keep device startup settings on each device.
