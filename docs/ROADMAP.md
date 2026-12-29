@@ -8,6 +8,8 @@ PowerAcorn is in public beta. The first stable release covers monitoring, native
 - Show read-only outlet delays and driver information. Capture faster readings, shutdown timing and the first observed return after a restart.
 - Repeat the [accelerated discharge test](COMPATIBILITY.md#accelerated-discharge) at normal load on isolated equipment before closing the outage gate.
 
+Build 44 passed [Foundation and static security](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/actions/runs/52440486206), [eight Linux installer jobs](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/actions/runs/52440486195) and [three native NUT guest tests](https://github.com/JustASquirrelinAround/PowerAcorn-Dev/actions/runs/52440486203). The [public installer checks](https://github.com/JustASquirrelinAround/PowerAcorn/actions/runs/52443593371) passed on amd64 and arm64. Repeat the automated checks on the stable candidate. Physical Raspberry Pi and outage tests remain open.
+
 ## Build 43
 
 - Keep SSH port checks out of the way during an outage. Show when a protected device last replied between checks.

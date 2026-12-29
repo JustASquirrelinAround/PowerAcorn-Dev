@@ -60,7 +60,7 @@ export function Appearance({ children }: { children: ReactNode }) {
     <Theme appearance={appearance} accentColor="jade" grayColor="sage" radius="medium" hasBackground={false}>
       {children}
       <Toaster theme={appearance} position="bottom-right" duration={6000} closeButton
-        containerAriaLabel="Save confirmations" toastOptions={{ closeButtonAriaLabel: 'Dismiss confirmation' }} />
+        containerAriaLabel="Notifications" toastOptions={{ closeButtonAriaLabel: 'Dismiss confirmation' }} />
     </Theme>
   </Preferences.Provider>
 }

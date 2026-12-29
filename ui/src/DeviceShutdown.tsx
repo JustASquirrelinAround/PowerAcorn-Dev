@@ -100,6 +100,22 @@ function Preview({ name, settings, names, states, telemetry }: Pick<Props, 'sett
   </>
 }
 
+function ShutdownResult({ name, result }: { name: string; result?: string }) {
+  // The API retains the last result across outages. The first poll is a baseline.
+  const completed = result === 'Shutdown command completed.'
+  const wasCompleted = useRef(completed)
+  useEffect(() => {
+    const justCompleted = completed && !wasCompleted.current
+    wasCompleted.current = completed
+    if (!justCompleted) return
+    const id = toast.success('Shutdown command completed for ' + name + '.')
+    return () => { toast.dismiss(id) }
+  }, [completed, name])
+
+  if (!result || completed) return null
+  return <p className="device-result caution" role="status">{result}</p>
+}
+
 type Props = {
   telemetry: ReturnType<typeof useTelemetry>
   settings: Operations; revision: string; names: UPSNames; busy: boolean
@@ -211,7 +227,7 @@ export function DeviceList({ telemetry, settings, revision, names, busy, edit, s
             <Button variant="ghost" className="secondary-action" onClick={() => share(d.ups)}>NUT sharing</Button>}
         </div>
         {d.ssh && !ready && <p className="device-result">{d.ssh.fingerprint ? 'Edit this device to choose a shutdown command.' : 'Open Edit to finish setting up the SSH login.'}</p>}
-        {state?.result && <p className="device-result" role="status">{state.result}</p>}
+        {state && <ShutdownResult name={name} result={state.result} />}
       </section>
     })}
     {dialog?.type === 'shutdown' && target?.ssh && <ShutdownTest

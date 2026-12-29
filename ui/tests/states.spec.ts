@@ -3812,6 +3812,56 @@ test('manual shutdown needs confirmation for each real command and leaves the sw
   expect(tests).toHaveLength(6)
 })
 
+test('per-device shutdown shows a new completion once and keeps warnings visible', async ({ page, signIn }, info) => {
+  await page.clock.install()
+  await installedProfile(page, { rack: 'Server rack UPS' })
+  const device = (ip: string) => ({
+    address: ip, adapter: 'ssh', ups: 'rack', threshold: { trigger: 'runtime', limit: 15 },
+    ssh: { user: 'backup', port: 22, ip, fingerprint: 'SHA256:' + 'A'.repeat(43), shutdown: '/sbin/poweroff' },
+  })
+  const devices = { Storage: device('192.168.1.20'), Gateway: device('192.168.1.1') }
+  const settings = { batteries: {}, recovery: {}, shutdown: {}, notifications: [], devices }
+  const completed = 'Shutdown command completed.'
+  const uncertain = "Shutdown sent, couldn't confirm"
+  let storage = completed
+  let gateway = ''
+  await page.route('**/api/v1/operations-settings', route => route.fulfill({ json: { revision: '1', settings } }))
+  await page.route('**/api/v1/protected-devices/shutdown', route => route.fulfill({ json: {
+    Storage: { enabled: true, result: storage }, Gateway: { enabled: true, result: gateway },
+  } }))
+  await signIn(page)
+  await openShutdown(page, 'Other devices')
+  const notice = page.locator('[data-sonner-toast][data-type=success]')
+  await expect(page.getByRole('switch', { name: 'Shutdown for Storage' })).toBeChecked()
+  await expect(page.getByText(completed, { exact: true })).toHaveCount(0)
+  await expect(notice).toHaveCount(0)
+
+  gateway = completed
+  storage = uncertain
+  await page.clock.fastForward(10_001)
+  await expect(notice).toHaveText('Shutdown command completed for Gateway.')
+  const warning = page.getByRole('region', { name: 'Storage' }).getByRole('status')
+  await expect(warning).toHaveText(uncertain)
+  await expect(warning).toHaveClass(/caution/)
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme: width === 1280 ? 'light' : 'dark' })
+    await expect(notice).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+    await page.screenshot({ path: info.outputPath('shutdown-result-' + width + '.png') })
+  }
+  await page.clock.fastForward(6_100)
+  await expect(notice).toHaveCount(0)
+  storage = 'Could not connect. Check the address and SSH login.'
+  await page.clock.fastForward(4_000)
+  await expect(warning).toHaveText(storage)
+  await expect(notice).toHaveCount(0)
+  await openShutdown(page, 'This server')
+  await openShutdown(page, 'Other devices')
+  await expect(warning).toHaveText(storage)
+  await expect(page.getByText(/Shutdown command completed/)).toHaveCount(0)
+})
+
 test('per-device shutdown controls keep preview local and login separate from enabling', async ({ page, signIn }, info) => {
   await installedProfile(page, { rack: 'Server rack UPS' })
   const changes: object[] = []
