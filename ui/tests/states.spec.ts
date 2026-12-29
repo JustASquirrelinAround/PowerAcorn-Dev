@@ -287,9 +287,11 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   const ticks = (label: string) => page.locator('.gauge').filter({ has: page.getByRole('progressbar', { name: label }) }).locator('i')
   await expect(ticks('Battery charge')).toHaveCount(1)
   await expect(ticks('Output load')).toHaveCount(0)
+  // Keep simulated readings current while slow runners take each screenshot.
   const right = (box: { x: number; width: number }) => box.x + box.width
   for (const width of [1280, 768, 360]) {
     await setupViewport(page, width)
+    await sample(1080, 82)
     await expect(ticks('Estimated runtime')).toHaveCount(1)
     await expect(captions.locator('.gauge-caption > span')).toHaveText(['Storage 35%', 'NAS 5 min', 'Gateway 4 min'])
     await expect(captions.last().locator('.visually-hidden')).toHaveCount(0)
@@ -327,6 +329,7 @@ test('shutdown markers follow active devices on the selected UPS', async ({ page
   const chargeBar = selected.getByRole('progressbar', { name: 'Battery charge' })
   for (const width of [1280, 768, 360]) {
     await setupViewport(page, width)
+    await sample(1080, 82)
     const label = (await storage.boundingBox())!
     const tick = (await chargeTick.boundingBox())!
     expect(label.x).toBeLessThan(tick.x)
@@ -1133,7 +1136,9 @@ test('History separates automatic shutdown attempts and results around low batte
   const buttons = page.getByRole('button', { name: 'Shutdown timing' })
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
+    await expect(page.locator('#app > .radix-themes')).toHaveClass(new RegExp(colorScheme))
     const refresh = page.getByRole('button', { name: 'Refresh', exact: true })
+    await expect(refresh).toBeEnabled()
     for (const prop of ['border-color', 'color', 'background-color']) {
       await expect(buttons.first()).toHaveCSS(prop, await refresh.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop))
     }
